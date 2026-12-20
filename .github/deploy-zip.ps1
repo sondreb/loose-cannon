@@ -28,6 +28,30 @@ $request = @{
     SkipHttpErrorCheck = $true
     TimeoutSec = 180
 }
+function Show-DeploymentState {
+    # On conflict, distinguish an active rollout from old deployment metadata.
+    # Only emit numeric state and dates. No IDs, messages, URLs or file contents.
+    try {
+        $history = Invoke-WebRequest @request -Uri "$origin/api/deployments"
+        if ($history.StatusCode -eq 200) {
+            $recent = @($history.Content | ConvertFrom-Json | Select-Object -First 3)
+            Write-Host "Recent deployments (up to three): $($recent.Count)."
+            foreach ($item in $recent) {
+                $started = if ($item.start_time) { ([datetime]$item.start_time).ToString("o") } else { "-" }
+                $ended = if ($item.end_time) { ([datetime]$item.end_time).ToString("o") } else { "-" }
+                Write-Host "Status $([int]$item.status), started $started, ended $ended."
+            }
+        } else { Write-Host "Deployment history HTTP $($history.StatusCode)." }
+        $locks = Invoke-WebRequest @request -Uri "$origin/api/vfs/site/locks/"
+        if ($locks.StatusCode -eq 200) {
+            foreach ($item in ($locks.Content | ConvertFrom-Json)) {
+                if ($item.name -in "deployment.lock", "deployments.lock", "status.lock", "info.lock") {
+                    Write-Host "$($item.name) modified $(([datetime]$item.mtime).ToString('o'))."
+                }
+            }
+        } else { Write-Host "Lock metadata HTTP $($locks.StatusCode)." }
+    } catch { Write-Host "Deployment metadata unavailable." }
+}
 function Stop-Deployment($Response) {
     # Never emit raw SCM responses, headers or profile data in workflow logs.
     $reason = switch -Regex ([string]$Response.Content) {
@@ -37,6 +61,7 @@ function Stop-Deployment($Response) {
         "unauthorized|authentication" { "Authentication"; break }
         default { "Check the App Service deployment log" }
     }
+    if ($Response.StatusCode -eq 409) { Show-DeploymentState }
     throw "$app deployment failed (HTTP $($Response.StatusCode)). $reason."
 }
 

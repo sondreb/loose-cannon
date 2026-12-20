@@ -34,6 +34,33 @@ env:
   SERVER_APP_NAME: loose-cannon-beta-server
 
 jobs:
+  playtest:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Build local game and loopback server
+        run: npm run build:playtest
+      - name: Save playable ZIP
+        id: bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: loose-cannon-playtest
+          path: deploy/playtest/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 1
+      - name: Link play-test download
+        run: |
+          echo '### [Download Loose Cannon](${{ steps.bundle.outputs.artifact-url }})' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Extract the ZIP. With Node 20+ installed, run **Play.cmd** on Windows or `node play.mjs` elsewhere. Open http://127.0.0.1:8730. Closing the game server clears the world.' >> "$GITHUB_STEP_SUMMARY"
+
   build-and-deploy:
     runs-on: ubuntu-latest
     permissions:

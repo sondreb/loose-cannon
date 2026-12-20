@@ -15,6 +15,7 @@
     "voice:gen": "node scripts/voice/generate-voice.mjs",
     "build": "npm run build -w @loose-cannon/shared && npm run build -w @loose-cannon/server && npm run build -w @loose-cannon/client",
     "build:azure": "node scripts/prepare-azure-deploy.mjs",
+    "build:playtest": "node scripts/prepare-azure-deploy.mjs --playtest",
     "build:azure:client": "node scripts/prepare-azure-deploy.mjs",
     "start:client:prod": "node packages/client/static-server.mjs",
     "art:build": "node scripts/art/generate-models.mjs",

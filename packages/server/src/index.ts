@@ -168,7 +168,8 @@ setInterval(() => {
   // the accumulator alone decides when a 1/30s simulation step is due.
 }, TICK_MS / 2);
 
-httpServer.listen(PORT, "0.0.0.0", () => {
-  console.log(`Loose Cannon server on http://0.0.0.0:${PORT} (ws://localhost:${PORT})`);
+const host = process.env.LC_LOOPBACK === "1" ? "127.0.0.1" : "0.0.0.0";
+httpServer.listen(PORT, host, () => {
+  console.log(`Loose Cannon server on http://${host}:${PORT} (ws://${host}:${PORT})`);
   console.log("In-memory multi-realm — restart to reset. Default realm: public");
 });

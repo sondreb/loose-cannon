@@ -19,6 +19,10 @@ Newest entries at the top. Each autonomous or interactive overseer cycle should 
 
 ## Entries
 
+### 2026-12-20 — independent play-test build
+- The hosted beta reported a busy deployment lock on d852b6d. Added read-only timestamp diagnostics on conflict. No locks or settings changed.
+- Added an independent GitHub Actions play-test ZIP with both services on loopback. Tested the local package in Edge through login, music playback, REX entry, forfeit and realm cleanup. Server TypeScript build and mock Kudu conflict check passed.
+
 ### 2026-12-20 — beta rollout
 - The Azure package build and local MP3 byte-range checks passed. The previous and current OneDeploy runs stopped at the server with HTTP 409. The old server was still serving a 110-tile map and Azure returned its welcome page for the client.
 - Switched the workflow to serialized async Kudu ZIP deployment using the existing site-specific publish profiles. Verified package layout and status handling locally with a simulated Kudu response. Verify the live client, WebSocket world, REX and both music cuts after the workflow runs.

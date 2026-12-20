@@ -18,6 +18,7 @@ A fun, playable **local multiplayer** crime sandbox: recruit a posse, run jobs, 
 - [x] Local WS server + Vite client (`npm run dev`)
 - [x] Shared protocol types
 - [x] Azure beta deploy path (optional; not required for Mode A play)
+- [x] Downloadable local play-test package with a private in-memory server
 - [x] AGENTS.md + overseer scripts/skills
 
 ### M1 — Vertical slice (done)

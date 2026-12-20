@@ -4,6 +4,7 @@
  * Outputs:
  *   deploy/server/  — bundled Node WebSocket game server (ws + in-memory world)
  *   deploy/client/  — Vite SPA + tiny static server
+ *   --playtest builds a standalone loopback copy under deploy/playtest instead.
  *
  * Env:
  *   VITE_WS_URL — WebSocket URL baked into the client (default: beta Azure server)
@@ -15,12 +16,14 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const deployRoot = join(root, "deploy");
+const playtest = process.argv.includes("--playtest");
+const deployRoot = join(root, "deploy", playtest ? "playtest" : "");
 const serverOut = join(deployRoot, "server");
 const clientOut = join(deployRoot, "client");
 
-const WS_URL =
-  process.env.VITE_WS_URL || "wss://loose-cannon-beta-server.azurewebsites.net";
+const WS_URL = playtest
+  ? "ws://127.0.0.1:8731"
+  : process.env.VITE_WS_URL || "wss://loose-cannon-beta-server.azurewebsites.net";
 
 function run(cmd, args, env = {}) {
   console.log(`> ${cmd} ${args.join(" ")}`);
@@ -47,7 +50,7 @@ async function prepareServer() {
     outfile: join(serverOut, "index.js"),
     // Keep ws external so native optional deps resolve from node_modules
     external: ["ws"],
-    sourcemap: true,
+    sourcemap: !playtest,
     logLevel: "info",
   });
 
@@ -106,13 +109,14 @@ async function prepareClient() {
 
   console.log("\n=== Build client (Vite) ===");
   console.log("VITE_WS_URL =", WS_URL);
-  run("npm", ["run", "build", "-w", "@loose-cannon/client"], {
+  const dist = join(clientOut, "dist");
+  const args = ["run", "build", "-w", "@loose-cannon/client"];
+  if (playtest) args.push("--", "--outDir", "../../deploy/playtest/client/dist");
+  run("npm", args, {
     VITE_WS_URL: WS_URL,
   });
 
-  const dist = join(root, "packages/client/dist");
-  // Copy built assets to deploy root (static-server serves from cwd/dist or STATIC_ROOT)
-  await cp(dist, join(clientOut, "dist"), { recursive: true });
+  if (!playtest) await cp(join(root, "packages/client/dist"), dist, { recursive: true });
   await cp(join(root, "packages/client/static-server.mjs"), join(clientOut, "static-server.mjs"));
 
   const pkg = {
@@ -128,7 +132,7 @@ async function prepareClient() {
   await writeFile(join(clientOut, "package.json"), JSON.stringify(pkg, null, 2) + "\n");
 
   // Ensure Vite index is present
-  const index = await readFile(join(clientOut, "dist/index.html"), "utf8").catch(() => null);
+  const index = await readFile(join(dist, "index.html"), "utf8").catch(() => null);
   if (!index) {
     console.error("Client build missing dist/index.html");
     process.exit(1);
@@ -139,4 +143,8 @@ async function prepareClient() {
 
 await prepareServer();
 await prepareClient();
-console.log("\nDeploy packages ready under deploy/");
+if (playtest) {
+  await cp(join(root, "scripts/playtest/play.mjs"), join(deployRoot, "play.mjs"));
+  await writeFile(join(deployRoot, "Play.cmd"), '@echo off\r\ncd /d "%~dp0"\r\nnode play.mjs\r\nif errorlevel 1 pause\r\n');
+}
+console.log("\nPackages ready under", deployRoot);
