@@ -142,6 +142,12 @@ Full design: [realms.md](./realms.md). Friend groups on one beta/in-memory serve
 - [x] Add a co-op robbery with a shared safe, optional second fight and extraction-based rewards
 - [x] Improve weapon feedback, enemy readability, retreat control, crew portraits and the garage set
 
+### M6/M7 extension — Character likeness (2026-12-21)
+
+- [x] Match in-world actors to the 16 crew portraits and four named staff portraits
+- [x] Share one crew identity across observers, equipment changes, the 3D viewer and memorials
+- [x] Provide close-up and full-body inspection and verify the actual street textures
+
 ### M8 — Explicitly deferred (do not start unless user asks)
 
 - [ ] Postgres / durable accounts

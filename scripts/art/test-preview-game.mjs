@@ -8,7 +8,7 @@ const browser=await chromium.launch({headless:true,...(hasEdge?{executablePath:e
 try {
   const page=await browser.newPage({viewport:{width:1440,height:1000}});
   const errors=[];page.on('pageerror',error=>errors.push(String(error)));
-  await page.goto(process.env.PLAYTEST_URL||'http://127.0.0.1:5173');
+  await page.goto(process.env.PLAYTEST_URL||'http://localhost:5173');
   await page.locator('#nameInput').fill('Model QA');
   await page.locator('#realmInput').fill('model-preview-qa');
   await page.locator('#joinBtn').click();

@@ -56,6 +56,7 @@ import {
   crewRank,
   TRADES,
   CALL_HIRE_COST,
+  crewPortrait,
   activeTicks,
   TRADE_IDS,
   type Trade,
@@ -206,6 +207,7 @@ interface Unit {
   /** Boss is too hurt to fight; stays alive until the rest of the posse falls */
   incapacitated: boolean;
   gender: Gender;
+  portrait?: UnitPublic["portrait"];
   ownedWeapons: Set<WeaponId>;
   ownedArmors: Set<ArmorId>;
   /** Limited-weapon rounds remaining (players only; AI ignores ammo) */
@@ -612,7 +614,7 @@ export class GameWorld {
         stats: streetStats,
         weapon: "pipe",
         armor: "none",
-        facing: 2,
+        facing: n.role === "dancer" ? 2 : n.role === "fixer" ? 6 : 5,
         alive: true,
         fireCd: 0,
         isPlayerLeader: false,
@@ -876,9 +878,11 @@ export class GameWorld {
     };
     this.posses.set(posseId, posse);
 
+    const leaderPortrait = crewPortrait(leaderId + clean, false);
     this.units.set(leaderId, {
       id: leaderId,
       name: clean,
+      portrait: leaderPortrait,
       kind: "player",
       trade: "gunner",
       ownerId: characterId,
@@ -896,7 +900,7 @@ export class GameWorld {
       stats: defaultStats({ aim: 6, guts: 6, speed: 6 }),
       weapon: "pistol",
       armor: "none",
-      facing: 0,
+      facing: 5,
       alive: true,
       fireCd: 0,
       isPlayerLeader: true,
@@ -915,6 +919,7 @@ export class GameWorld {
     this.units.set(goon1, {
       id: goon1,
       name: starter.name,
+      portrait: crewPortrait(goon1 + starter.name, starter.gender === "female", [leaderPortrait]),
       kind: "goon",
       trade: "heavy",
       ownerId: characterId,
@@ -932,7 +937,7 @@ export class GameWorld {
       stats: defaultStats({ aim: 4, guts: 5, muscle: 6 }),
       weapon: "pistol",
       armor: "none",
-      facing: 0,
+      facing: 6,
       alive: true,
       fireCd: 0,
       isPlayerLeader: false,
@@ -3168,6 +3173,7 @@ export class GameWorld {
     const entry: MemorialEntry = {
       id: `mem_${unit.id}`,
       name: unit.name,
+      portrait: unit.portrait,
       gender: unit.gender,
       epitaph: randomEpitaph(),
       cause: memorialCause(killerPosse?.name ?? null, !!posse.mission),
@@ -6407,6 +6413,7 @@ export class GameWorld {
     };
     this.units.set(id, goon);
     goon.trade = this.nextTrade(posse);
+    goon.portrait = crewPortrait(id + goon.name, goon.gender === "female", this.members(posse).map(u => u.portrait));
     posse.memberIds.push(id);
     // Re-space full circle so the boss stays centered
     this.assignCircleFormation(posse, leader.x, leader.y, { moveBoss: false });
@@ -6434,6 +6441,7 @@ export class GameWorld {
     npc.ownerId = session.characterId;
     npc.posseId = posse.id;
     npc.trade = this.nextTrade(posse);
+    npc.portrait = crewPortrait(npc.id + npc.name, npc.gender === "female", this.members(posse).map(u => u.portrait));
     npc.isPlayerLeader = false;
     npc.incapacitated = false;
     if (!npc.gender) npc.gender = "male";
@@ -7608,6 +7616,7 @@ export class GameWorld {
         isPlayerLeader: u.isPlayerLeader,
         incapacitated: u.incapacitated || undefined,
         gender: u.gender,
+        portrait: u.portrait,
       };
       if (u.id === posse.leaderId && u.moveMode === "target" && posse.moveLabel === "GOING") {
         pub.route = u.path.length ? u.path.slice(0, 12) : [{ x: u.tx, y: u.ty }];

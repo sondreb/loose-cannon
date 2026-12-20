@@ -33,7 +33,8 @@ import { VaultView } from "./vaultView";
 import { drawRex, loadRex } from "./rexRoom";
 import { Storefronts } from "./storefronts";
 import { StreetMotion, drawRoadPaint, drawPier } from "./streetMotion";
-import { loadModelSprites, modelCrewSkin, modelUnitTexture, modelPropTexture, modelPropStyle, MODEL_UNIT_ANCHOR_Y, MODEL_UNIT_SPRITE_H } from "./modelSprites";
+import { loadModelSprites, warmActor, modelUnitTexture, modelPropTexture, modelPropStyle, MODEL_UNIT_ANCHOR_Y, MODEL_UNIT_SPRITE_H } from "./modelSprites";
+import { modelCrewSkin } from "./crewPortraits";
 import { StreetLighting, drawStreetLamp, isStreetLamp } from "./streetLighting";
 import { isoDetailBox, buildingHeight, drawArchitecture, loadArchitecture } from "./architecture";
 import { asphaltColor, asphaltGrit, asphaltNoise, sidewalkColor } from "./asphalt.js";
@@ -533,6 +534,9 @@ export class WorldView {
   }
 
   applySnapshot(snap: WorldSnapshot): void {
+    if (!this.lastSnap) {
+      for (const u of snap.units) if (u.posseId === snap.you.posseId) warmActor(modelCrewSkin(u));
+    }
     if (snap.floors) this.cachedFloors = snap.floors;
     if (snap.blocked) this.cachedBlocked = snap.blocked;
     if (snap.floors || snap.blocked) this.rebuildTileLookup();
@@ -3097,7 +3101,7 @@ export class WorldView {
     }
 
     // ——— Painted combat-scene sprite when available ———
-    const modelTex = !isDancer && !(isNpc && /bartender|vince|venus/i.test((u.npcRole ?? "") + u.name)) ? modelUnitTexture(modelCrewSkin(u.id, female, u.armor), vis.facing, vis.phase, vis.moving) : null;
+    const modelTex = isDancer ? null : modelUnitTexture(modelCrewSkin(u), vis.facing, vis.phase, vis.moving);
     const tex = modelTex ?? unitTexture({
       id: u.id,
       name: u.name,
@@ -3243,7 +3247,7 @@ export class WorldView {
       used.add(u.id);
     }
 
-    if (modelTex && u.weapon !== "pistol") this.drawWeapon(g, sx + flip * 4, baseSy - 17, u.weapon, mine, vis.facing);
+    if (modelTex && !isNpc && u.weapon !== "pistol") this.drawWeapon(g, sx + flip * 4, baseSy - 17, u.weapon, mine, vis.facing);
 
     // Threat pips / HP / labels (shared)
     if (threat > 0 && !isNpc && !snap.shootout) {

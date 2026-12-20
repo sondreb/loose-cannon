@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 const base=new URL('../../packages/client/public/art/',import.meta.url);
 const manifest=JSON.parse(await readFile(new URL('sprites/models/manifest.json',base),'utf8'));
-for(const [name,spec]of Object.entries(manifest.specs)) {
+const cast=JSON.parse(await readFile(new URL('sprites/models/cast.json',base),'utf8'));
+assert.equal(Object.keys(cast).length,20);
+for(const [name,spec]of Object.entries({...manifest.specs,...cast})) {
   const glb=await readFile(new URL(`models/${name}.glb`,base));
   assert.equal(glb.readUInt32LE(0),0x46546c67,`${name}: GLB magic`);
   assert.equal(glb.readUInt32LE(4),2,`${name}: GLB version`);
@@ -21,10 +23,21 @@ for(const [name,spec]of Object.entries(manifest.specs)) {
     assert.ok(animation.samplers[channel.sampler],`${name}: animation sampler`);
   }
   if(spec.frames>1)assert.deepEqual(model.animations.map(a=>a.name),['Street walk','Armed idle']);
-  const png=await readFile(new URL(`sprites/models/${name}.png`,base));
-  assert.equal(png.readUInt32BE(16),spec.w*spec.frames,`${name}: atlas columns`);
-  assert.equal(png.readUInt32BE(20),spec.h*8,`${name}: atlas directions`);
-  assert.equal(png[25],6,`${name}: RGBA transparency`);
+  if(spec.portrait) {
+    assert.ok((await readFile(new URL(spec.portrait,base))).length>0);
+    assert.ok(model.nodes.some(node=>node.name==="portrait"));
+    assert.ok(model.images.some(image=>image.mimeType==="image/jpeg"));
+    const sheet=await readFile(new URL(`sprites/models/${name}.webp`,base));
+    assert.equal(sheet.toString("ascii",8,16),"WEBPVP8X");
+    assert.ok(sheet[20] & 16, `${name}: transparent sheet`);
+    assert.equal(sheet.readUIntLE(24,3)+1,spec.w*spec.frames,`${name}: atlas columns`);
+    assert.equal(sheet.readUIntLE(27,3)+1,spec.h*8,`${name}: atlas directions`);
+  } else {
+    const png=await readFile(new URL(`sprites/models/${name}.png`,base));
+    assert.equal(png.readUInt32BE(16),spec.w*spec.frames,`${name}: atlas columns`);
+    assert.equal(png.readUInt32BE(20),spec.h*8,`${name}: atlas directions`);
+    assert.equal(png[25],6,`${name}: RGBA transparency`);
+  }
   console.log(`${name}: valid GLB, ${model.meshes.length} meshes, ${model.animations?.length??0} clips, ${spec.frames*8} RGBA frames`);
 }
 console.log('MODEL_ASSETS_OK');

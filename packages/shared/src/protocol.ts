@@ -1,5 +1,6 @@
 import type { DayPhase, WeatherKind } from "./lighting.js";
 import type { CrewOrders, Trade } from "./crew.js";
+import type { CrewPortrait } from "./portraits.js";
 import type { ContractRank } from "./missions.js";
 import type { WireStage } from "./wire.js";
 import type { ArmorId, UpgradeId, WeaponId } from "./weapons.js";
@@ -54,6 +55,7 @@ export interface UnitPublic {
   incapacitated?: boolean;
   /** Presentation / portrait (street mix ~40% female) */
   gender?: "male" | "female";
+  portrait?: CrewPortrait;
   /** Present for your own posse units */
   ownedWeapons?: WeaponId[];
   trade?: Trade;
@@ -266,6 +268,7 @@ export interface MemorialEntry {
   id: string;
   name: string;
   gender?: "male" | "female";
+  portrait?: CrewPortrait;
   /** Cheerful understatement */
   epitaph: string;
   /** How they went out */

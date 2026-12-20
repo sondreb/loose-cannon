@@ -1,7 +1,7 @@
 import { easeZoom, wheelZoom } from "./zoom";
 import type { UnitPublic } from "@loose-cannon/shared";
 import type * as Three from "three";
-import { modelCrewSkin, type ModelCrewSkin } from "./modelSprites.js";
+import { modelCrewSkin, type ModelCrewSkin } from "./crewPortraits.js";
 import "./crew-model-preview.css";
 
 type Preview = { panel: HTMLElement; skin: ModelCrewSkin; name: HTMLElement; dispose: () => void };
@@ -34,7 +34,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     previews.delete(host);
     return;
   }
-  const skin = modelCrewSkin(unit.id, unit.gender === "female", unit.armor);
+  const skin = modelCrewSkin(unit);
   if (current?.skin === skin) {
     current.name.textContent = unit.name;
     if (!host.contains(current.panel)) host.append(current.panel);
@@ -43,6 +43,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
   current?.dispose();
   const panel = document.createElement("section");
   panel.className = "crew-model-preview";
+  panel.dataset.look = skin;
   panel.setAttribute("aria-label", "Interactive crew model");
   const top = document.createElement("div");
   top.className = "crew-model-preview__header";
@@ -73,16 +74,14 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
   };
   const idle = makeButton("Idle", "Play idle animation");
   const walk = makeButton("Walk", "Play walking animation");
+  const framing = makeButton("Full", "Show full outfit");
   idle.setAttribute("aria-pressed", "true");
   walk.setAttribute("aria-pressed", "false");
-  const hint = document.createElement("span");
-  hint.className = "crew-model-preview__hint";
-  hint.textContent = "DRAG TO TURN";
-  controls.append(hint);
+  viewport.title = "Drag to turn · Scroll to zoom";
   const zoomOut = makeButton("−", "Zoom out");
   const zoomIn = makeButton("+", "Zoom in");
   const reset = makeButton("↺", "Reset model view");
-  for (const button of [idle, walk, zoomOut, zoomIn, reset]) button.disabled = true;
+  for (const button of [idle, walk, framing, zoomOut, zoomIn, reset]) button.disabled = true;
   panel.append(top, viewport, controls);
   host.append(panel);
 
@@ -140,9 +139,10 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     let frame = 0;
     let lastTime = 0;
     let visible = false;
-    let yaw = -.65;
-    let pitch = .19;
-    let distance = 3.75, targetDistance = distance;
+    let yaw = -.2;
+    let pitch = .1;
+    const close = 1.69, full = 3.84;
+    let distance = close, targetDistance = distance;
     let mixer: Three.AnimationMixer | undefined;
     let model: Three.Group | undefined;
     let activeAction: Three.AnimationAction | undefined;
@@ -150,8 +150,10 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const canDraw = (): boolean => !disposed && visible && !document.hidden && panel.isConnected && viewport.clientWidth > 0;
     const draw = (): void => {
-      camera.position.set(Math.sin(yaw) * Math.cos(pitch) * distance, 1.02 + Math.sin(pitch) * distance, Math.cos(yaw) * Math.cos(pitch) * distance);
-      camera.lookAt(0, 1.02, 0);
+      // Ease from a face study to a full-body view without cropping the head.
+      const focus = 1.04 + Math.min(.67, Math.max(0, (full - distance) * .255));
+      camera.position.set(Math.sin(yaw) * Math.cos(pitch) * distance, focus + Math.sin(pitch) * distance, Math.cos(yaw) * Math.cos(pitch) * distance);
+      camera.lookAt(0, focus, 0);
       renderer.render(scene, camera);
     };
     const animate = (time: number): void => {
@@ -174,8 +176,9 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     const resize = (): void => {
       const width = viewport.clientWidth;
       if (!width) return;
-      renderer.setSize(width, 180, false);
-      camera.aspect = width / 180;
+      const height = viewport.clientHeight || 180;
+      renderer.setSize(width, height, false);
+      camera.aspect = width / height;
       camera.updateProjectionMatrix();
       wake();
     };
@@ -200,12 +203,15 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     };
 
     const zoom = (delta: number): void => {
-      targetDistance = Math.max(2.65, Math.min(6, targetDistance + delta));
+      targetDistance = Math.max(1.22, Math.min(6, targetDistance + delta));
+      framing.textContent = targetDistance < 2.75 ? "Full" : "Face";
+      framing.setAttribute("aria-label", targetDistance < 2.75 ? "Show full outfit" : "Show face");
       wake();
     };
+    framing.addEventListener("click", () => zoom((targetDistance < 2.75 ? full : close) - targetDistance), { signal: controller.signal });
     zoomIn.addEventListener("click", () => zoom(-.35), { signal: controller.signal });
     zoomOut.addEventListener("click", () => zoom(.35), { signal: controller.signal });
-    reset.addEventListener("click", () => { yaw = -.65; pitch = .19; targetDistance = 3.75; wake(); }, { signal: controller.signal });
+    reset.addEventListener("click", () => { yaw = -.2; pitch = .1; zoom(close - targetDistance); }, { signal: controller.signal });
     let pointer: { id: number; x: number; y: number } | undefined;
     viewport.addEventListener("pointerdown", event => {
       if (event.button !== 0) return;
@@ -242,7 +248,11 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     const gltf = await new GLTFLoader().loadAsync(`/art/models/${skin}.glb`);
     if (disposed) { disposeObject(gltf.scene); return; }
     model = gltf.scene;
-    model.traverse(object => { if ((object as Three.Mesh).isMesh) { object.castShadow = true; object.receiveShadow = true; } });
+    model.traverse(object => {
+      if (!(object as Three.Mesh).isMesh) return;
+      object.castShadow = object.name !== "portrait";
+      object.receiveShadow = object.name !== "portrait";
+    });
     scene.add(model);
     mixer = new THREE.AnimationMixer(model);
     const play = (walkCycle: boolean): void => {
@@ -261,8 +271,8 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
       wake();
     };
     idle.addEventListener("click", () => play(false), { signal: controller.signal });
-    walk.addEventListener("click", () => play(true), { signal: controller.signal });
-    for (const button of [idle, walk, zoomOut, zoomIn, reset]) button.disabled = false;
+    walk.addEventListener("click", () => { zoom(full - targetDistance); play(true); }, { signal: controller.signal });
+    for (const button of [idle, walk, framing, zoomOut, zoomIn, reset]) button.disabled = false;
     status.remove();
     play(false);
     resize();
@@ -274,7 +284,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     console.warn("[crew preview] 3D unavailable; showing crew sprite", error);
     const fallback = document.createElement("div");
     fallback.className = "crew-model-preview__fallback";
-    fallback.style.backgroundImage = `url(/art/sprites/models/${skin}.png)`;
+    fallback.style.backgroundImage = `url(/art/sprites/models/${skin}.webp)`;
     viewport.prepend(fallback);
     status.textContent = "Crew portrait · 3D preview unavailable";
     status.classList.add("is-fallback");

@@ -19,6 +19,8 @@
     "build:azure:client": "node scripts/prepare-azure-deploy.mjs",
     "start:client:prod": "node packages/client/static-server.mjs",
     "art:build": "node scripts/art/generate-models.mjs",
+    "art:cast": "node scripts/art/generate-models.mjs --cast",
+    "test:cast": "node scripts/art/test-cast.mjs",
     "art:check": "node scripts/art/verify-models.mjs",
     "test:contracts": "npm run test:contracts -w @loose-cannon/server",
     "test:presentation": "node scripts/playtest/presentation.mjs",

@@ -6,14 +6,19 @@
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import { createServer } from 'node:http';
-import { mkdir, writeFile, access } from 'node:fs/promises';
+import { mkdir, writeFile, access, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const output = path.join(root, 'packages/client/public/art');
 const bundle = await build({ entryPoints: [path.join(root, 'scripts/art/model-studio.js')], bundle: true, write: false, format: 'esm', target: 'es2022' });
-const server = createServer((req, res) => {
+const server = createServer(async (req, res) => {
+  if (/^\/portraits\/(?:crew\/goon-[mf]-0[1-8]|bartender-male|bartender-female-?2?|club-female-2)\.jpg$/.test(req.url)) {
+    res.setHeader('Content-Type','image/jpeg');
+    res.end(await readFile(path.join(output,req.url.slice(11))));
+    return;
+  }
   res.setHeader('Content-Type', req.url === '/studio.js' ? 'text/javascript' : 'text/html');
   res.end(req.url === '/studio.js' ? bundle.outputFiles[0].text : '<!doctype html><meta charset="utf-8"><script type="module" src="/studio.js"></script>');
 });
@@ -27,15 +32,18 @@ try {
   page.on('console', message => { if (message.type() === 'log') console.log(message.text()); });
   page.on('pageerror', error => console.error(error));
   await page.exposeFunction('saveAsset', async (name, base64) => {
-    const target = path.resolve(output, name);
-    if (!target.startsWith(path.resolve(output) + path.sep)) throw new Error('Asset path escapes output');
+    const folder = process.argv.includes('--proof') ? path.join(root,'playtest-out') : output;
+    const target = path.resolve(folder, name);
+    if (!target.startsWith(path.resolve(folder) + path.sep)) throw new Error('Asset path escapes output');
     await mkdir(path.dirname(target), { recursive: true });
     await writeFile(target, Buffer.from(base64, 'base64'));
     console.log('Saved', name);
   });
   await page.goto(`http://127.0.0.1:${server.address().port}`);
   await page.waitForFunction(() => window.studioReady, { timeout: 30000 });
-  await page.evaluate(() => window.generateAssets());
+  await page.evaluate(options => window.generateAssets(options), {
+    cast: process.argv.includes('--cast'), proof: process.argv.includes('--proof')
+  });
 } finally {
   if (browser) await browser.close();
   await new Promise(resolve => server.close(resolve));

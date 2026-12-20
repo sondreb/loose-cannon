@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { mkdir, access } from 'node:fs/promises';
-const base=process.env.PLAYTEST_URL||'http://127.0.0.1:5173';
+const base=process.env.PLAYTEST_URL||'http://localhost:5173';
 const edge='C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const hasEdge=await access(edge).then(()=>true,()=>false);
 const browser=await chromium.launch({headless:true,...(hasEdge?{executablePath:edge}:{}),args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
@@ -52,7 +52,7 @@ try {
   assert.equal(await page.evaluate(()=>window.drawCalls),paused,'Hidden preview does not issue GPU draw calls');
   await page.evaluate(()=>{document.querySelector('#host').style.display='';window.preview.syncCrewModelPreview(document.querySelector('#host'),{...window.crew,gender:'female'},true);});
   await page.waitForFunction(()=>!document.querySelector('[aria-label="Play walking animation"]').disabled);
-  assert.ok(models.some(url=>url.endsWith('/runner.glb')),'Gender appearance selects the runner model');
+  assert.ok(models.some(url=>/\/goon-f-0[1-8]\.glb$/.test(url)),'New portrait selects the corresponding model');
   await page.evaluate(()=>window.preview.syncCrewModelPreview(document.querySelector('#host'),null,false));
   assert.equal(await page.locator('.crew-model-preview').count(),0,'Close removes the renderer panel');
   assert.equal(await page.locator('#existing').count(),1,'Close preserves existing details');

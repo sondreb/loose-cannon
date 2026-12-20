@@ -35,7 +35,7 @@ import { music, sfx, type SoundOptions } from "./audio.js";
 import { goonBackstory } from "./backstory.js";
 import { voice } from "./voice.js";
 import { statBonus, upgradeTier } from "./avatar.js";
-import { crewPortraitUrl, isFemaleUnit } from "./crewPortraits.js";
+import { unitFaceUrl } from "./crewPortraits.js";
 import {
   ARMOR_BAR_ORDER,
   armorIconDataUrl,
@@ -118,6 +118,7 @@ const crewEditorModal = $("crewEditorModal");
 const crewEditorClose = $("crewEditorClose");
 const crewEditorRoster = $("crewEditorRoster");
 const crewEditorProfile = $("crewEditorProfile");
+const crewEditorModel = $("crewEditorModel");
 const crewWeaponBar = $("crewWeaponBar");
 const crewArmorBar = $("crewArmorBar");
 const crewWeaponDetail = $("crewWeaponDetail");
@@ -150,32 +151,6 @@ const dlgProfileRole = $("dlgProfileRole");
 const dlgProfileStage = $("dlgProfileStage");
 const dlgProfileHeader = $("dlgProfileHeader");
 
-/** Static named-NPC art for dialogue (public/art). */
-const DIALOGUE_PORTRAITS: Record<string, string> = {
-  npc_bartender: "/art/bartender-male.jpg",
-  npc_club: "/art/bartender-female.jpg",
-  npc_fixer: "/art/club-female-2.jpg",
-  npc_gun: "/art/bartender-female-2.jpg",
-};
-
-/** Unit / dialogue face: named NPC art, else stable crew portrait pool. */
-// Keep returning crew on the same portrait when a new hire would have inherited it.
-const rosterFaces = new Map<string, string>();
-
-function unitFaceUrl(
-  key: string,
-  opts?: { gender?: string | null; name?: string; leader?: boolean; dead?: boolean },
-): string {
-  const face = rosterFaces.get(key);
-  if (face) return face;
-  const named = opts?.name ? DIALOGUE_PORTRAITS[key] : undefined;
-  if (named) return named;
-  // Named keys (npc_bartender etc.)
-  if (DIALOGUE_PORTRAITS[key]) return DIALOGUE_PORTRAITS[key]!;
-  const female = isFemaleUnit(opts?.gender, opts?.name);
-  return crewPortraitUrl(key, female);
-}
-
 /** Realistic (clothed) profile photos for Titty Twister talent — stage 0..2 */
 function dancerProfileUrl(key: string, stage: number): string {
   const k = ["a", "b", "c"].includes(key) ? key : "a";
@@ -192,18 +167,8 @@ function dialoguePortraitUrl(
   if (opts?.dancerKey) {
     return dancerProfileUrl(opts.dancerKey, opts.revealStage ?? 0);
   }
-  if (DIALOGUE_PORTRAITS[npcId]) return DIALOGUE_PORTRAITS[npcId]!;
-  if (npcId.startsWith("wire_")) return crewPortraitUrl(npcName, gender === "female");
-  const n = npcName.toLowerCase();
-  if (n.includes("vince") || n.includes("barman")) return "/art/bartender-male.jpg";
-  if (n.includes("venus") || n.includes("static")) return "/art/bartender-female.jpg";
-  if (n.includes("rita")) return "/art/club-female-2.jpg";
-  if (n.includes("kate") || n.includes("caliber")) return "/art/bartender-female-2.jpg";
-  if (n.includes("cherry")) return dancerProfileUrl("a", 0);
-  if (n.includes("sable")) return dancerProfileUrl("b", 0);
-  if (n.includes("lola")) return dancerProfileUrl("c", 0);
-  // Hireable street meat / generic talkers — painted crew faces
-  return crewPortraitUrl(npcId + npcName, isFemaleUnit(gender, npcName));
+  const actor = snap?.units.find(u => u.id === npcId);
+  return unitFaceUrl(actor ?? {id:npcId, name:npcName, gender:gender === "female" ? "female" : "male"});
 }
 
 const DANCER_STAGE_LABELS = [
@@ -1189,16 +1154,6 @@ function renderPosse(): void {
   }
   lastPosseKey = key;
 
-  const current = new Set(units.map(u => u.id + u.name));
-  for (const id of rosterFaces.keys()) if (!current.has(id)) rosterFaces.delete(id);
-  const used = new Set(rosterFaces.values());
-  for (const u of units) {
-    const id = u.id + u.name;
-    if (rosterFaces.has(id)) continue;
-    const url = crewPortraitUrl(id, isFemaleUnit(u.gender, u.name), used);
-    used.add(url);
-    rosterFaces.set(id, url);
-  }
   posseList.innerHTML = "";
   units.forEach((u, i) => {
     const tier = upgradeTier(u.stats);
@@ -1206,12 +1161,7 @@ function renderPosse(): void {
     const role = streetRole(u.stats);
     const isMelee = u.weapon === "pipe" || u.weapon === "switchblade";
     const preview = combatPreviewLine(u.stats, isMelee);
-    const portrait = unitFaceUrl(u.id + u.name, {
-      gender: u.gender,
-      name: u.name,
-      leader: boss,
-      dead: !u.alive,
-    });
+    const portrait = unitFaceUrl(u);
     const card = document.createElement("div");
     card.className =
       "posse-card" +
@@ -1427,12 +1377,7 @@ function renderGear(): void {
   if (key === lastGearKey) return;
   lastGearKey = key;
 
-  const portrait = unitFaceUrl(u.id + u.name, {
-    gender: u.gender,
-    name: u.name,
-    leader: !!(u.isPlayerLeader || u.kind === "player"),
-    dead: !u.alive,
-  });
+  const portrait = unitFaceUrl(u);
 
   const role = streetRole(u.stats);
   const isMelee = u.weapon === "pipe" || u.weapon === "switchblade";
@@ -1500,12 +1445,7 @@ function renderGoonProfile(): void {
   const role = streetRole(u.stats);
   const isMelee = u.weapon === "pipe" || u.weapon === "switchblade";
   const preview = combatPreviewLine(u.stats, isMelee);
-  const portrait = unitFaceUrl(u.id + u.name, {
-    gender: u.gender,
-    name: u.name,
-    leader: boss,
-    dead: !u.alive,
-  });
+  const portrait = unitFaceUrl(u);
   const story = goonBackstory({
     id: u.id,
     name: u.name,
@@ -1577,23 +1517,13 @@ function renderCrewEditor(): void {
   if (!u) return;
   const units = myUnits();
   const tier = upgradeTier(u.stats);
-  const portrait = unitFaceUrl(u.id + u.name, {
-    gender: u.gender,
-    name: u.name,
-    leader: !!(u.isPlayerLeader || u.kind === "player"),
-    dead: !u.alive,
-  });
+  const portrait = unitFaceUrl(u);
 
   crewEditorRoster.innerHTML = "";
   units.forEach((member, i) => {
     const t = upgradeTier(member.stats);
     const mRole = streetRole(member.stats);
-    const img = unitFaceUrl(member.id + member.name, {
-      gender: member.gender,
-      name: member.name,
-      leader: !!(member.isPlayerLeader || member.kind === "player"),
-      dead: !member.alive,
-    });
+    const img = unitFaceUrl(member);
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className =
@@ -1633,7 +1563,7 @@ function renderCrewEditor(): void {
   });
 
   renderTrades(crewEditorProfile, u, snap, msg => socket.send(msg));
-  syncCrewModelPreview(crewEditorProfile, u, true);
+  syncCrewModelPreview(crewEditorModel, u, true);
   fillWeaponBar(crewWeaponBar, crewWeaponDetail, u, true);
   fillArmorBar(crewArmorBar, crewArmorDetail, u, true);
 
@@ -1664,7 +1594,7 @@ function openCrewEditor(): void {
 }
 
 function closeCrewEditor(): void {
-  syncCrewModelPreview(crewEditorProfile, null, false);
+  syncCrewModelPreview(crewEditorModel, null, false);
   crewEditorOpen = false;
   crewEditorModal.classList.add("hidden");
 }
@@ -1950,7 +1880,7 @@ function renderMemorialWall(): void {
     const card = document.createElement("article");
     card.className = "memorial-entry";
     const who = m.gender === "female" ? "She" : m.gender === "male" ? "He" : "They";
-    const face = unitFaceUrl(m.id + m.name, { gender: m.gender, name: m.name, dead: true });
+    const face = unitFaceUrl(m);
     card.innerHTML = `
       <img class="photo memorial-face" src="${face}" alt="" width="48" height="48" draggable="false" />
       <div class="memorial-body">
@@ -2031,12 +1961,7 @@ function renderStash(): void {
     chip.type = "button";
     chip.className = "shop-buyer-chip" + (m.id === u?.id ? " active" : "");
     chip.dataset.selectUnit = m.id;
-    const img = unitFaceUrl(m.id + m.name, {
-      gender: m.gender,
-      name: m.name,
-      leader: !!(m.isPlayerLeader || m.kind === "player"),
-      dead: !m.alive,
-    });
+    const img = unitFaceUrl(m);
     chip.innerHTML = `
       <img class="photo" src="${img}" alt="" width="32" height="32" draggable="false" />
       <span>${escapeHtml(m.name.split(" ")[0] ?? m.name)}</span>
@@ -2204,12 +2129,7 @@ function renderShop(): void {
     chip.type = "button";
     chip.className = "shop-buyer-chip" + (m.id === u?.id ? " active" : "");
     chip.dataset.selectUnit = m.id;
-    const img = unitFaceUrl(m.id + m.name, {
-      gender: m.gender,
-      name: m.name,
-      leader: !!(m.isPlayerLeader || m.kind === "player"),
-      dead: !m.alive,
-    });
+    const img = unitFaceUrl(m);
     chip.innerHTML = `
       <img class="photo" src="${img}" alt="" width="32" height="32" draggable="false" />
       <span>${escapeHtml(m.name.split(" ")[0] ?? m.name)}</span>

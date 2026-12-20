@@ -3,12 +3,11 @@
  * Frames have true alpha, four idle poses and eight walking poses per direction.
  */
 import { Assets, Rectangle, Texture } from "pixi.js";
+import type { ModelCrewSkin } from "./crewPortraits";
 
 export const MODEL_UNIT_SPRITE_H = 78;
 export const MODEL_UNIT_ANCHOR_Y = 0.86;
-export type ModelCrewSkin = "leather" | "bruiser" | "enforcer" | "runner";
 export type ModelPropKind = "taxi" | "sedan" | "dumpster" | "motorcycle" | "phonebooth" | "mailbox" | "hydrant" | "cone";
-const crew: readonly ModelCrewSkin[] = ["leather", "bruiser", "enforcer", "runner"];
 const props: readonly ModelPropKind[] = ["taxi", "sedan", "dumpster", "motorcycle", "phonebooth", "mailbox", "hydrant", "cone"];
 type Style = { width: number; height: number; anchorY: number; displayHeight: number };
 const propStyles: Record<ModelPropKind, Style> = {
@@ -30,19 +29,11 @@ export function loadModelSprites(): Promise<void> {
   if (loading) return loading;
   loading = (async () => {
     try {
-      await Promise.all([...crew, ...props].map(async name => {
+      await Promise.all(props.map(async name => {
         const atlas = await Assets.load<Texture>(`/art/sprites/models/${name}.png`);
         atlas.source.scaleMode = "linear";
-        const isCrew = crew.includes(name as ModelCrewSkin);
-        const style = isCrew ? { width: 96, height: 128 } : propStyles[name as ModelPropKind];
-        const count = isCrew ? 12 : 1;
-        const textures: Texture[] = [];
-        for (let direction = 0; direction < 8; direction++) {
-          for (let frame = 0; frame < count; frame++) {
-            textures.push(new Texture({ source: atlas.source, frame: new Rectangle(frame * style.width, direction * style.height, style.width, style.height) }));
-          }
-        }
-        frames.set(name, textures);
+        const style = propStyles[name];
+        frames.set(name, sliceAtlas(atlas, style.width, style.height, 1));
       }));
       ready = true;
     } catch (error) {
@@ -61,16 +52,27 @@ function hash(value: string): number {
   return result >>> 0;
 }
 
-/** Pick a stable appearance without changing gender or server gameplay state. */
-export function modelCrewSkin(id: string, female = false, armor?: string): ModelCrewSkin {
-  if (female) return "runner";
-  if (armor === "plate" || armor === "kevlar") return "enforcer";
-  return crew[hash(id) % 3]!;
+function sliceAtlas(atlas: Texture, w: number, h: number, count: number) {
+  return Array.from({length: 8 * count}, (_, i) => new Texture({
+    source: atlas.source, frame: new Rectangle(i % count * w, Math.floor(i / count) * h, w, h),
+  }));
+}
+
+// Only request a character when it first appears on screen. Pixi's fallback art
+// stays available if a sheet is missing, and a failed download never loops per frame.
+const requested = new Set<ModelCrewSkin>();
+export function warmActor(skin: ModelCrewSkin) {
+  if (requested.has(skin)) return;
+  requested.add(skin);
+  void Assets.load<Texture>(`/art/sprites/models/${skin}.webp`).then(atlas => {
+    atlas.source.scaleMode = "linear";
+    frames.set(skin, sliceAtlas(atlas, 96, 128, 12));
+  }).catch(error => console.warn("Unable to load character", skin, error));
 }
 
 /** `phase` uses existing walkCycle radians; direction is the server 0–7 octant. */
 export function modelUnitTexture(skin: ModelCrewSkin, direction: number, phase = 0, walking = false): Texture | null {
-  if (!ready) return null;
+  if (!frames.has(skin)) { warmActor(skin); return null; }
   const octant = ((Math.round(direction) % 8) + 8) % 8;
   const cycle = ((phase / (Math.PI * 2)) % 1 + 1) % 1;
   const frame = walking ? 4 + Math.floor(cycle * 8) : Math.floor(cycle * 4);

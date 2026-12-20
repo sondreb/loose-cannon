@@ -1,7 +1,14 @@
 # Implementation Status
 
-Last updated: 2026-12-21 (crew orders, combat feedback and The Widows’ Cut)
+Last updated: 2026-12-21 (portrait-matched cast)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Character art (2026-12-21)
+
+- Each of the 16 crew portraits has a corresponding articulated 3D model and eight-direction street animation. Vince, Venus, Rita and Kate have dedicated models too. [Compare the lineup](../packages/client/public/art/models/cast-preview.webp).
+- Press **C** or open **Edit Crew** to compare a close-up with the portrait. Drag to orbit, choose **Full** for the outfit, **Face** to return or **Walk** to see the gait. Pixi loads street sheets on first sight. The 3D viewer only opens on demand.
+- The server assigns distinct looks within each crew and retains each portrait through armor swaps, other players’ views and the memorial. Outfits are fixed. Equipment stats and combat are unchanged. The club dancers keep their stage-specific art.
+- [Regeneration and checks](../scripts/art/README.md) include `npm run art:cast`, `npm run art:check` and `npm run test:cast`. Next play-test check is recognizing different crew at normal zoom in a crowded room.
 
 ## Crew orders and The Widows’ Cut (2026-12-21)
 

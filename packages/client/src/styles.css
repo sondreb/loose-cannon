@@ -1369,7 +1369,7 @@ img.photo {
 }
 
 .crew-roster-card img {
-  image-rendering: pixelated;
+  image-rendering: auto;
   flex-shrink: 0;
 }
 
@@ -1413,7 +1413,7 @@ img.photo {
 .portrait.xl {
   width: 72px;
   height: 72px;
-  image-rendering: pixelated;
+  image-rendering: auto;
   box-shadow: 0 0 0 2px #f0a03088;
 }
 

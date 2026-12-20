@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { profiles, createActor } from './portrait-cast.js';
 
 // Original hand-authored mesh recipes. Y is height; positive Z is forward.
 const P = Math.PI;
@@ -335,10 +336,10 @@ const specs={
   hydrant:{w:96,h:128,view:1.6,anchor:.82,display:52,frames:1},
   cone:{w:96,h:96,view:1.25,anchor:.81,display:36,frames:1},
 };
-async function bake(name,asset) {
+async function bake(name,asset,cast=false) {
   const spec=specs[name],{root}=asset;root.rotation.y=0;
   root.userData={author:'Loose Cannon',license:'Original project asset',units:'meters',...root.userData};
-  const glb=await exporter.parseAsync(root,{binary:true,animations:asset.clips??[]});
+  const glb=await exporter.parseAsync(root,{binary:true,animations:asset.clips??[],maxTextureSize:cast?512:Infinity});
   await window.saveAsset(`models/${name}.glb`,b64(glb));
   const sheet=document.createElement('canvas');sheet.width=spec.w*spec.frames;sheet.height=spec.h*8;const ctx=sheet.getContext('2d');
   renderer.setSize(spec.w,spec.h);scene.add(root);
@@ -357,11 +358,45 @@ async function bake(name,asset) {
     }
   }
   scene.remove(root);
-  await window.saveAsset(`sprites/models/${name}.png`,sheet.toDataURL('image/png').split(',')[1]);
+  const ext=cast?'webp':'png';
+  await window.saveAsset(`sprites/models/${name}.${ext}`,sheet.toDataURL('image/'+ext,.96).split(',')[1]);
   root.rotation.y=-P/12;if(asset.pose)asset.pose(0,false);
   return root;
 }
-window.generateAssets=async()=>{
+async function generateCast(proof) {
+  renderer.shadowMap.enabled=false;
+  renderer.toneMappingExposure=1.24;
+  ground.visible=false;
+  const board=document.createElement('canvas');board.width=1440;board.height=1610;
+  const ctx=board.getContext('2d');ctx.fillStyle='#151b24';ctx.fillRect(0,0,1440,1610);
+  const portraits={};
+  for(const [i,profile] of profiles.entries()) {
+    const name=profile.name;
+    const asset=await createActor(profile);
+    portraits[name]=specs[name]={w:96,h:128,view:2.7,anchor:.86,display:78,frames:12,portrait:profile.portrait};
+    if(!proof)await bake(name,asset,true);
+    const x=(i%4)*360,y=Math.floor(i/4)*322;
+    const img=asset.root.getObjectByName('portrait').material.map.image;
+    ctx.drawImage(img,x+3,y+8,148,148);
+    scene.add(asset.root);
+    function show(w,h,focus,size,angle,elev,px,py){
+      renderer.setSize(w,h);
+      camera.left=-size*w/h/2;camera.right=-camera.left;camera.top=size/2;camera.bottom=-camera.top;
+      camera.position.set(0,focus+elev,8);camera.lookAt(0,focus,0);camera.updateProjectionMatrix();
+      asset.root.rotation.y=angle;
+      renderer.render(scene,camera);
+      ctx.drawImage(renderer.domElement,x+px,y+py,w,h);
+    }
+    show(178,178,1.66,.935,-.17,.9,0,147);
+    show(194,288,1.035,2.35,-.38,1.15,157,0);
+    scene.remove(asset.root);
+    ctx.fillStyle='#edc782';ctx.font='15px monospace';ctx.fillText(name,x+210,y+299);
+  }
+  await window.saveAsset(proof?'cast-proof.png':'models/cast-preview.webp',board.toDataURL(proof?'image/png':'image/webp',.93).split(',')[1]);
+  if(!proof)await window.saveAsset('sprites/models/cast.json',b64(new TextEncoder().encode(JSON.stringify(portraits,null,2))));
+}
+window.generateAssets=async({cast,proof}={})=>{
+  if(proof||cast)return generateCast(proof);
   const models=[];
   for(const style of ['leather','bruiser','enforcer','runner'])models.push(await bake(style,character(style)));
   for(const [name,asset]of [['taxi',car(true)],['sedan',car(false)],['dumpster',dumpster()],['motorcycle',motorcycle()],['phonebooth',phonebooth()],['mailbox',mailbox()],['hydrant',hydrant()],['cone',cone()]])models.push(await bake(name,asset));

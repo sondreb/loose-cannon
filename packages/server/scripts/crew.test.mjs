@@ -159,3 +159,21 @@ test("manual steering survives auto-return fire", () => {
   assert.equal(boss.moveMode,"dir");
   assert.equal(p.attackTargetId,null);
 });
+
+test("one portrait follows a hand across observers, changed armor, recruitment and the memorial", () => {
+  const { world, p, hand, send, snapshot } = fixture();
+  const visitor = fixture(world, "June");
+  const portrait = (snap, id) => snap().units.find(u => u.id === id)?.portrait;
+  const first = portrait(snapshot, hand.id);
+  assert.match(first, /^goon-[fm]-0[1-8]$/);
+  assert.equal(portrait(visitor.snapshot, hand.id), first);
+  hand.armor = "kevlar";
+  send({type:"posse.hire",trade:"medic"});
+  const crew = world.members(p);
+  assert.equal(crew.length, 3);
+  assert.equal(new Set(crew.map(u=>u.portrait)).size, 3);
+  assert.equal(portrait(snapshot, hand.id), first);
+  world.killUnit(hand, null);
+  assert.equal(p.memorials[0].portrait, first);
+  assert.equal(portrait(visitor.snapshot, crew[2].id), crew[2].portrait);
+});
