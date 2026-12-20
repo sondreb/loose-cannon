@@ -135,6 +135,13 @@ Full design: [realms.md](./realms.md). Friend groups on one beta/in-memory serve
 - [x] Give the REX a projected screen and marquee, improve street lighting and score the transition into combat
 - [x] Exercise both desktop and touch input, server authority, audio and progression
 
+### M6/M7 extension — Tactical crew and The Widows’ Cut (2026-12-21)
+
+- [x] Give individual crew members assignable jobs, promotions and timed combat orders with server validation
+- [x] Make recruitment and Rita’s jobs accessible from safe streets, with touch controls and mission actions
+- [x] Add a co-op robbery with a shared safe, optional second fight and extraction-based rewards
+- [x] Improve weapon feedback, enemy readability, retreat control, crew portraits and the garage set
+
 ### M8 — Explicitly deferred (do not start unless user asks)
 
 - [ ] Postgres / durable accounts

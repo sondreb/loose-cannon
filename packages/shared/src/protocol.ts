@@ -1,4 +1,5 @@
 import type { DayPhase, WeatherKind } from "./lighting.js";
+import type { CrewOrders, Trade } from "./crew.js";
 import type { ContractRank } from "./missions.js";
 import type { WireStage } from "./wire.js";
 import type { ArmorId, UpgradeId, WeaponId } from "./weapons.js";
@@ -55,6 +56,8 @@ export interface UnitPublic {
   gender?: "male" | "female";
   /** Present for your own posse units */
   ownedWeapons?: WeaponId[];
+  trade?: Trade;
+  takedowns?: number;
   ownedArmors?: ArmorId[];
   /**
    * Rounds remaining per limited weapon (own posse only).
@@ -215,6 +218,8 @@ export interface MissionOffer {
   parSeconds: number;
   replay: boolean;
   bestRank?: ContractRank;
+  /** Extra payday available by cracking a safe and surviving the second fight. */
+  vaultCash?: number;
 }
 
 export interface ContractBonusPublic {
@@ -234,6 +239,8 @@ export interface MissionDebrief {
   elapsedSeconds: number;
   baseCash: number;
   bonusCash: number;
+  /** Already included in bonusCash. Absent if the crew skipped the safe. */
+  vaultCash?: number;
   totalCash: number;
   rewardRep: number;
   replay: boolean;
@@ -296,6 +303,21 @@ export interface TutorialState {
   hintY?: number;
 }
 
+export interface MissionVault {
+  x: number;
+  y: number;
+  range: number;
+  /** This player's terms, including any repeat-contract adjustment. */
+  cash: number;
+  stage: "guards" | "choice" | "alarm" | "secured";
+  /** Three hearse plate digits in the range 1–3. */
+  code: number[];
+  /** Number of correct digits so far, shared by the crews still in this room. */
+  entered: number;
+  near: boolean;
+  loud: boolean;
+}
+
 /** Active job progress for HUD / debrief */
 export interface MissionRuntime {
   id: string;
@@ -319,6 +341,9 @@ export interface MissionRuntime {
   /** World hint for the active objective */
   hintX?: number;
   hintY?: number;
+  /** Current target for attack orders, resolved on the server. */
+  targetUnitId?: string;
+  vault?: MissionVault;
   /** True when running inside a private mission layer (warehouse etc.) */
   instanced?: boolean;
   bonuses: ContractBonusPublic[];
@@ -383,6 +408,7 @@ export interface WorldSnapshot {
     /** Street heat 0–100 (wanted-style pressure) */
     heat: number;
     selectedUnitId: string;
+    orders?: CrewOrders;
     insideBuildingId: string | null;
     /** Seconds remaining until respawn; null if alive */
     respawnIn: number | null;
@@ -460,6 +486,10 @@ export type ClientMessage =
   | { type: "intent.stop" }
   | { type: "intent.fire"; targetId?: string; x?: number; y?: number }
   | { type: "intent.select"; unitId: string }
+  | { type: "posse.trade"; unitId: string; trade: Trade }
+  | { type: "posse.hire"; trade: Trade }
+  | { type: "posse.order"; trade: Trade }
+  | { type: "jobBoard.call" }
   /** Optional targetUnitId: talk to that NPC when in range (click-to-talk). */
   | { type: "intent.interact"; targetUnitId?: string }
   | { type: "intent.exit" }
@@ -485,6 +515,8 @@ export type ClientMessage =
   | { type: "jobBoard.accept"; missionId: string }
   | { type: "jobBoard.close" }
   | { type: "mission.abandon" }
+  /** Echo the current entered count so simultaneous co-op taps count once. */
+  | { type: "mission.vault"; digit: number; index: number }
   | { type: "shootout"; action: "start" | "bank" | "push" | "quit" }
   | { type: "tutorial.skip" }
   /** Optional client-only request — server may ignore; reserved for map waypoint */
@@ -542,7 +574,7 @@ export type ServerMessage =
       cash?: number;
       rep?: number;
       /** complete = payday; failed = wipe/abandon; omit for generic contract pings */
-      outcome?: "complete" | "failed";
+      outcome?: "complete" | "failed" | "brief";
     }
   /** Play a prebaked NPC voice line (/voice/{lineId}.mp3) */
   | { type: "voice.play"; lineId: string };

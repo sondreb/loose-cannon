@@ -1,7 +1,16 @@
 # Implementation Status
 
-Last updated: 2026-12-20 (camera, Double Feature and Second Mortgage)
+Last updated: 2026-12-21 (crew orders, combat feedback and The Widows’ Cut)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Crew orders and The Widows’ Cut (2026-12-21)
+
+- **C or Edit Crew** opens the roster. Change jobs for free on safe ground. On a safe street with no job active, Vince can send a missing specialist for $200. The bar still charges $150. A new recruit takes an uncovered job first. Three AI takedowns make a hand Made (+5% damage) and eight make them an Ace (+10%). Losing that hand costs the experience.
+- **Q Blitz** raises the whole crew’s fire rate by 50% and accuracy by 15 points for 2.6 seconds. **F Brace** halves incoming damage for three seconds. **R Patch** restores up to 35 HP within six seconds of a hit, prioritizing a downed boss. Tap the matching card on touch. A standing specialist must give the order. Matching jobs share cooldowns of 12, 14 and 22 seconds, with 1.25 seconds between orders. The server handles every effect, charge and payment.
+- **J or Jobs** calls Rita from a safe street. Filter the board, track a mark, focus fire, walk to an objective or extract from the mission panel. **The Widows’ Cut** takes a solo crew or party to Doyle & Sons. Get out after the brothers for $400 base, or match the hearse plate to crack the safe and risk a second fight for an extra $700. A wrong digit brings another gunman. A clean, fast first run with the safe pays $1,260 and 4 rep. The money comes at extraction.
+- **Combat**. Click or tap hostile AI to open fire. Use movement to pull back while the crew returns fire. Weapon flashes, recoil on the shooter, grouped damage numbers and order markers keep the camera steady. The safe, wall lights and exit reflect the stage of the raid. Reduced motion is supported.
+- **Verification**. Run `npm run test:orders` and `npm run test:orders -- --mobile` with the game running, or point `PLAYTEST_URL` at the hosted client. They use keyboard or touch inputs in an isolated realm for assignment, hiring, the keypad, both fights and extraction. The server tests cover the wrong code, early exit, co-op, wipe and replay branches.
+- **Next play-test**. Check whether the two fights leave enough time to use Patch, how often players take the safe and whether the extra gunman makes a mistake feel costly. Progress still lives only in memory.
 
 ## Beta deployment (2026-12-20)
 

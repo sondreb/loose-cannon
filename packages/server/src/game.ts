@@ -53,6 +53,13 @@ import {
   isBlockedTile,
   moveSpeedTilesPerSec,
   crewTravelSpeed,
+  crewRank,
+  TRADES,
+  CALL_HIRE_COST,
+  activeTicks,
+  TRADE_IDS,
+  type Trade,
+  type CrewOrders,
   pickRecruitArchetype,
   preferredEngageRange,
   rollRecruitStats,
@@ -93,6 +100,7 @@ import {
   type MemorialEntry,
   type MissionId,
   type MissionInstanceDef,
+  type MissionVault,
   type ShootoutState,
   type MissionRuntime,
   type MissionDebrief,
@@ -138,6 +146,8 @@ interface PosseMission {
   extracted: boolean;
   /** Logged once when door unlocks after clear */
   extractAnnounced?: boolean;
+  /** One shared keypad for this room, independent of subsequent party changes. */
+  vault?: Pick<MissionVault, "code" | "entered" | "loud"> & { opened: boolean };
 }
 
 const REX_TEMPLATE = "warehouse";
@@ -211,6 +221,8 @@ interface Unit {
   dancerKey?: string;
   /** Hostile AI fight style (shooter / rusher / coward) */
   aiRole?: AiCombatRole;
+  trade?: Trade;
+  takedowns?: number;
 }
 
 /** Seed ammo for limited guns the unit owns. */
@@ -303,6 +315,8 @@ interface Posse {
   homeY?: number;
   lastAggroCheck: number;
   combatUntil: number;
+  /** Keep both sides from auto-firing before the vault raid loads. */
+  vaultStandbyUntil?: number;
   selectedUnitId: string;
   insideBuildingId: string | null;
   dialogue: DialogueState | null;
@@ -312,6 +326,8 @@ interface Posse {
   jobBoard: JobBoardState | null;
   mission: PosseMission | null;
   shootout?: Shootout;
+  orders?: Pick<CrewOrders, "readyAt" | "lockUntil" | "last">;
+  hurtAt?: number;
   /** Finished this session: outdoor jobs retire; private raids reopen for cash-only reruns. */
   completedMissions: MissionId[];
   bestMissionRanks?: Partial<Record<MissionId, ContractRank>>;
@@ -846,6 +862,7 @@ export class GameWorld {
       memorials: [],
       memorialOpen: false,
       memberIds: [leaderId, goon1],
+      orders: { readyAt: {}, lockUntil: 0 },
       lastKillerPosseId: null,
       fallenWeapons: new Set(),
       fallenArmors: new Set(),
@@ -863,6 +880,7 @@ export class GameWorld {
       id: leaderId,
       name: clean,
       kind: "player",
+      trade: "gunner",
       ownerId: characterId,
       posseId,
       x: spawn.x,
@@ -898,6 +916,7 @@ export class GameWorld {
       id: goon1,
       name: starter.name,
       kind: "goon",
+      trade: "heavy",
       ownerId: characterId,
       posseId,
       x: starterSlot.x,
@@ -1002,6 +1021,36 @@ export class GameWorld {
       return;
     }
     switch (msg.type) {
+      case "jobBoard.call": {
+        if (!this.canAssign(posse) || posse.insideBuildingId || posse.mission || posse.jobBoard ||
+            posse.dialogue || posse.shop || posse.stashOpen || posse.memorialOpen) return;
+        const rita = [...this.units.values()].find(u => u.npcRole === "fixer");
+        if (!rita) return;
+        this.cmdStop(posse);
+        this.openJobBook(session, posse, rita.id, rita.name);
+        break;
+      }
+      case "posse.trade": {
+        if (!TRADE_IDS.includes(msg.trade) || !this.canAssign(posse)) return;
+        const hand = this.members(posse).find(u => u.id === msg.unitId);
+        if (!hand || hand.trade === msg.trade) return;
+        hand.trade = msg.trade;
+        this.log(session, `${hand.name} takes ${TRADES[msg.trade].name} duty. ${TRADES[msg.trade].order} is on call.`);
+        break;
+      }
+      case "posse.order":
+        this.callOrder(session, posse, msg.trade);
+        break;
+      case "posse.hire": {
+        const trade = this.hireOffer(posse);
+        if (!trade || trade !== msg.trade || posse.cash < CALL_HIRE_COST) return;
+        this.cmdStop(posse);
+        const hired = this.hireGoon(session, posse);
+        posse.cash -= CALL_HIRE_COST;
+        this.log(session, `Vince sent ${hired.name} · ${TRADES[trade].name} for $${CALL_HIRE_COST}. ${hired.hireLine}`);
+        session.conn?.send({ type: "voice.play", lineId: "vince_hire_ok" });
+        break;
+      }
       case "shootout":
         this.cmdShootout(session, posse, msg.action);
         break;
@@ -1092,6 +1141,9 @@ export class GameWorld {
       case "mission.abandon":
         this.cmdMissionAbandon(session, posse);
         break;
+      case "mission.vault":
+        this.cmdMissionVault(session, posse, msg.digit, msg.index);
+        break;
       case "tutorial.skip":
         this.cmdTutorialSkip(session, posse);
         break;
@@ -1139,6 +1191,72 @@ export class GameWorld {
 
   private leader(posse: Posse): Unit | undefined {
     return this.units.get(posse.leaderId);
+  }
+
+  private canAssign(p: Posse): boolean {
+    const boss = this.leader(p);
+    return !!boss?.alive && !boss.incapacitated && !p.shootout &&
+      this.members(p).every(u => this.unitInSafeZone(u));
+  }
+
+  private nextTrade(p: Posse): Trade {
+    const hands = this.members(p);
+    return TRADE_IDS.find(t => !hands.some(u => u.trade === t)) ?? "gunner";
+  }
+
+  private hireOffer(p: Posse): Trade | undefined {
+    if (p.insideBuildingId || p.dialogue || p.mission || p.jobBoard || p.shop || p.stashOpen ||
+        p.memorialOpen || p.memberIds.length >= MAX_ACTIVE_GOONS + 1 || !this.canAssign(p)) return;
+    const hands = this.members(p);
+    return TRADE_IDS.find(t => !hands.some(u => u.trade === t));
+  }
+
+  private canOrder(p: Posse): boolean {
+    const boss = this.leader(p);
+    if (!boss?.alive || this.unitInSafeZone(boss) || p.shop || p.stashOpen || p.dialogue || p.jobBoard) return false;
+    if (p.shootout) return p.shootout.phase !== "choice";
+    if (p.mission?.instanceLayerId) {
+      const enemies = p.mission.enemyPosseId && this.posses.get(p.mission.enemyPosseId);
+      return !!enemies && !!this.aiCommander(enemies);
+    }
+    return !!p.attackTargetId || (p.hostile && p.combatUntil > this.tick);
+  }
+
+  private orderActive(p: Posse | undefined, trade: Trade): boolean {
+    return activeTicks(p?.orders?.readyAt, trade, this.tick) > 0;
+  }
+
+  private callOrder(session: CharacterSession, p: Posse, trade: Trade): void {
+    const orders = p.orders;
+    if (!orders || !TRADE_IDS.includes(trade) || orders.lockUntil > this.tick ||
+        (orders.readyAt[trade] ?? 0) > this.tick || !this.canOrder(p)) return;
+    const hands = this.members(p);
+    const caller = hands.find(u => u.trade === trade && !u.incapacitated && !this.unitInSafeZone(u));
+    if (!caller) return;
+    const last: NonNullable<CrewOrders["last"]> = { trade, tick: this.tick, caller: caller.name };
+    const def = TRADES[trade];
+    if (trade === "medic") {
+      // One rescue under fire, never a free clinic in an empty room.
+      const patient = hands.filter(u => u.incapacitated || u.health < u.stats.maxHealth)
+        .sort((a, b) => Number(b.incapacitated) - Number(a.incapacitated) ||
+          a.health / a.stats.maxHealth - b.health / b.stats.maxHealth)[0];
+      if (!patient || p.shootout?.phase === "ready" || p.hurtAt == null || this.tick - p.hurtAt > TICK_HZ * 6) {
+        this.logThrottled(session, "patch", "Patch within six seconds of taking a hit.", 2);
+        return;
+      }
+      last.patient = patient.name;
+      last.patientId = patient.id;
+      last.healed = Math.min(35, patient.stats.maxHealth - patient.health);
+      patient.health += last.healed;
+      patient.incapacitated = false;
+    } else if (trade === "gunner") {
+      for (const hand of hands) hand.fireCd = Math.min(hand.fireCd, 0.08);
+    }
+    orders.readyAt[trade] = this.tick + def.cooldown * TICK_HZ;
+    orders.lockUntil = this.tick + Math.round(1.25 * TICK_HZ);
+    orders.last = last;
+    this.log(session, `${caller.name} · ${def.order}! ${last.patient ? last.patient + " +" + last.healed + " HP" : def.effect}`);
+    session.conn?.send({ type: "voice.play", lineId: pickCrewAckId(caller.gender === "female") });
   }
 
   private members(posse: Posse): Unit[] {
@@ -1689,7 +1807,7 @@ export class GameWorld {
 
   /** Continuous free movement in world axes (client sends screen-aligned vectors). */
   private cmdDir(posse: Posse, dx: number, dy: number): void {
-    if (posse.dialogue || posse.shop || posse.stashOpen) return;
+    if (posse.dialogue || posse.shop || posse.stashOpen || posse.jobBoard) return;
     const leader = this.leader(posse);
     if (!leader || !leader.alive) return;
 
@@ -2138,6 +2256,7 @@ export class GameWorld {
 
     if (!target || !target.alive) return;
     if (target.posseId === posse.id) return;
+    if (posse.partyId && this.posses.get(target.posseId)?.partyId === posse.partyId) return;
 
     if (this.unitInSafeZone(shooter) || this.unitInSafeZone(target)) {
       this.logThrottled(
@@ -2216,6 +2335,10 @@ export class GameWorld {
 
     const isAi =
       shooter.kind === "ai_boss" || shooter.kind === "ai_goon" || shooter.kind === "npc";
+    const attacker = this.posses.get(shooter.posseId);
+    const victim = this.posses.get(target.posseId);
+    if (attacker?.partyId && attacker.partyId === victim?.partyId) return;
+    const blitz = this.orderActive(attacker, "gunner");
 
     // Player ammo: specials dry; auto-fall back to pistol/melee so auto-fire never stalls
     if (!isAi) {
@@ -2255,9 +2378,11 @@ export class GameWorld {
     }
 
     // Speed shortens fire cooldown (runners re-engage faster)
-    // At the Rex, space out both sides' volleys so there's time to break for cover.
-    const cadence = shooter.buildingId?.startsWith(REX_LAYER) ? 2 : 1;
-    shooter.fireCd = w.fireCooldown * fireCooldownFactor(shooter.stats.speed) * cadence;
+    // In the small arenas, space out both sides' volleys to leave time for orders.
+    const vault = attacker?.vaultStandbyUntil != null || victim?.vaultStandbyUntil != null;
+    const cadence = vault ? 2.5 : shooter.buildingId?.startsWith(REX_LAYER) ? 2 : 1;
+    const rate = (blitz ? 1.5 : 1) * (shooter.trade === "medic" ? 1.1 : 1);
+    shooter.fireCd = w.fireCooldown * fireCooldownFactor(shooter.stats.speed) * cadence / rate;
     shooter.facing = facingFromDelta(target.x - shooter.x, target.y - shooter.y);
 
     // True LoS: walls/void eat the round (melee only needs clear path when not adjacent)
@@ -2316,14 +2441,15 @@ export class GameWorld {
       weapon,
     });
 
-    const atkBuff = this.liveDrink(this.posses.get(shooter.posseId));
-    const defBuff = this.liveDrink(this.posses.get(target.posseId));
+    const atkBuff = this.liveDrink(attacker);
+    const defBuff = this.liveDrink(victim);
     const aim = shooter.stats.aim + atkBuff.aim;
     const muscle = shooter.stats.muscle + atkBuff.muscle;
     const targetGuts = target.stats.guts + defBuff.guts;
 
     // Hit chance: Aim hits, target Guts dodges, range hurts (shared formula)
     let hitChance = hitChanceClamped(aim, targetGuts, d, { isAi });
+    hitChance = Math.min(.98, hitChance + (blitz ? .15 : 0) + (shooter.trade === "gunner" ? .05 : 0));
     // Soft cover: hug a wall → harder to tag
     if (
       hasAdjacentCover(target.x, target.y, (tx, ty) => this.isLosBlockingTile(tx, ty))
@@ -2374,9 +2500,13 @@ export class GameWorld {
     let dmg = w.damage * power * variance * armorFactor * tough;
     if (crit) dmg *= COMBAT.critMultiplier;
     if (isAi) dmg *= COMBAT.aiDamageFactor;
+    if (shooter.takedowns) dmg *= 1 + crewRank(shooter.takedowns).power / 100;
+    if (target.trade === "heavy") dmg *= .9;
+    if (this.orderActive(victim, "heavy")) dmg *= .5;
     dmg = Math.max(1, Math.round(dmg));
 
     target.health -= dmg;
+    if (victim?.isPlayer) victim.hurtAt = this.tick;
     target.lastHitByPosseId = shooter.posseId;
     // Entire defending posse reacts — not just the unit that got tagged
     {
@@ -2406,6 +2536,16 @@ export class GameWorld {
     }
 
     if (target.health <= 0) {
+      // A boss going down counts once. Finishing a helpless boss awards nothing.
+      if (attacker?.isPlayer && (target.kind === "ai_boss" || target.kind === "ai_goon")) {
+        const before = crewRank(shooter.takedowns ?? 0);
+        shooter.takedowns = (shooter.takedowns ?? 0) + 1;
+        const rank = crewRank(shooter.takedowns);
+        if (rank.power > before.power) {
+          const owner = session ?? this.sessionForPosse(attacker.id);
+          if (owner) this.log(owner, `${shooter.name} is ${rank.title}! +${rank.power}% damage.`);
+        }
+      }
       // Boss is kept alive (incapacitated) while bodyguards still stand
       if (this.tryIncapacitateBoss(target, shooter.posseId, session)) {
         return;
@@ -2518,7 +2658,8 @@ export class GameWorld {
         target = shooter && enemy ? this.pickBestFireTarget(shooter, enemy.memberIds) ?? undefined : undefined;
         posse.attackTargetId = target?.id ?? null;
       }
-      if (!target || !target.alive) {
+      if (!target || !target.alive || this.unitInSafeZone(target) ||
+          (posse.partyId && posse.partyId === this.posses.get(target.posseId)?.partyId)) {
         posse.attackTargetId = null;
         // Reform protective circle on boss
         const leader = this.leader(posse);
@@ -2730,8 +2871,8 @@ export class GameWorld {
 
     // AI / NPC posses — wipe when nobody left standing
     if (!this.hasLivingMembers(posse) && !posse.isPlayer) {
-      // The Rex pays only at cash-out. No gear drops or realm-wide wipe spam.
-      if (posse.insideBuildingId?.startsWith(REX_LAYER)) return;
+      // These private encounters pay on exit. Keep enemy wipes out of realm chat.
+      if (posse.insideBuildingId?.startsWith(REX_LAYER) || posse.vaultStandbyUntil != null) return;
       this.pushChat(null, `${posse.name} got wiped off the map.`, true);
       this.tryWipeLoot(posse);
       // Mission instance hostiles do not respawn
@@ -3941,6 +4082,7 @@ export class GameWorld {
   }
 
   private enterBuilding(posse: Posse, buildingId: string | null, session?: CharacterSession): void {
+    posse.hurtAt = undefined;
     const members = this.members(posse);
     // Cancel movement / attack so nobody pathfinds into the teleport
     posse.attackTargetId = null;
@@ -4981,18 +5123,7 @@ export class GameWorld {
         ];
         return;
       }
-      // Open job board (snapshot UI) — leave the dialogue
-      posse.dialogue = null;
-      posse.shop = null;
-      posse.jobBoard = {
-        npcId: d.npcId,
-        npcName: d.npcName,
-        title: "Rita's Job Book",
-        offers: listMissionOffers({ completedIds: posse.completedMissions, bestRanks: posse.bestMissionRanks }),
-      };
-      session.conn?.send({ type: "voice.play", lineId: "rita_job_open" });
-      this.log(session, `${d.npcName} flips open a greasy notepad of contracts.`);
-      this.advanceTutorial(session, posse, "talk_rita");
+      this.openJobBook(session, posse, d.npcId, d.npcName);
       return;
     }
 
@@ -5035,6 +5166,18 @@ export class GameWorld {
     }
 
     posse.dialogue = null;
+  }
+
+  private openJobBook(session: CharacterSession, posse: Posse, npcId: string, npcName: string): void {
+    posse.dialogue = null;
+    posse.shop = null;
+    posse.jobBoard = {
+      npcId, npcName, title: "Rita's Job Book",
+      offers: listMissionOffers({ completedIds: posse.completedMissions, bestRanks: posse.bestMissionRanks }),
+    };
+    session.conn?.send({ type: "voice.play", lineId: "rita_job_open" });
+    this.log(session, `${npcName} flips open a greasy notepad of contracts.`);
+    this.advanceTutorial(session, posse, "talk_rita");
   }
 
   private resolveKillTargetUnitId(def: (typeof MISSIONS)[MissionId]): string | null {
@@ -5092,6 +5235,7 @@ export class GameWorld {
       instanceLayerId: string | null;
       templateBuildingId: string | null;
       enemyPosseId: string | null;
+      vault?: PosseMission["vault"];
       phase?: PosseMission["phase"];
     },
   ): void {
@@ -5107,6 +5251,7 @@ export class GameWorld {
       instanceLayerId: opts.instanceLayerId,
       templateBuildingId: opts.templateBuildingId,
       enemyPosseId: opts.enemyPosseId,
+      vault: opts.vault,
       phase: opts.phase ?? "active",
       extracted: false,
     };
@@ -5120,6 +5265,7 @@ export class GameWorld {
       type: "notify",
       kind: "mission",
       title: def.title,
+      outcome: "brief",
       body,
       cash: terms.rewardCash,
       rep: terms.rewardRep,
@@ -5157,12 +5303,17 @@ export class GameWorld {
     // A partner may still be extracting from the previous run when the host rebooks.
     const layerId = def.instance ? `mi_${partyKey}_${this.nextId("run")}` : null;
     const templateId = def.instance?.templateBuildingId ?? null;
+    const vault = def.vault ? {
+      code: Array.from({ length: 3 }, () => 1 + Math.floor(Math.random() * 3)),
+      entered: 0, loud: false, opened: false,
+    } : undefined;
 
     this.assignMissionToPosse(posse, def, {
       targetUnitId,
       instanceLayerId: layerId,
       templateBuildingId: templateId,
       enemyPosseId: null,
+      vault,
     });
 
     if (def.instance && layerId && templateId) {
@@ -5178,6 +5329,7 @@ export class GameWorld {
       posse.mission!.enemyPosseId = enemyId;
       const enemies = this.posses.get(enemyId);
       if (enemies) {
+        if (vault) this.stageVaultGuards(enemies, false);
         enemies.hostile = true;
         enemies.combatUntil = this.tick + TICK_HZ * 120;
         posse.hostile = true;
@@ -5207,6 +5359,7 @@ export class GameWorld {
           instanceLayerId: layerId,
           templateBuildingId: templateId,
           enemyPosseId: enemyId,
+          vault,
         });
         this.enterBuilding(mate, layerId);
         mate.hostile = true;
@@ -5222,6 +5375,19 @@ export class GameWorld {
           );
           this.notifyMissionStart(mateSess, def, `Co-op with ${session.name}.`);
         }
+      }
+      if (vault) {
+        // Fan out across the projected floor so health bars and orders are readable.
+        // Keep each party's row inside the garage, away from the safe and the exit.
+        [posse, ...mates].forEach((team, row) => {
+          const depth = (row - mates.length / 2) * .92;
+          this.members(team).forEach((u, slot) => {
+            const spread = [0, -1, 1, -2, 2][slot] ?? 0;
+            u.x = 51.25 + spread * 1.2 + depth * .54;
+            u.y = 85.45 - spread * .45 + depth * .8;
+            this.parkUnit(u);
+          });
+        });
       }
     } else {
       // Outdoor hub objective — free party mates get the same contract
@@ -5265,6 +5431,77 @@ export class GameWorld {
     this.tryCompleteMission(session, posse);
   }
 
+  private stageVaultGuards(guards: Posse, alarm: boolean): void {
+    guards.name = alarm ? "Doyle Cleanup" : "The Doyle Boys";
+    guards.vaultStandbyUntil = this.tick + TICK_HZ * (alarm ? 1 : 2);
+    // All proceeds come from extraction. Abandoning mid-raid cannot farm gear or cash.
+    guards.lootedThisWipe = true;
+    guards.cash = 0;
+    const cast = alarm ? [
+      { name: "Ma Doyle", x: 49, y: 84, weapon: "pistol", hp: 94 },
+      { name: "Shovel Jim", x: 51, y: 83.5, weapon: "switchblade", hp: 62 },
+      { name: "The Adjuster", x: 49.5, y: 86.5, weapon: "pistol", hp: 65 },
+    ] as const : [
+      { name: "Donny Doyle", x: 54.5, y: 83.5, weapon: "pistol", hp: 72 },
+      { name: "Danny Doyle", x: 48, y: 86.5, weapon: "pipe", hp: 48 },
+    ] as const;
+    this.members(guards).forEach((u, i) => {
+      const actor = cast[i]!;
+      u.name = actor.name;
+      u.gender = alarm && i === 0 ? "female" : "male";
+      u.weapon = actor.weapon;
+      u.ownedWeapons = new Set([actor.weapon]);
+      u.health = u.stats.maxHealth = actor.hp;
+      u.x = actor.x;
+      u.y = actor.y;
+      u.fireCd = alarm ? 1 : 2;
+      this.parkUnit(u);
+    });
+  }
+
+  private nearVault(posse: Posse, safe: { x: number; y: number; range: number }): boolean {
+    const boss = this.leader(posse);
+    return !!boss?.alive && !boss.incapacitated && dist(boss.x, boss.y, safe.x, safe.y) <= safe.range;
+  }
+
+  private cmdMissionVault(session: CharacterSession, posse: Posse, digit: number, index: number): void {
+    const m = posse.mission;
+    const vault = m?.vault;
+    if (!m?.instanceLayerId || posse.insideBuildingId !== m.instanceLayerId ||
+        !vault || vault.opened || m.phase !== "extract" || !this.hostilesCleared(m)) return;
+    if (index !== vault.entered || !Number.isInteger(digit) || digit < 1 || digit > 3) return;
+    const def = MISSIONS[m.defId];
+    if (!def.vault || !def.instance) return;
+    if (!this.nearVault(posse, def.vault)) {
+      this.logThrottled(session, "vault", "Get your boss to the safe to work the keypad.", 2);
+      return;
+    }
+
+    if (digit !== vault.code[index]) vault.loud = true;
+    else vault.entered++;
+    if (!vault.loud && vault.entered < vault.code.length) return;
+
+    // One alarm per layer. A partner who already walked away keeps their base payday.
+    vault.opened = true;
+    this.despawnMissionEnemies(m.enemyPosseId);
+    const enemyId = this.spawnInstanceHostiles(m.instanceLayerId, {
+      ...def.instance,
+      enemyCount: vault.loud ? 2 : 1,
+    }, 2);
+    this.stageVaultGuards(this.posses.get(enemyId)!, true);
+    for (const mate of this.posses.values()) {
+      const job = mate.mission;
+      if (job?.vault !== vault) continue;
+      job.enemyPosseId = enemyId;
+      job.phase = "active";
+      job.extractAnnounced = false;
+      const client = this.sessionForPosse(mate.id);
+      if (client) this.log(client, vault.loud
+        ? "Wrong digit. You forced the lock. Here comes Ma Doyle with two boys and a shovel."
+        : "Safe's open. Ma Doyle wants a word. The shovel means it's a short one.");
+    }
+  }
+
   /** The projectionist has one rule. Nobody gets paid before the credits. */
   private cmdShootout(
     session: CharacterSession,
@@ -5304,6 +5541,7 @@ export class GameWorld {
   }
 
   private stageShootout(session: CharacterSession, posse: Posse, run: Shootout): void {
+    posse.hurtAt = undefined;
     const wave = SHOOTOUT_WAVES[run.wave - 1]!;
     const room = this.resolveBuildingDef(run.layer)!;
     const cx = (room.ix0 + room.ix1 + 1) / 2;
@@ -5600,6 +5838,10 @@ export class GameWorld {
     }
     if (m.instanceLayerId && posse.insideBuildingId === m.instanceLayerId) {
       this.enterBuilding(posse, null);
+      if (m.vault) {
+        posse.hostile = false;
+        posse.combatUntil = 0;
+      }
     }
   }
 
@@ -5739,6 +5981,25 @@ export class GameWorld {
     const def = MISSIONS[m.defId];
     if (!def) return null;
 
+    const terms = contractTerms(def, m.replay);
+    const boss = this.leader(posse);
+    const clear = this.hostilesCleared(m);
+    // A standing guard can get the boss back to the keypad after a fight.
+    // The wounds and the failed clean bonus stand, even if the crew pushes on.
+    if (m.vault && m.phase === "active" && clear && boss?.alive && boss.incapacitated) {
+      boss.incapacitated = false;
+    }
+    const vault: MissionVault | undefined = m.vault && def.vault ? {
+      ...def.vault,
+      cash: terms.vaultCash!,
+      stage: m.vault.opened
+        ? clear ? "secured" : "alarm"
+        : clear ? "choice" : "guards",
+      near: this.nearVault(posse, def.vault),
+      code: m.vault.code,
+      entered: m.vault.entered,
+      loud: m.vault.loud,
+    } : undefined;
     const objectives = def.objectives.map((o) => {
       let done = false;
       if (o.kind === "hold") {
@@ -5755,21 +6016,22 @@ export class GameWorld {
           done = !ai || ai.memberIds.every((id) => !this.units.get(id)?.alive);
         }
       } else if (o.kind === "clear_hostiles") {
-        done = this.hostilesCleared(m);
+        done = !!m.vault?.opened || clear;
       } else if (o.kind === "extract") {
         done = m.extracted;
       }
       return { id: o.id, label: o.label, done };
     });
+    if (m.vault?.opened) {
+      objectives.splice(1, 0, {
+        id: "cleanup", label: "Stop Ma Doyle's cleanup crew", done: vault?.stage === "secured",
+      });
+    }
 
     // Advance instance phase when combat objective done
     if (m.phase === "active" && def.instance) {
-      const combatDone = objectives
-        .filter((o) => {
-          const d = def.objectives.find((x) => x.id === o.id);
-          return d && d.kind !== "extract";
-        })
-        .every((o) => o.done);
+      const exit = def.objectives.find((o) => o.kind === "extract");
+      const combatDone = objectives.every((o) => o.done || o.id === exit?.id);
       if (combatDone) {
         m.phase = "extract";
         // One-shot log so the player knows the door is open
@@ -5779,7 +6041,9 @@ export class GameWorld {
           if (session) {
             this.log(
               session,
-              "Room clear. Get to the EXIT door and press E / click EXIT to extract.",
+              vault?.stage === "choice"
+                ? `Garage clear. Walk out or crack the safe for an extra $${vault.cash} and another fight.`
+                : "Room clear. Get to the EXIT door and press E / click EXIT to extract.",
             );
           }
         }
@@ -5820,6 +6084,13 @@ export class GameWorld {
     const tmpl = m.templateBuildingId
       ? this.map.buildings.find((b) => b.id === m.templateBuildingId)
       : null;
+    const propId = def.objectives.find((o) => o.propId)?.propId;
+    const prop = propId ? this.map.props.find((p) => p.id === propId) : undefined;
+    const enemy = m.enemyPosseId ? this.posses.get(m.enemyPosseId) : null;
+    let target = m.targetUnitId ? this.units.get(m.targetUnitId) : undefined;
+    if (enemy && boss && phase === "active") {
+      target = this.pickBestFireTarget(boss, enemy.memberIds) ?? undefined;
+    }
 
     return {
       id: def.id,
@@ -5830,13 +6101,15 @@ export class GameWorld {
       timeLeft,
       holdersOnPoint,
       holdersTotal,
-      rewardCash: contractTerms(def, m.replay).rewardCash,
-      rewardRep: contractTerms(def, m.replay).rewardRep,
+      rewardCash: terms.rewardCash,
+      rewardRep: terms.rewardRep,
       bonuses: this.contractBonuses(posse),
       elapsedSeconds: Math.floor((this.tick - m.startedTick) / TICK_HZ),
       replay: m.replay,
-      hintX: def.hintX ?? (tmpl ? tmpl.exitX : undefined),
-      hintY: def.hintY ?? (tmpl ? tmpl.exitY : undefined),
+      hintX: target?.x ?? prop?.x ?? def.hintX ?? (tmpl ? tmpl.exitX + 0.5 : undefined),
+      hintY: target?.y ?? prop?.y ?? def.hintY ?? (tmpl ? tmpl.exitY + 0.5 : undefined),
+      targetUnitId: target?.id,
+      vault,
       instanced: !!m.instanceLayerId,
     };
   }
@@ -5857,7 +6130,8 @@ export class GameWorld {
     m.rewardGranted = true;
     const terms = contractTerms(def, m.replay);
     const bonuses = this.contractBonuses(posse);
-    const bonusCash = bonuses.reduce((cash, b) => cash + (b.eligible ? b.cash : 0), 0);
+    const vaultCash = runtime.vault?.stage === "secured" ? runtime.vault.cash : 0;
+    const bonusCash = bonuses.reduce((cash, b) => cash + (b.eligible ? b.cash : 0), vaultCash);
     const totalCash = terms.rewardCash + bonusCash;
     const count = bonuses.filter((b) => b.eligible).length;
     const rank: ContractRank = count === 2 ? "S" : count === 1 ? "A" : "B";
@@ -5869,6 +6143,7 @@ export class GameWorld {
       elapsedSeconds: Math.floor((this.tick - m.startedTick) / TICK_HZ),
       baseCash: terms.rewardCash,
       bonusCash,
+      ...(vaultCash ? { vaultCash } : {}),
       totalCash,
       rewardRep: terms.rewardRep,
       replay: m.replay,
@@ -5889,13 +6164,18 @@ export class GameWorld {
     this.cleanupMissionInstance(posse);
     posse.mission = null;
 
-    const line = `JOB COMPLETE: ${def.title}. RANK ${rank} · ${posse.missionDebrief.elapsedSeconds}s · +$${totalCash} ($${bonusCash} bonus), +${terms.rewardRep} rep. "Lovely work. Almost nobody died permanently."`;
+    const ending = m.vault
+      ? vaultCash
+        ? `Vault cut +$${vaultCash}. Rita sent the rest back to the widows. One sent flowers. To Ma Doyle.`
+        : "The widows got their garage back. Rita gets to break the news about the safe."
+      : '"Lovely work. Almost nobody died permanently."';
+    const line = `JOB COMPLETE: ${def.title}. RANK ${rank} · ${posse.missionDebrief.elapsedSeconds}s · +$${totalCash} ($${bonusCash} bonus), +${terms.rewardRep} rep. ${ending}`;
     this.log(session, line);
     session.conn?.send({
       type: "notify",
       kind: "mission",
       title: `Complete: ${def.title}`,
-      body: `RANK ${rank} · ${posse.missionDebrief.elapsedSeconds}s. Base $${terms.rewardCash} + bonus $${bonusCash}. ${bonuses.map((b) => `${b.label}: ${b.eligible ? "earned" : "missed"}`).join(". ")}. ${def.instance ? "This raid is back on Rita's board for a cash-only rerun." : "Rita nods once — high praise."}`,
+      body: `RANK ${rank} · ${posse.missionDebrief.elapsedSeconds}s. Base $${terms.rewardCash} + bonus $${bonusCash}. ${bonuses.map((b) => `${b.label}: ${b.eligible ? "earned" : "missed"}`).join(". ")}. ${m.vault ? ending : def.instance ? "This raid is back on Rita's board for a cash-only rerun." : "Rita nods once — high praise."}`,
       cash: totalCash,
       rep: terms.rewardRep,
       outcome: "complete",
@@ -6009,7 +6289,7 @@ export class GameWorld {
       // Keep instance hostiles aggro'd on player
       if (posse.mission.enemyPosseId) {
         const ep = this.posses.get(posse.mission.enemyPosseId);
-        if (ep && !this.hostilesCleared(posse.mission)) {
+        if (ep && (ep.vaultStandbyUntil ?? 0) <= this.tick && !this.hostilesCleared(posse.mission)) {
           ep.hostile = true;
           ep.combatUntil = Math.max(ep.combatUntil, this.tick + TICK_HZ * 5);
           ep.attackTargetId = leader.id;
@@ -6126,6 +6406,7 @@ export class GameWorld {
       lastHitByPosseId: null,
     };
     this.units.set(id, goon);
+    goon.trade = this.nextTrade(posse);
     posse.memberIds.push(id);
     // Re-space full circle so the boss stays centered
     this.assignCircleFormation(posse, leader.x, leader.y, { moveBoss: false });
@@ -6152,6 +6433,7 @@ export class GameWorld {
     npc.kind = "goon";
     npc.ownerId = session.characterId;
     npc.posseId = posse.id;
+    npc.trade = this.nextTrade(posse);
     npc.isPlayerLeader = false;
     npc.incapacitated = false;
     if (!npc.gender) npc.gender = "male";
@@ -7102,6 +7384,7 @@ export class GameWorld {
 
       // Wait for the first shot. A slow-loading client must never cost a crew.
       if (nearestPlayer?.shootout?.phase === "ready") continue;
+      if ((posse.vaultStandbyUntil ?? 0) > now) continue;
       if (nearestPlayer?.shootout?.phase === "fight") posse.combatUntil = now + TICK_HZ;
       if (posse.combatUntil < now) posse.hostile = false;
 
@@ -7147,9 +7430,10 @@ export class GameWorld {
           if (best) this.resolveShot(u, best);
         }
         // Player posse auto-return fire
-        // In the arena keep firing while strafing, without cancelling player movement.
+        // Return fire must never pull a retreating crew straight back into the fight.
         const boss = this.leader(nearestPlayer);
-        const steering = nearestPlayer.shootout && !boss?.incapacitated && boss?.moveMode !== "idle";
+        const steering = boss?.moveMode === "dir" ||
+          (boss?.moveMode === "target" && nearestPlayer.moveLabel === "GOING");
         if (!nearestPlayer.attackTargetId && !steering) {
           this.assignFrontFormation(nearestPlayer, commander.x, commander.y);
         }
@@ -7335,6 +7619,8 @@ export class GameWorld {
       }
       if (u.aiRole) pub.aiRole = u.aiRole;
       if (u.posseId === posse.id) {
+        pub.trade = u.trade;
+        pub.takedowns = u.takedowns ?? 0;
         pub.ownedWeapons = [...u.ownedWeapons];
         pub.ownedArmors = [...u.ownedArmors];
         if (u.weaponAmmo.size > 0) {
@@ -7354,6 +7640,15 @@ export class GameWorld {
         characterId: session.characterId,
         posseId: session.posseId,
         wire: session.wire,
+        orders: posse.orders && {
+          ...posse.orders,
+          canAssign: this.canAssign(posse),
+          hire: this.hireOffer(posse),
+          engaged: this.canOrder(posse),
+          canPatch: posse.hurtAt != null && this.tick - posse.hurtAt <= 6 * TICK_HZ &&
+            posse.shootout?.phase !== "ready" && this.members(posse).some(u => u.health < u.stats.maxHealth),
+          targetId: posse.attackTargetId,
+        },
         cash: posse.cash,
         rep: posse.rep,
         heat: Math.round(posse.heat),

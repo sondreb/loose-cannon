@@ -42,6 +42,190 @@ function extractRaid(p) {
   p.send({ type: "intent.exit" });
 }
 
+const runtime = p => p.world.buildSnapshot(p.session).mission;
+const press = (p, index, digit) => p.send({ type: "mission.vault", index, digit, cash: 999999 });
+
+function standAtSafe(p) {
+  const { x, y } = runtime(p).vault;
+  Object.assign(p.world.leader(p.posse), { x, y });
+}
+
+test("Widows' Cut from Rita's call through two live fights, walking to the safe and collecting at the door", (t) => {
+  const p = player();
+  const cash = p.posse.cash;
+  const boss = p.world.leader(p.posse);
+  p.send({ type: "jobBoard.call" });
+  const offer = p.posse.jobBoard.offers.find(o => o.id === "widows_cut");
+  assert.equal(offer.vaultCash, 700);
+  p.send({ type: "posse.setWeapon", unitId: boss.id, weaponId: "tommy" });
+  p.send({ type: "jobBoard.accept", missionId: offer.id });
+  const first = runtime(p);
+  assert.equal(first.vault.stage, "guards");
+  assert.equal(first.hintX, p.world.units.get(first.targetUnitId).x);
+  t.mock.method(Math, "random", () => 0.24);
+  const until = condition => {
+    for (let i = 0; i < TICK_HZ * 12; i++) {
+      if (condition()) return;
+      p.world.step(1 / TICK_HZ);
+    }
+    assert.fail("expected raid transition");
+  };
+  for (let i = 0; i < 2 * TICK_HZ - 1; i++) p.world.step(1 / TICK_HZ);
+  assert.ok(p.world.members(p.posse).every(u => u.health === u.stats.maxHealth), "room loading grace");
+  assert.equal(runtime(p).vault.stage, "guards");
+  until(() => runtime(p)?.vault.stage === "choice");
+  const { x, y, code } = runtime(p).vault;
+  p.send({ type: "intent.move", x, y });
+  until(() => runtime(p).vault.near);
+  code.forEach((digit, i) => press(p, i, digit));
+  assert.equal(runtime(p).vault.stage, "alarm");
+  assert.equal(runtime(p).vault.loud, false);
+  assert.equal(p.world.posses.get(p.posse.mission.enemyPosseId).memberIds.length, 2);
+  until(() => runtime(p)?.vault.stage === "secured");
+  const { hintX, hintY } = runtime(p);
+  assert.deepEqual([hintX, hintY], [51.5, 82.5]);
+  assert.equal(p.posse.cash, cash, "neither wave drops loot before extraction");
+  p.send({ type: "intent.move", x: hintX, y: hintY });
+  until(() => Math.hypot(boss.x - hintX, boss.y - hintY) <= 2.5);
+  p.send({ type: "intent.exit" });
+  p.send({ type: "intent.exit" });
+  assert.equal(p.posse.missionDebrief.vaultCash, 700);
+  assert.equal(p.posse.missionDebrief.totalCash, 1260);
+  assert.equal(p.posse.cash, cash + 1260);
+  assert.equal(p.posse.rep, 4);
+  assert.equal(p.posse.insideBuildingId, null);
+});
+
+test("Widows' Cut allows a partial code then safe extraction, and discounts the vault on replay", () => {
+  const p = player();
+  accept(p, "widows_cut");
+  clearRaid(p);
+  standAtSafe(p);
+  press(p, 0, runtime(p).vault.code[0]);
+  assert.equal(runtime(p).vault.entered, 1);
+  extractRaid(p);
+  assert.equal(p.posse.missionDebrief.totalCash, 560);
+  assert.equal(p.posse.missionDebrief.vaultCash, undefined);
+  p.send({ type: "jobBoard.call" });
+  const offer = p.posse.jobBoard.offers.find(o => o.id === "widows_cut");
+  assert.deepEqual([offer.rewardCash, offer.vaultCash, offer.rewardRep], [240, 420, 0]);
+  p.send({ type: "jobBoard.accept", missionId: offer.id });
+  clearRaid(p);
+  standAtSafe(p);
+  runtime(p).vault.code.forEach((digit, i) => press(p, i, digit));
+  clearRaid(p);
+  extractRaid(p);
+  assert.equal(p.posse.missionDebrief.vaultCash, 420);
+  assert.equal(p.posse.missionDebrief.totalCash, 756);
+  assert.equal(p.posse.rep, 4);
+});
+
+test("Widows' keypad enforces combat, distance and sequence, then locks the exit for exactly one loud wave", () => {
+  const p = player();
+  const boss = p.world.leader(p.posse);
+  const cash = p.posse.cash;
+  accept(p, "widows_cut");
+  const { code } = runtime(p).vault;
+  standAtSafe(p);
+  press(p, 0, code[0]);
+  assert.equal(runtime(p).vault.entered, 0);
+  p.world.tryIncapacitateBoss(boss, p.posse.mission.enemyPosseId);
+  const hp = boss.health;
+  clearRaid(p);
+  assert.equal(boss.incapacitated, false, "surviving guards help the boss up after a clear");
+  assert.equal(boss.health, hp);
+  assert.equal(runtime(p).bonuses.find(b => b.id === "clean").eligible, false);
+  boss.x -= 4;
+  press(p, 0, code[0]);
+  standAtSafe(p);
+  for (const digit of ["2", 9, 0, 1.5, NaN]) press(p, 0, digit);
+  press(p, 2, code[2]);
+  assert.equal(runtime(p).vault.entered, 0);
+  press(p, 0, code[0] % 3 + 1);
+  const wave = p.posse.mission.enemyPosseId;
+  assert.equal(runtime(p).vault.loud, true);
+  assert.equal(runtime(p).objectives.find(o => !o.done).id, "cleanup");
+  assert.equal(p.world.posses.get(wave).memberIds.length, 3);
+  press(p, 0, code[0]);
+  assert.equal(p.posse.mission.enemyPosseId, wave);
+  extractRaid(p);
+  assert.equal(runtime(p).phase, "active");
+  p.send({ type: "mission.abandon" });
+  assert.equal(p.world.posses.has(wave), false);
+  assert.equal(p.posse.cash, cash);
+  assert.equal(p.posse.missionDebrief, undefined);
+});
+
+test("Widows' co-op keypad counts concurrent taps once, survives a disconnect and never reopens a partner's payday", () => {
+  const p = player();
+  const q = player(p.world, "Funeral Director");
+  const r = player(p.world, "Pall Bearer");
+  for (const guest of [q, r]) {
+    p.send({ type: "party.invite", targetName: guest.session.name });
+    guest.send({ type: "party.accept" });
+  }
+  q.posse.completedMissions.push("widows_cut");
+  accept(p, "widows_cut");
+  clearRaid(p);
+  extractRaid(r);
+  assert.equal(r.posse.missionDebrief.totalCash, 560);
+  for (const crew of [p, q]) standAtSafe(crew);
+  const { code } = runtime(p).vault;
+  assert.deepEqual(runtime(q).vault.code, code);
+  press(p, 0, code[0]);
+  press(q, 0, code[1] % 3 + 1);
+  assert.equal(runtime(q).vault.entered, 1);
+  press(q, 1, code[1]);
+  press(p, 2, code[2]);
+  const wave = q.posse.mission.enemyPosseId;
+  assert.equal(p.posse.mission.enemyPosseId, wave);
+  assert.equal(runtime(q).vault.loud, false);
+  assert.equal(runtime(p).vault.cash, 700);
+  assert.equal(runtime(q).vault.cash, 420);
+  assert.equal(runtime(r), null);
+  p.world.leave(p.session.characterId);
+  assert.ok(p.world.posses.has(wave));
+  clearRaid(q);
+  extractRaid(q);
+  assert.equal(p.world.posses.has(wave), false);
+  assert.equal(q.posse.missionDebrief.totalCash, 756);
+  assert.equal(r.posse.missionDebrief.totalCash, 560);
+});
+
+test("a wipe during the vault alarm loses the whole job and cleans up the second wave", () => {
+  const p = player();
+  p.posse.stashCash = 175;
+  accept(p, "widows_cut");
+  clearRaid(p);
+  standAtSafe(p);
+  runtime(p).vault.code.forEach((digit, index) => press(p, index, digit));
+  const enemy = p.posse.mission.enemyPosseId;
+  p.world.tryIncapacitateBoss(p.world.leader(p.posse), enemy);
+  p.world.killUnit(p.world.goons(p.posse)[0], enemy);
+  p.world.step(1 / TICK_HZ);
+  assert.equal(runtime(p), null);
+  assert.equal(p.posse.missionDebrief, undefined);
+  assert.deepEqual(p.posse.completedMissions, []);
+  assert.equal(p.posse.stashCash, 175);
+  assert.equal(p.posse.cash, 0);
+  assert.equal(p.world.posses.has(enemy), false);
+  assert.ok(![...p.world.units.values()].some(u => u.posseId === enemy));
+});
+
+test("mission hints track the live outdoor boss and actual prop", () => {
+  const p = player();
+  accept(p, "collect_debt");
+  const mark = p.world.units.get("ai_dogs_boss");
+  mark.x += 2;
+  mark.y += 1;
+  const job = runtime(p);
+  assert.deepEqual([job.targetUnitId, job.hintX, job.hintY], [mark.id, mark.x, mark.y]);
+  p.send({ type: "mission.abandon" });
+  accept(p, "smash_stash");
+  const crate = p.world.map.props.find(v => v.id === "cr1");
+  assert.deepEqual([runtime(p).hintX, runtime(p).hintY], [crate.x, crate.y]);
+});
+
 test("server awards clean, quick payday and ignores forged client rewards", () => {
   const p = player();
   accept(p, "smash_stash");

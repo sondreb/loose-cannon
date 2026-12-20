@@ -35,9 +35,15 @@ function hashStr(s: string): number {
 }
 
 /** Crew / street meat portrait URL. Stable per key+gender. */
-export function crewPortraitUrl(key: string, female: boolean): string {
+export function crewPortraitUrl(key: string, female: boolean, used?: Set<string>): string {
   const pool = female ? FEMALE_PORTRAITS : MALE_PORTRAITS;
   const idx = hashStr(key + (female ? "|f" : "|m")) % pool.length;
+  if (used) {
+    for (let i = 0; i < pool.length; i++) {
+      const face = pool[(idx + i) % pool.length]!;
+      if (!used.has(face)) return face;
+    }
+  }
   return pool[idx]!;
 }
 

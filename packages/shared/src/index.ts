@@ -1,5 +1,6 @@
 export * from "./constants.js";
 export * from "./combat.js";
+export * from "./crew.js";
 export * from "./protocol.js";
 export * from "./weapons.js";
 export * from "./mapData.js";

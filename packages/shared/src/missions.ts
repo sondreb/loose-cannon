@@ -11,6 +11,7 @@ export type MissionId =
   | "smash_stash"
   | "collect_debt"
   | "warehouse_raid"
+  | "widows_cut"
   | "still_not_guns"
   | "parking_tax"
   | "chop_shop_raid"
@@ -74,6 +75,8 @@ export interface MissionDef {
   hintY?: number;
   /** When set, accept teleports into a private instance layer */
   instance?: MissionInstanceDef;
+  /** Optional side score. Opening the safe seals the doors for a second fight. */
+  vault?: { x: number; y: number; range: number; cash: number };
 }
 
 export type ContractRank = "S" | "A" | "B";
@@ -83,6 +86,7 @@ export function contractTerms(def: MissionDef, replay = false) {
   const rewardCash = replay ? Math.round(def.rewardCash * 0.6) : def.rewardCash;
   return {
     rewardCash,
+    ...(def.vault ? { vaultCash: replay ? Math.round(def.vault.cash * 0.6) : def.vault.cash } : {}),
     rewardRep: replay ? 0 : def.rewardRep,
     bonusCash: Math.round(rewardCash * 0.2),
     parSeconds: def.instance ? 180 : def.objectives.some((o) => o.kind === "kill_unit") ? 240 : 150,
@@ -109,6 +113,26 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     ],
     hintX: 44,
     hintY: 28,
+  },
+  widows_cut: {
+    id: "widows_cut",
+    title: "The Widows' Cut",
+    blurb:
+      "The Doyle boys strip hearses. Then they bill the widows. Drop them for Rita and walk, or punch the hearse plate into their safe. Opening it calls security. A wrong digit brings an extra bastard.",
+    difficulty: 2,
+    rewardCash: 400,
+    rewardRep: 4,
+    instance: {
+      templateBuildingId: "garage",
+      enemyCount: 1,
+      enemyThreat: 1,
+      enemyLabel: "Doyle",
+    },
+    vault: { x: 54.5, y: 86.5, range: 1.8, cash: 700 },
+    objectives: [
+      { id: "brothers", label: "Drop the Doyle boys", kind: "clear_hostiles" },
+      { id: "extract", label: "Extract at the exit door", kind: "extract" },
+    ],
   },
   warehouse_raid: {
     id: "warehouse_raid",
@@ -523,6 +547,7 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
 
 export const MISSION_ORDER: MissionId[] = [
   "smash_stash",
+  "widows_cut",
   "warehouse_raid",
   "protection_corner",
   "collect_debt",
@@ -559,6 +584,7 @@ export function listMissionOffers(opts?: {
   parSeconds: number;
   replay: boolean;
   bestRank?: ContractRank;
+  vaultCash?: number;
 }> {
   const done = new Set(opts?.completedIds ?? []);
   return MISSION_ORDER.filter((id) => !done.has(id) || !!MISSIONS[id].instance).map((id) => {

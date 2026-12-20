@@ -19,6 +19,11 @@ Newest entries at the top. Each autonomous or interactive overseer cycle should 
 
 ## Entries
 
+### 2026-12-21 — crew orders and The Widows’ Cut
+- Added three jobs, combat orders, takedown promotions, hiring through Vince and a direct line to Rita. Improved target picking, retreat control and weapon effects. Added a lit garage, keypad, second wave and optional vault payout.
+- Verified the production build, 46 server tests, four scheduler tests, the audio suite and desktop and emulated touch runs for REX and the robbery. The first smoke route lost the crew crossing a patrol. The full smoke suite passed after using combat orders and returning north from the docks.
+- Next, watch first-time players choose between extraction and the safe and check whether the response window works well on a phone.
+
 ### 2026-12-20 — restore the hosted beta
 - A previous client upload failed with no space left on the shared App Service plan. Freeing space resolved the server HTTP 409 and allowed both packages to deploy with the existing profiles.
 - On ee6614d the client became healthy after the previous 60-second check expired. Verified both live services in Edge, including the 176-tile map, WebSocket login, adaptive music, REX entry, exit and realm cleanup.

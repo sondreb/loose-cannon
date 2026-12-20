@@ -1,5 +1,7 @@
 import {
   ARMORS,
+  TRADES,
+  crewRank,
   combatPreviewLine,
   DAY_PHASE_LABEL,
   WEATHER_LABEL,
@@ -42,11 +44,12 @@ import {
 } from "./icons.js";
 import { GameSocket } from "./net.js";
 import { syncCrewModelPreview } from "./crewModelPreview";
-import { decorateContractOffer, renderContractStatus } from "./contracts";
+import { decorateContractOffer, renderContractStatus, resetContractFilters, missionStage, missionTake } from "./contracts";
 import { WorldView } from "./worldView.js";
 import { renderCityMap } from "./cityMap";
 import { wheelZoom } from "./zoom";
 import { createRex } from "./rex";
+import { createOrders, renderTrades } from "./orders";
 import "./street.css";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -61,6 +64,15 @@ const rex = createRex(action => {
   socket?.send({ type: "shootout", action });
 });
 const nameInput = $("nameInput") as HTMLInputElement;
+const crewOrders = createOrders(msg => {
+  if (msg.type === "jobBoard.call") {
+    pendingInteract = null;
+    keys.up = keys.down = keys.left = keys.right = false;
+    clearSteer();
+    if (isCoarsePointer()) possePanel?.classList.add("collapsed");
+  }
+  socket?.send(msg);
+}, () => sfx.play("ui"));
 const realmInput = $("realmInput") as HTMLInputElement;
 const joinBtn = $("joinBtn");
 const loginError = $("loginError");
@@ -147,10 +159,15 @@ const DIALOGUE_PORTRAITS: Record<string, string> = {
 };
 
 /** Unit / dialogue face: named NPC art, else stable crew portrait pool. */
+// Keep returning crew on the same portrait when a new hire would have inherited it.
+const rosterFaces = new Map<string, string>();
+
 function unitFaceUrl(
   key: string,
   opts?: { gender?: string | null; name?: string; leader?: boolean; dead?: boolean },
 ): string {
+  const face = rosterFaces.get(key);
+  if (face) return face;
   const named = opts?.name ? DIALOGUE_PORTRAITS[key] : undefined;
   if (named) return named;
   // Named keys (npc_bartender etc.)
@@ -534,7 +551,8 @@ function fireAttackAtClient(clientX: number, clientY: number): void {
   const picked = view.pickRival(clientX, clientY);
   let best: { id: string; d: number } | null = null;
   for (const u of snap.units) {
-    if (!u.alive || u.incapacitated || u.posseId === snap.you.posseId) continue;
+    if (!u.alive || u.incapacitated || u.posseId === snap.you.posseId ||
+        snap.party?.members.some(m => m.posseId === u.posseId)) continue;
     if (u.id === picked) { best = { id: u.id, d: 0 }; break; }
     const d = Math.hypot(u.x - w.x, u.y - w.y);
     if (d < 3.2 && (!best || d < best.d)) best = { id: u.id, d };
@@ -575,7 +593,8 @@ function handlePrimaryPointer(clientX: number, clientY: number, asAttack: boolea
     return;
   }
 
-  if (s.shootout && view.pickRival(clientX, clientY)) {
+  const rival = !s.you.inSafeZone && !s.dialogue && view.pickRival(clientX, clientY);
+  if (rival && s.units.some(u => u.id === rival && (u.kind === "ai_boss" || u.kind === "ai_goon"))) {
     fireAttackAtClient(clientX, clientY);
     return;
   }
@@ -844,6 +863,7 @@ function showNotify(msg: Extract<ServerMessage, { type: "notify" }>): void {
   } else if (msg.kind === "mission") {
     el.classList.add("mission");
     const outcome = msg.outcome;
+    notifyToasts.querySelector(".mission-brief")?.remove();
     if (outcome === "complete") {
       el.classList.add("mission-complete");
       sfx.play("payday", { force: true });
@@ -851,6 +871,7 @@ function showNotify(msg: Extract<ServerMessage, { type: "notify" }>): void {
       el.classList.add("mission-failed");
       sfx.play("jobFail", { force: true });
     } else {
+      if (outcome === "brief") el.classList.add("mission-brief");
       sfx.play("cash", { force: true });
     }
     const kicker =
@@ -1159,7 +1180,7 @@ function renderPosse(): void {
   const key = units
     .map(
       (u) =>
-        `${u.id}:${u.health}:${u.weapon}:${u.armor}:${u.alive}:${u.incapacitated ? 1 : 0}:${u.stats.aim},${u.stats.guts},${u.stats.muscle},${u.stats.speed},${u.stats.maxHealth}`,
+        `${u.id}:${u.trade}:${u.takedowns}:${u.health}:${u.weapon}:${u.armor}:${u.alive}:${u.incapacitated ? 1 : 0}:${u.stats.aim},${u.stats.guts},${u.stats.muscle},${u.stats.speed},${u.stats.maxHealth}`,
     )
     .join("|") + `|sel:${snap.you.selectedUnitId}`;
   if (key === lastPosseKey) {
@@ -1168,6 +1189,16 @@ function renderPosse(): void {
   }
   lastPosseKey = key;
 
+  const current = new Set(units.map(u => u.id + u.name));
+  for (const id of rosterFaces.keys()) if (!current.has(id)) rosterFaces.delete(id);
+  const used = new Set(rosterFaces.values());
+  for (const u of units) {
+    const id = u.id + u.name;
+    if (rosterFaces.has(id)) continue;
+    const url = crewPortraitUrl(id, isFemaleUnit(u.gender, u.name), used);
+    used.add(url);
+    rosterFaces.set(id, url);
+  }
   posseList.innerHTML = "";
   units.forEach((u, i) => {
     const tier = upgradeTier(u.stats);
@@ -1199,7 +1230,8 @@ function renderPosse(): void {
             <span class="name">${escapeHtml(u.name)}</span>
             ${boss ? '<span class="badge boss">BOSS</span>' : ""}
             ${u.incapacitated ? '<span class="badge downed">DOWNED</span>' : ""}
-            <span class="badge role role-${role.id}" title="${escapeAttr(role.blurb)}">${escapeHtml(role.label)}</span>
+            <span class="badge duty" data-trade="${u.trade}" title="${escapeAttr(u.trade ? TRADES[u.trade].effect : role.blurb)}">${u.trade ? TRADES[u.trade].name : escapeHtml(role.label)}</span>
+            ${u.takedowns ? `<span class="badge stripes" title="${u.takedowns} takedowns">${crewRank(u.takedowns).title} · ${u.takedowns}</span>` : ""}
             ${tier > 0 ? `<span class="badge up-tier t${tier}">${tierLabel(tier)}</span>` : ""}
           </div>
           <div class="stars" title="Upgrade tier">${tierStars(tier)}</div>
@@ -1376,6 +1408,7 @@ let crewEditorOpen = false;
 let goonProfileUnitId: string | null = null;
 
 function renderGear(): void {
+  if (!snap) return;
   const u = selectedUnit();
   if (!u) {
     gearEditor.classList.add("hidden");
@@ -1389,7 +1422,8 @@ function renderGear(): void {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([k, v]) => `${k}:${v}`)
     .join(",");
-  const key = `${u.id}|${u.weapon}|${u.armor}|${ownedW}|${ownedA}|${ammoKey}|${u.stats.aim},${u.stats.guts},${u.stats.muscle},${u.stats.brains},${u.stats.speed},${u.stats.maxHealth}|${u.health}|${crewEditorOpen}`;
+  const editorKey = crewEditorOpen ? [lastPosseKey, snap.you.orders?.canAssign, snap.you.orders?.hire, snap.you.cash].join("|") : "";
+  const key = `${u.id}|${u.weapon}|${u.armor}|${ownedW}|${ownedA}|${ammoKey}|${u.stats.aim},${u.stats.guts},${u.stats.muscle},${u.stats.brains},${u.stats.speed},${u.stats.maxHealth}|${u.health}|${crewEditorOpen}|${editorKey}`;
   if (key === lastGearKey) return;
   lastGearKey = key;
 
@@ -1568,7 +1602,7 @@ function renderCrewEditor(): void {
       <img class="photo" src="${img}" alt="" width="40" height="40" draggable="false" />
       <div>
         <div class="name">${i + 1}. ${escapeHtml(member.name)}</div>
-        <div class="muted tiny">${escapeHtml(mRole.label)} · ${escapeHtml(WEAPONS[member.weapon].name)} · ${tierLabel(t)}</div>
+        <div class="muted tiny">${member.trade ? TRADES[member.trade].name : escapeHtml(mRole.label)} · ${escapeHtml(WEAPONS[member.weapon].name)} · ${tierLabel(t)}</div>
       </div>
     `;
     btn.addEventListener("click", () => {
@@ -1598,6 +1632,7 @@ function renderCrewEditor(): void {
     if (id) openGoonProfile(id);
   });
 
+  renderTrades(crewEditorProfile, u, snap, msg => socket.send(msg));
   syncCrewModelPreview(crewEditorProfile, u, true);
   fillWeaponBar(crewWeaponBar, crewWeaponDetail, u, true);
   fillArmorBar(crewArmorBar, crewArmorDetail, u, true);
@@ -1743,7 +1778,7 @@ function renderJobBoard(): void {
   const jb = snap.jobBoard;
   jobBoardModal.classList.remove("hidden");
   jobBoardTitle.textContent = jb.title || "Job Board";
-  const key = `${jb.npcId}|${jb.offers.map((o) => o.id).join(",")}|${snap.you.cash}`;
+  const key = JSON.stringify(jb.offers);
   if (key === lastJobBoardKey) return;
   lastJobBoardKey = key;
 
@@ -1753,20 +1788,23 @@ function renderJobBoard(): void {
     card.className = "job-offer";
     card.innerHTML = `
       <div class="job-offer-head">
-        <h3>${escapeHtml(offer.title)}</h3>
-        <span class="job-diff" data-d="${offer.difficulty}">${"★".repeat(offer.difficulty)}${"☆".repeat(3 - offer.difficulty)}</span>
+        <span class="job-type"></span>
+        <span class="job-diff" aria-label="Difficulty ${offer.difficulty} of 3">${"★".repeat(offer.difficulty)}${"☆".repeat(3 - offer.difficulty)}</span>
       </div>
+      <h3>${escapeHtml(offer.title)}</h3>
       <p class="job-blurb">${escapeHtml(offer.blurb)}</p>
       <div class="job-offer-foot">
-        <span class="job-pay">$${offer.rewardCash} · +${offer.rewardRep} rep</span>
+        <span class="job-pay">$${offer.rewardCash} ${offer.rewardRep ? `· +${offer.rewardRep} rep` : "· cash only"}</span>
         <button type="button" class="job-accept" data-mission-id="${escapeHtml(offer.id)}">ACCEPT</button>
       </div>
     `;
     decorateContractOffer(card, offer);
     jobBoardOffers.appendChild(card);
   }
+  resetContractFilters(jobBoardOffers);
 }
 
+let missionObjectiveKey = "";
 function renderMissionHud(): void {
   if (!snap?.mission || snap.mission.phase === "complete" || snap.mission.phase === "failed") {
     missionHud.classList.add("hidden");
@@ -1775,14 +1813,19 @@ function renderMissionHud(): void {
   const m = snap.mission;
   missionHud.classList.remove("hidden");
   missionHud.classList.toggle("extract", m.phase === "extract");
-  missionHudTitle.textContent =
-    m.phase === "extract" ? `${m.title} — EXTRACT` : m.instanced ? `${m.title} (INSTANCE)` : m.title;
-  missionHudObjectives.innerHTML = "";
-  for (const o of m.objectives) {
-    const li = document.createElement("li");
-    li.className = o.done ? "done" : "";
-    li.textContent = `${o.done ? "✓" : "○"} ${o.label}`;
-    missionHudObjectives.appendChild(li);
+  const next = m.objectives.find(o => !o.done);
+  const key = [m.id, next?.label, missionStage(m)].join("/");
+  if (key !== missionObjectiveKey) {
+    missionObjectiveKey = key;
+    missionHudTitle.textContent = m.title;
+    missionHud.querySelector(".mission-hud-kicker")!.textContent = missionStage(m);
+    missionHudObjectives.replaceChildren();
+    // Vault and extraction orders describe the current choice themselves.
+    if (next && m.phase !== "extract" && m.vault?.stage !== "alarm") {
+      const li = document.createElement("li");
+      li.textContent = next.label;
+      missionHudObjectives.appendChild(li);
+    }
   }
   const holdMeta = document.getElementById("missionHudHoldMeta");
   if (m.progress != null) {
@@ -1827,6 +1870,10 @@ let storyKey = "";
 let tuckedStage = "";
 
 function renderTutorialHud(): void {
+  if (snap?.mission) {
+    tutorialHud.classList.add("hidden");
+    return;
+  }
   const stage = snap?.you.wire;
   const story = !!stage && (stage === "motel" || stage === "drop") && tuckedStage !== stage &&
     !snap?.you.insideBuildingId && !snap?.mission;
@@ -2382,18 +2429,11 @@ function updateInteriorPlaceHud(s: WorldSnapshot): void {
 function updateZoneObjective(s: WorldSnapshot): void {
   const compact = isMobileLayout();
   if (s.mission && (s.mission.phase === "active" || s.mission.phase === "extract")) {
-    const next = s.mission.objectives.find((o) => !o.done);
-    const label = next?.label ?? s.mission.title;
-    const hint =
-      s.mission.hintX != null && s.mission.hintY != null
-        ? ` → (${Math.round(s.mission.hintX)}, ${Math.round(s.mission.hintY)})`
-        : "";
-    const tag = s.mission.phase === "extract" ? "EXTRACT" : s.mission.instanced ? "INSTANCE" : "JOB";
-    objective.textContent = compact
-      ? `${tag} · ${s.mission.title}`
-      : `${tag}: ${s.mission.title} — ${label}${hint}`;
-    objective.classList.remove("zone-safe", "zone-war");
-    objective.classList.add("zone-war");
+    const m = s.mission;
+    const place = m.instanced ? "PRIVATE RAID" : s.you.inSafeZone ? "SAFE" : "PvP";
+    objective.textContent = `${place} · Take $${missionTake(m)}${m.rewardRep ? ` · +${m.rewardRep} rep` : ""}`;
+    objective.classList.toggle("zone-safe", s.you.inSafeZone || m.phase === "extract");
+    objective.classList.toggle("zone-war", !s.you.inSafeZone && m.phase !== "extract");
     return;
   }
   if (!s.you.insideBuildingId && (s.you.wire === "motel" || s.you.wire === "drop")) {
@@ -2507,6 +2547,7 @@ function onSnapshot(s: WorldSnapshot): void {
   renderMissionHud();
   renderContractStatus(snap);
   rex.sync(s);
+  crewOrders.sync(s);
   renderTutorialHud();
   renderPartyHud();
   updateActionBanner(s);
@@ -3162,6 +3203,19 @@ function bindInput(): void {
     if (typingInField || (settingsOpen && e.key !== "Escape")) {
       return;
     }
+    if (!e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat && !goonProfileUnitId &&
+        !snap?.dialogue && !snap?.shop && !snap?.stash && !snap?.jobBoard &&
+        districtMapModal.classList.contains("hidden") && memorialModal.classList.contains("hidden") &&
+        confirmModal.classList.contains("hidden")) {
+      if (e.code === "KeyC") {
+        crewEditorOpen ? closeCrewEditor() : openCrewEditor();
+        return;
+      }
+      if (!crewEditorOpen && crewOrders.hotkey(e.code)) {
+        e.preventDefault();
+        return;
+      }
+    }
     if (setKeyFromCode(e.code, true)) {
       e.preventDefault();
       pendingInteract = null;
@@ -3373,6 +3427,35 @@ function bindInput(): void {
     if (e.target === stashModal) socket.send({ type: "stash.close" });
   });
   jobBoardClose.addEventListener("click", () => socket.send({ type: "jobBoard.close" }));
+  $("missionOrders").addEventListener("click", event => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-order]");
+    const m = snap?.mission;
+    if (!button || !m || !snap || snap.you.respawnIn || !socket) return;
+    const order = button.dataset.order;
+    const vault = m.vault;
+    if (order === "digit" && vault?.stage === "choice" && vault.near) {
+      socket.send({ type: "mission.vault", digit: Number(button.dataset.digit), index: vault.entered });
+      sfx.play("ui");
+      return;
+    }
+    pendingInteract = null;
+    keys.up = keys.down = keys.left = keys.right = false;
+    clearSteer();
+    sfx.play("route");
+    if (order === "fire" && m.targetUnitId) {
+      socket.send({ type: "intent.fire", targetId: m.targetUnitId });
+      return;
+    }
+    const x = order === "vault" ? vault?.x : m.hintX;
+    const y = order === "vault" ? vault?.y : m.hintY;
+    if (x == null || y == null) return;
+    if (order === "exit" || order === "interact") {
+      clickInteractAt(x, y, undefined, order === "exit");
+    } else {
+      view.predictClickMove(x, y);
+      socket.send({ type: "intent.move", x, y });
+    }
+  });
   missionAbandon.addEventListener("click", () => {
     void showConfirm({
       kicker: "JOB",

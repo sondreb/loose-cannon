@@ -1,5 +1,7 @@
 import {
   aiRoleLabel,
+  activeTicks,
+  TICK_HZ,
   dayPhaseFromTick,
   INTERACT_RANGE,
   isSafeWorldPos,
@@ -26,6 +28,8 @@ import {
 } from "@loose-cannon/shared";
 import { Application, Container, Graphics, Sprite, Text } from "pixi.js";
 import { easeZoom } from "./zoom";
+import { CombatEffects } from "./combatEffects";
+import { VaultView } from "./vaultView";
 import { drawRex, loadRex } from "./rexRoom";
 import { Storefronts } from "./storefronts";
 import { StreetMotion, drawRoadPaint, drawPier } from "./streetMotion";
@@ -61,44 +65,6 @@ import {
   walkPhaseRate,
 } from "./unitAnim.js";
 
-type FxParticle =
-  | { kind: "muzzle"; x: number; y: number; life: number; max: number; ang: number; big: boolean }
-  | {
-      kind: "tracer";
-      x0: number;
-      y0: number;
-      x1: number;
-      y1: number;
-      life: number;
-      max: number;
-      color: number;
-      wide: boolean;
-    }
-  | { kind: "slash"; x0: number; y0: number; x1: number; y1: number; life: number; max: number }
-  | { kind: "blood"; x: number; y: number; life: number; max: number; vx: number; vy: number; r: number }
-  | { kind: "spark"; x: number; y: number; life: number; max: number; vx: number; vy: number }
-  | { kind: "flame"; x: number; y: number; life: number; max: number; vx: number; vy: number; r: number }
-  | { kind: "impact"; x: number; y: number; life: number; max: number; crit: boolean }
-  | { kind: "shell"; x: number; y: number; life: number; max: number; vx: number; vy: number }
-  | {
-      kind: "hydrantSpray";
-      x: number;
-      y: number;
-      life: number;
-      max: number;
-      vx: number;
-      vy: number;
-      r: number;
-    }
-  | {
-      kind: "dmgText";
-      x: number;
-      y: number;
-      life: number;
-      max: number;
-      text: string;
-      crit: boolean;
-    };
 
 function armorBulk(armor: string): number {
   if (armor === "plate") return 3;
@@ -216,7 +182,8 @@ export class WorldView {
   private buildingGfx = new Graphics();
   private entityGfx = new Graphics();
   private hoverGfx = new Graphics();
-  private fxGfx = new Graphics();
+  private combat = new CombatEffects();
+  private vault = new VaultView();
   private rainGfx = new Graphics();
   private labels = new Container();
   private overlayLayer = new Container();
@@ -247,15 +214,11 @@ export class WorldView {
   private lastSnap: WorldSnapshot | null = null;
   private visuals = new Map<string, UnitVisual>();
   private labelPool = new Map<string, Text>();
-  private fx: FxParticle[] = [];
-  private dmgLabels: Text[] = [];
   private moveMarker: { x: number; y: number; life: number } | null = null;
   private hover: HoverTarget = null;
   private time = 0;
   private localPosseId: string | null = null;
   private frame = 0;
-  /** Brief camera shake from nearby combat */
-  private shake = 0;
   private terrain = new Container();
   private terrainKey = "";
   private roadPaint = new Graphics();
@@ -322,11 +285,13 @@ export class WorldView {
     this.buildingLayer.addChild(this.buildingGfx);
     this.unitSpriteLayer.sortableChildren = true;
     this.entityLayer.addChild(
+      this.vault.layer,
+      this.combat.ground,
       this.unitSpriteLayer,
       this.entityGfx,
       this.hoverGfx,
-      this.fxGfx,
       this.labels,
+      this.combat.layer,
     );
     this.app.ticker.maxFPS = 60;
     this.app.ticker.minFPS = 30;
@@ -337,7 +302,6 @@ export class WorldView {
       const dt = Math.min(0.05, followDt);
       this.time += dt;
       this.frame++;
-      this.tickFx(Math.min(.1, followDt));
       this.stepPrediction(dt);
       this.interpolateLocals(followDt);
       this.interpolateRemotes(followDt);
@@ -362,7 +326,9 @@ export class WorldView {
         this.street.update(this.lastSnap, this.followX, this.followY, this.time, this.look);
         this.updateBuildingCutaway(this.lastSnap, dt);
         this.streetLights.update(this.lastSnap, this.look, this.time, { x: this.followX, y: this.followY }, this.cachedFloors);
+        this.vault.update(this.lastSnap.mission?.vault, this.time, this.zoom, this.combat.reduced);
         this.drawEntities(this.lastSnap);
+        this.combat.draw(followDt,this.zoom,this.app.screen.width <= 700,this.labelPool);
         this.drawHoverOverlay(this.lastSnap);
         this.drawWeather(this.lastSnap);
         this.drawAtmosphere();
@@ -541,380 +507,29 @@ export class WorldView {
     }
   }
 
-  /** Fire hydrant gush — ~3s of water particles in world space. */
-  spawnHydrantSpray(x: number, y: number): void {
-    const max = 3.2;
-    for (let i = 0; i < 48; i++) {
-      const ang = -Math.PI / 2 + (Math.random() - 0.5) * 1.4;
-      const spd = 1.2 + Math.random() * 2.8;
-      this.fx.push({
-        kind: "hydrantSpray",
-        x: x + (Math.random() - 0.5) * 0.15,
-        y: y + (Math.random() - 0.5) * 0.15,
-        life: max * (0.55 + Math.random() * 0.45),
-        max,
-        vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd * 0.35 + (Math.random() - 0.2) * 0.8,
-        r: 1.5 + Math.random() * 2.5,
-      });
-    }
-    // Continuous gush from nozzle for a few bursts
-    for (let wave = 0; wave < 6; wave++) {
-      window.setTimeout(() => {
-        for (let i = 0; i < 10; i++) {
-          const ang = -Math.PI / 2 + (Math.random() - 0.5) * 1.2;
-          const spd = 1.5 + Math.random() * 2.5;
-          this.fx.push({
-            kind: "hydrantSpray",
-            x,
-            y,
-            life: 1.8 + Math.random(),
-            max: 2.5,
-            vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd * 0.3,
-            r: 1.8 + Math.random() * 2,
-          });
-        }
-      }, wave * 400);
+  /** Server-only shots and outcomes. Keep offscreen action from evicting local effects. */
+  applyCombatFx(events: CombatFxEvent[], previous?: WorldSnapshot): void {
+    const snap = this.lastSnap;
+    if (!snap) return;
+    const halfW = this.app.screen.width / (2*this.zoom) + 340;
+    const halfH = this.app.screen.height / (2*this.zoom) + 240;
+    for (const event of events) {
+      const p = worldToScreen(event.x0,event.y0);
+      if (!this.snapCamera && (Math.abs(this.focusX-p.sx)>halfW || Math.abs(this.focusY-p.sy)>halfH)) continue;
+      this.combat.push(event, snap, previous);
+      if (!this.combat.reduced && (event.kind === "shot" || event.kind === "flame")) {
+        const big = event.weapon === "shotgun" || event.weapon === "tommy" || event.weapon === "minigun";
+        this.streetLights.flash(event.x0,event.y0,this.time,big);
+      }
     }
   }
 
-  burstFx(x: number, y: number, kind: "muzzle" | "blood" | "spark"): void {
-    if (kind === "muzzle") {
-      this.fx.push({
-        kind: "muzzle",
-        x,
-        y,
-        life: 0.12,
-        max: 0.12,
-        ang: 0,
-        big: false,
-      });
-    } else if (kind === "blood") {
-      for (let i = 0; i < 4; i++) {
-        this.fx.push({
-          kind: "blood",
-          x,
-          y,
-          life: 0.35,
-          max: 0.35,
-          vx: (Math.random() - 0.5) * 2.5,
-          vy: (Math.random() - 0.5) * 2.5,
-          r: 2 + Math.random() * 3,
-        });
-      }
-    } else {
-      this.fx.push({
-        kind: "spark",
-        x,
-        y,
-        life: 0.2,
-        max: 0.2,
-        vx: (Math.random() - 0.5) * 3,
-        vy: (Math.random() - 0.5) * 3,
-      });
+  /** Respond on click with just the muzzle. The shot path waits for authoritative
+   * line of sight, keeping speculative tracers from passing through walls. */
+  playLocalShot(fromX: number, fromY: number, _toX: number, _toY: number, weapon: WeaponId): void {
+    if (!this.combat.reduced && weapon !== "pipe" && weapon !== "switchblade") {
+      this.streetLights.flash(fromX,fromY,this.time,false);
     }
-  }
-
-  /** Apply server combat VFX (shots, melee, hits). */
-  applyCombatFx(events: CombatFxEvent[]): void {
-    for (const e of events) this.spawnCombatFx(e);
-  }
-
-  /** Optimistic local muzzle when player issues fire. */
-  playLocalShot(fromX: number, fromY: number, toX: number, toY: number, weapon: WeaponId): void {
-    this.spawnCombatFx({
-      kind:
-        weapon === "pipe" || weapon === "switchblade"
-          ? "melee"
-          : weapon === "flamethrower"
-            ? "flame"
-            : "shot",
-      x0: fromX,
-      y0: fromY,
-      x1: toX,
-      y1: toY,
-      weapon,
-    });
-  }
-
-  private spawnCombatFx(e: CombatFxEvent): void {
-    if (e.kind === "hydrant_spray") {
-      this.spawnHydrantSpray(e.x0, e.y0);
-      return;
-    }
-
-    const dx = e.x1 - e.x0;
-    const dy = e.y1 - e.y0;
-    const ang = Math.atan2(dy, dx);
-    const dist = Math.hypot(dx, dy) || 0.01;
-
-    // Local shake if combat is near the camera follow point
-    const near = Math.hypot((e.x0 + e.x1) / 2 - this.followX, (e.y0 + e.y1) / 2 - this.followY);
-    if (near < 10) {
-      const kick =
-        e.kind === "death" ? 0.55 : e.kind === "hit" && e.crit ? 0.4 : e.kind === "shot" ? 0.18 : 0.12;
-      this.shake = Math.min(1.2, this.shake + kick);
-    }
-
-    if (e.kind === "shot" || e.kind === "flame" || e.kind === "melee") {
-      const big = e.weapon === "shotgun" || e.weapon === "tommy" || e.weapon === "minigun";
-      if (e.kind !== "melee") this.streetLights.flash(e.x0, e.y0, this.time, big);
-      // Muzzle flash at shooter
-      if (e.kind !== "melee") {
-        this.fx.push({
-          kind: "muzzle",
-          x: e.x0 + Math.cos(ang) * 0.35,
-          y: e.y0 + Math.sin(ang) * 0.35,
-          life: big ? 0.22 : 0.16,
-          max: big ? 0.22 : 0.16,
-          ang,
-          big,
-        });
-        // Ejected casing
-        if (e.weapon !== "flamethrower") {
-          const side = ang + Math.PI / 2;
-          this.fx.push({
-            kind: "shell",
-            x: e.x0,
-            y: e.y0,
-            life: 0.55,
-            max: 0.55,
-            vx: Math.cos(side) * (1.5 + Math.random()) + Math.cos(ang) * -0.3,
-            vy: Math.sin(side) * (1.5 + Math.random()) + Math.sin(ang) * -0.3,
-          });
-        }
-      }
-
-      if (e.kind === "melee") {
-        this.fx.push({
-          kind: "slash",
-          x0: e.x0 + Math.cos(ang) * 0.15,
-          y0: e.y0 + Math.sin(ang) * 0.15,
-          x1: e.x0 + Math.cos(ang) * Math.min(1.6, dist),
-          y1: e.y0 + Math.sin(ang) * Math.min(1.6, dist),
-          life: 0.22,
-          max: 0.22,
-        });
-      } else if (e.kind === "flame") {
-        const n = 10 + Math.floor(dist * 3);
-        for (let i = 0; i < n; i++) {
-          const t = (i + 0.5) / n;
-          const jx = (Math.random() - 0.5) * 0.3;
-          const jy = (Math.random() - 0.5) * 0.3;
-          this.fx.push({
-            kind: "flame",
-            x: e.x0 + dx * t + jx,
-            y: e.y0 + dy * t + jy,
-            life: 0.28 + Math.random() * 0.18,
-            max: 0.45,
-            vx: Math.cos(ang) * 1.8 + (Math.random() - 0.5),
-            vy: Math.sin(ang) * 1.8 + (Math.random() - 0.5),
-            r: 4 + Math.random() * 6,
-          });
-        }
-      } else {
-        // Bright full-path tracer + traveling bolt (readable at a glance)
-        const pellets =
-          e.weapon === "shotgun"
-            ? 6
-            : e.weapon === "minigun"
-              ? 3
-              : e.weapon === "uzi" || e.weapon === "tommy"
-                ? 2
-                : 1;
-        const color =
-          e.weapon === "shotgun"
-            ? 0xffe080
-            : e.weapon === "minigun"
-              ? 0xffb040
-              : e.weapon === "tommy" || e.weapon === "uzi"
-                ? 0xffcc40
-                : 0xfff2a8;
-        for (let i = 0; i < pellets; i++) {
-          const spread = pellets > 1 ? (i - (pellets - 1) / 2) * 0.1 : 0;
-          const px = -Math.sin(ang) * spread;
-          const py = Math.cos(ang) * spread;
-          this.fx.push({
-            kind: "tracer",
-            x0: e.x0 + Math.cos(ang) * 0.35 + px,
-            y0: e.y0 + Math.sin(ang) * 0.35 + py,
-            x1: e.x1 + px * 2.5 + (Math.random() - 0.5) * 0.12,
-            y1: e.y1 + py * 2.5 + (Math.random() - 0.5) * 0.12,
-            life: e.weapon === "shotgun" ? 0.2 : e.weapon === "minigun" ? 0.14 : 0.18,
-            max: 0.2,
-            color,
-            wide: e.weapon === "shotgun" || e.weapon === "tommy" || e.weapon === "minigun",
-          });
-        }
-      }
-    }
-
-    if (e.kind === "hit") {
-      const heavy =
-        e.weapon === "shotgun" || e.weapon === "minigun" || e.weapon === "tommy";
-      const n = e.crit ? 14 : heavy ? 10 : 7;
-      for (let i = 0; i < n; i++) {
-        this.fx.push({
-          kind: "blood",
-          x: e.x1,
-          y: e.y1,
-          life: 0.4 + Math.random() * 0.3,
-          max: 0.7,
-          vx: (Math.random() - 0.5) * (e.crit ? 5.5 : heavy ? 4 : 3),
-          vy: (Math.random() - 0.5) * (e.crit ? 5.5 : heavy ? 4 : 3) - 0.6,
-          r: 2.5 + Math.random() * (e.crit ? 6.5 : heavy ? 4.5 : 3.5),
-        });
-      }
-      this.fx.push({
-        kind: "impact",
-        x: e.x1,
-        y: e.y1,
-        life: e.crit ? 0.36 : heavy ? 0.26 : 0.2,
-        max: e.crit ? 0.36 : heavy ? 0.26 : 0.2,
-        crit: !!e.crit,
-      });
-      if (e.dmg != null && e.dmg > 0) {
-        this.fx.push({
-          kind: "dmgText",
-          x: e.x1,
-          y: e.y1,
-          life: e.crit ? 1.05 : 0.9,
-          max: e.crit ? 1.05 : 0.9,
-          text: e.crit ? `CRIT ${e.dmg}` : `-${e.dmg}`,
-          crit: !!e.crit,
-        });
-      }
-      if (e.weapon === "pipe" || e.weapon === "switchblade") {
-        for (let i = 0; i < 8; i++) {
-          this.fx.push({
-            kind: "spark",
-            x: e.x1,
-            y: e.y1,
-            life: 0.24,
-            max: 0.24,
-            vx: (Math.random() - 0.5) * 6,
-            vy: (Math.random() - 0.5) * 6,
-          });
-        }
-      }
-      // Extra kick on big guns
-      if (near < 10 && (e.crit || heavy)) {
-        this.shake = Math.min(1.4, this.shake + (e.crit ? 0.15 : 0.08));
-      }
-    }
-
-    if (e.kind === "miss") {
-      // Whiz line past the target so misses read as near-misses, not silence
-      this.fx.push({
-        kind: "tracer",
-        x0: e.x0 + Math.cos(ang) * 0.4,
-        y0: e.y0 + Math.sin(ang) * 0.4,
-        x1: e.x1,
-        y1: e.y1,
-        life: 0.14,
-        max: 0.14,
-        color: 0xa8b0c0,
-        wide: false,
-      });
-      for (let i = 0; i < 6; i++) {
-        this.fx.push({
-          kind: "spark",
-          x: e.x1,
-          y: e.y1,
-          life: 0.22 + Math.random() * 0.12,
-          max: 0.34,
-          vx: (Math.random() - 0.5) * 5,
-          vy: (Math.random() - 0.5) * 5,
-        });
-      }
-      this.fx.push({
-        kind: "dmgText",
-        x: e.x1,
-        y: e.y1,
-        life: 0.55,
-        max: 0.55,
-        text: "miss",
-        crit: false,
-      });
-    }
-
-    if (e.kind === "blocked") {
-      // Bullet dies on brick — orange sparks + BLOCKED float
-      this.fx.push({
-        kind: "tracer",
-        x0: e.x0 + Math.cos(ang) * 0.35,
-        y0: e.y0 + Math.sin(ang) * 0.35,
-        x1: e.x1,
-        y1: e.y1,
-        life: 0.12,
-        max: 0.12,
-        color: 0xc8a060,
-        wide: false,
-      });
-      for (let i = 0; i < 10; i++) {
-        this.fx.push({
-          kind: "spark",
-          x: e.x1,
-          y: e.y1,
-          life: 0.28 + Math.random() * 0.15,
-          max: 0.42,
-          vx: (Math.random() - 0.5) * 6.5,
-          vy: (Math.random() - 0.5) * 6.5,
-        });
-      }
-      this.fx.push({
-        kind: "impact",
-        x: e.x1,
-        y: e.y1,
-        life: 0.22,
-        max: 0.22,
-        crit: false,
-      });
-      this.fx.push({
-        kind: "dmgText",
-        x: e.x1,
-        y: e.y1,
-        life: 0.65,
-        max: 0.65,
-        text: "BLOCKED",
-        crit: false,
-      });
-    }
-
-    if (e.kind === "death") {
-      for (let i = 0; i < 18; i++) {
-        this.fx.push({
-          kind: "blood",
-          x: e.x0,
-          y: e.y0,
-          life: 0.5 + Math.random() * 0.4,
-          max: 0.9,
-          vx: (Math.random() - 0.5) * 6,
-          vy: (Math.random() - 0.5) * 6 - 1,
-          r: 3 + Math.random() * 6,
-        });
-      }
-      this.fx.push({
-        kind: "impact",
-        x: e.x0,
-        y: e.y0,
-        life: 0.35,
-        max: 0.35,
-        crit: true,
-      });
-      this.fx.push({
-        kind: "dmgText",
-        x: e.x0,
-        y: e.y0,
-        life: 1.0,
-        max: 1.0,
-        text: "DOWN",
-        crit: true,
-      });
-    }
-
-    if (this.fx.length > 280) this.fx.splice(0, this.fx.length - 280);
   }
 
   applySnapshot(snap: WorldSnapshot): void {
@@ -928,15 +543,15 @@ export class WorldView {
     const layerChanged = prevInside !== nextInside;
     const restaged = snap.shootout?.wave !== this.lastSnap?.shootout?.wave;
     if (layerChanged || restaged) {
-      this.fx.length = 0;
-      this.shake = 0;
+      this.combat.clear();
       this.hover = null;
     }
 
+    const previous = layerChanged || restaged ? undefined : this.lastSnap;
     this.lastSnap = snap;
     this.localPosseId = snap.you.posseId;
 
-    if (snap.fx?.length) this.applyCombatFx(snap.fx);
+    if (snap.fx?.length) this.applyCombatFx(snap.fx, previous ?? undefined);
 
     if (layerChanged || restaged) {
       // Drop all local prediction so we don't keep sliding
@@ -2072,7 +1687,8 @@ export class WorldView {
     if (snap.shootout) return drawRex(this.buildingGfx, bounds);
     const kind = b.kind ?? "";
     const isTwister = b.id === "club_neon" || kind === "club" || /titty|twister/i.test(b.name);
-    if (isTwister) this.drawClubInteriorDecor(bounds);
+    if (snap.mission?.vault) this.vault.setRoom(bounds.x0,bounds.y0,snap.mission.vault);
+    else if (isTwister) this.drawClubInteriorDecor(bounds);
     else if (kind === "bar" || /nail|bar/i.test(b.name)) this.drawBarInteriorDecor(bounds);
     else if (kind === "gym" || /temple|gym/i.test(b.name)) this.drawGymInteriorDecor(bounds);
     else if (kind === "hospital" || /doc|stitch/i.test(b.name)) this.drawHospitalInteriorDecor(bounds);
@@ -2086,7 +1702,7 @@ export class WorldView {
 
     // Small EXIT marker on the door tile only (not the room title)
     if (b.exitX != null && b.exitY != null) {
-      const door = worldToScreen(b.exitX + 0.5, b.exitY + 0.5);
+      const door = worldToScreen(b.exitX + 0.5, b.exitY + (snap.mission?.vault ? 1 : .5));
       const exit = new Text({
         text: "EXIT",
         style: {
@@ -2103,7 +1719,7 @@ export class WorldView {
         },
       });
       exit.x = door.sx - exit.width / 2;
-      exit.y = door.sy - 36;
+      exit.y = door.sy - (snap.mission?.vault ? 80 : 36);
       this.overlayLayer.addChild(exit);
       this.buildingLabelPool.push(exit);
     }
@@ -3322,6 +2938,7 @@ export class WorldView {
     const posse = snap.posses.find((p) => p.id === u.posseId);
     const color = posse?.color ?? 0xaaaaaa;
     const mine = u.posseId === snap.you.posseId;
+    const marked = u.id === snap.mission?.targetUnitId;
     const bulk = armorBulk(u.armor);
     const threat = threatPips(u);
     const isNpc = u.kind === "npc";
@@ -3410,11 +3027,18 @@ export class WorldView {
       g.circle(sx, baseSy + 5, 14);
       g.stroke({ color: 0xff60c0, width: 1.2, alpha: 0.45 + glow });
     }
-    if (!mine && !isNpc && (snap.shootout || posse?.hostile || threat >= 2)) {
-      if (snap.shootout) {
-        const radius = 19 + Math.sin(this.time * 5) * 2;
+    if (!mine && !isNpc && (marked || snap.shootout || posse?.hostile || threat >= 2)) {
+      if (snap.shootout || marked || snap.mission?.instanced && posse?.hostile) {
+        const radius = 19 + (this.combat.reduced ? 0 : Math.sin(this.time * 5) * 2);
         g.ellipse(sx, baseSy + 6, radius, radius * .45).fill({ color: 0xf71330, alpha: .25 });
         g.ellipse(sx, baseSy + 6, radius, radius * .45).stroke({ color: 0xff5447, width: 2 });
+        if (marked) {
+          for (const side of [-1,1]) {
+            const x = sx+side*25;
+            g.poly([x,baseSy+5,x+side*9,baseSy-2,x+side*9,baseSy+12])
+              .fill(0xffcb49).stroke({color:0x160a0a,width:1.8});
+          }
+        }
       } else {
         g.circle(sx, baseSy + 5, 14);
         g.stroke({ color: 0xff4060, width: 1.4, alpha: 0.4 });
@@ -3424,6 +3048,32 @@ export class WorldView {
       const selected = u.id === snap.you.selectedUnitId;
       g.ellipse(sx, baseSy + 6, selected ? 16 : 12, selected ? 7 : 5);
       g.stroke({ color: selected ? 0xffcc33 : 0xffe080, width: selected ? 1.8 : 1.2, alpha: selected ? .92 : .46 });
+      const orders = snap.you.orders;
+      if (orders?.engaged && !u.incapacitated) {
+        const time = this.combat.reduced ? 0 : this.time;
+        if (activeTicks(orders.readyAt, "heavy", snap.tick)) {
+          // Segmented steel-blue guard at boot level. Leave the yellow selection ring visible.
+          const y = baseSy + 5;
+          for (const side of [-1, 1]) {
+            g.poly([sx+side*3,y+10,sx+side*21,y+4,sx+side*21,y-4,sx+side*14,y-7])
+              .stroke({color:0x79e8ff,width:2.5,alpha:.82+.14*Math.cos(time*6)});
+          }
+        }
+        if (activeTicks(orders.readyAt, "gunner", snap.tick)) {
+          for (const side of [-1, 1]) {
+            const x = sx + side * 16;
+            const y = baseSy - 7 + 2*Math.sin(10*time);
+            for (const offset of [0, 5]) {
+              g.poly([x-4,y+offset,x,y+offset-3,x+4,y+offset])
+                .stroke({color:0xff9b4f,width:2});
+            }
+          }
+        }
+        if (orders.last?.patientId === u.id && snap.tick - orders.last.tick < TICK_HZ) {
+          const y = baseSy - 32 - (this.combat.reduced ? 0 : (snap.tick - orders.last.tick) * .6);
+          g.rect(sx-24,y-2,12,4).rect(sx-20,y-6,4,12).fill(0x83ffab);
+        }
+      }
     }
 
     // Weapon range ring — selected unit when fighting or outdoors in war zone
@@ -3491,6 +3141,8 @@ export class WorldView {
       else if (isNpc) spr.tint = mulTint(0xe8f4ff, lightTint);
       else if (posse?.hostile) spr.tint = mulTint(0xffd0d0, lightTint);
       else spr.tint = mulTint(0xffffff, lightTint);
+      this.combat.react(spr, u.id);
+      if (u.incapacitated) spr.tint = 0x99767b;
       // The baked model contains transparent headroom. Anchor the gauges to the figure.
       bh = targetH * (modelTex ? .5 : .85);
       used.add(u.id);
@@ -3601,20 +3253,23 @@ export class WorldView {
       }
     }
 
-    if (snap.shootout || u.health < u.maxHealth || posse?.hostile) {
-      g.rect(sx - 14, sy - bh - 18, 28, 3.5);
-      g.fill({ color: 0x1a1a1a });
-      g.rect(sx - 14, sy - bh - 18, 28 * Math.max(0, u.health / u.maxHealth), 3.5);
-      g.fill({ color: mine ? 0x60c080 : 0xe04040 });
+    if (snap.shootout || snap.mission?.instanced || u.health < u.maxHealth || posse?.hostile) {
+      const hp = Math.max(0, Math.min(1, u.health / u.maxHealth));
+      const bar = sy-bh-19;
+      const tint = mine ? hp < .26 ? 0xffaa3a : 0x59ecae : 0xff5350;
+      g.roundRect(sx-18,bar,36,6,1.5).fill(0x120f18);
+      g.rect(sx-17,bar+1,34*hp,4).fill(tint);
+      for (const offset of [-8.5,0,8.5]) g.rect(sx+offset,bar+1,1,4).fill({color:0x120f18,alpha:.63});
     }
 
     // Indoors: hide own-posse name tags — small rooms get unreadable with 4 labels
-    const hideOwnNameIndoors = mine && !!snap.you.insideBuildingId;
-    const name = snap.shootout ? u.name : u.name.split(" ")[0] ?? u.name;
+    const hideOwnNameIndoors = mine && !!snap.you.insideBuildingId && !u.incapacitated;
+    const name = u.incapacitated ? "✚ DOWN" : snap.shootout ? u.name : u.name.split(" ")[0] ?? u.name;
     let lab = this.labelPool.get(u.id);
     if (!lab) {
       lab = new Text({
         text: name,
+        resolution: 2,
         style: {
           fontSize: 11,
           fill: 0xffffff,
@@ -3631,20 +3286,22 @@ export class WorldView {
     } else {
       lab.visible = true;
       if (lab.text !== name) lab.text = name;
-      lab.style.fill = mine ? 0xffe080 : isNpc ? 0x90d8ff : snap.shootout || threat >= 3 ? 0xffa0a0 : 0xe8e8e8;
+      lab.style.fill = u.incapacitated ? 0xff6f5d : marked ? 0xffcf49 : mine ? 0xffe080 : isNpc ? 0x90d8ff : snap.shootout || threat >= 3 ? 0xffa0a0 : 0xe8e8e8;
+      lab.scale.set((snap.shootout || snap.mission?.instanced) ? Math.max(1,Math.min(1.23,1/this.zoom)) : 1);
       lab.x = sx - lab.width / 2;
-      lab.y = sy - bh - 32;
+      lab.y = sy - bh - 18 - lab.height;
       used.add(u.id);
     }
 
     // AI combat role badge (RUSH / HOLD / FLEE) when hostile
-    if (!snap.shootout && !mine && !isNpc && u.aiRole && (posse?.hostile || threat >= 1)) {
+    if (!snap.shootout && !mine && !isNpc && !u.incapacitated && (marked || u.aiRole && (posse?.hostile || threat >= 1))) {
       const rid = u.id + ":role";
-      const rtxt = aiRoleLabel(u.aiRole);
+      const rtxt = marked ? "TARGET" : aiRoleLabel(u.aiRole!);
       let rl = this.labelPool.get(rid);
       if (!rl) {
         rl = new Text({
           text: rtxt,
+          resolution:2,
           style: {
             fontSize: 9,
             fill: 0xff8060,
@@ -3659,20 +3316,22 @@ export class WorldView {
       rl.visible = true;
       if (rl.text !== rtxt) rl.text = rtxt;
       rl.style.fill =
-        u.aiRole === "rusher" ? 0xff6040 : u.aiRole === "coward" ? 0xffcc66 : 0xffa090;
+        marked ? 0xffda67 : u.aiRole === "rusher" ? 0xff6040 : u.aiRole === "coward" ? 0xffcc66 : 0xffa090;
       rl.x = sx - rl.width / 2;
-      rl.y = sy - bh - 44;
+      rl.y = lab.y - rl.height + 2;
       used.add(rid);
     }
 
-    if (!snap.shootout && !mine && !isNpc && (threat >= 2 || u.armor !== "none" || u.aiRole)) {
+    if (!snap.shootout && !mine && !isNpc && !u.incapacitated && (!snap.mission?.vault || this.hover?.id === u.id) &&
+        (threat >= 2 || u.armor !== "none" || u.aiRole)) {
       const gid = u.id + ":g";
       const gtxt = `${u.weapon}${u.armor !== "none" ? " · " + u.armor : ""}`;
       let gl = this.labelPool.get(gid);
       if (!gl) {
         gl = new Text({
           text: gtxt,
-          style: { fontSize: 8, fill: 0xa8b0c0, fontFamily: "system-ui,sans-serif" },
+          resolution: 2,
+          style: { fontSize: 9, fill: 0xc5d4e2, fontFamily: "system-ui,sans-serif", stroke:{color:0x12101b,width:3} },
         });
         this.labelPool.set(gid, gl);
         this.labels.addChild(gl);
@@ -3680,12 +3339,12 @@ export class WorldView {
       gl.visible = true;
       if (gl.text !== gtxt) gl.text = gtxt;
       gl.x = sx - gl.width / 2;
-      gl.y = sy - bh - 20;
+      gl.y = baseSy + 15;
       used.add(gid);
     }
 
     if (mine && u.id === snap.you.selectedUnitId) {
-      const top = sy - bh - (hideOwnNameIndoors ? 20 : 31);
+      const top = hideOwnNameIndoors ? sy-bh-21 : lab.y;
       g.moveTo(sx, top);
       g.lineTo(sx - 5, top - 7);
       g.lineTo(sx + 5, top - 7);
@@ -3809,164 +3468,14 @@ export class WorldView {
     }
   }
 
-  private tickFx(dt: number): void {
-    const g = this.fxGfx;
-    g.clear();
-    // Hide unused floating damage labels
-    for (const lab of this.dmgLabels) lab.visible = false;
-    let dmgIdx = 0;
-
-    if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 3.5);
-
-    if (this.fx.length === 0) return;
-
-    const next: FxParticle[] = [];
-    for (const f of this.fx) {
-      f.life -= dt;
-      if (f.life <= 0) continue;
-
-      // Motion
-      if (
-        f.kind === "blood" ||
-        f.kind === "spark" ||
-        f.kind === "shell" ||
-        f.kind === "flame" ||
-        f.kind === "hydrantSpray"
-      ) {
-        f.x += f.vx * dt;
-        f.y += f.vy * dt;
-        if (f.kind === "blood" || f.kind === "shell") f.vy += 3.5 * dt;
-        if (f.kind === "hydrantSpray") {
-          f.vy += 2.2 * dt; // arc down
-          f.vx *= 0.98;
-        }
-        if (f.kind === "flame") {
-          f.vx *= 0.9;
-          f.vy *= 0.9;
-          f.r *= 0.97;
-        }
-      }
-      if (f.kind === "dmgText") {
-        f.y -= 0.9 * dt; // float up in world space
-      }
-
-      next.push(f);
-      const t = Math.max(0, f.life / f.max);
-      const a = Math.min(1, t * 1.6);
-
-      if (f.kind === "muzzle") {
-        const p = worldToScreen(f.x, f.y);
-        const r = (f.big ? 18 : 12) * (0.55 + t * 0.6);
-        g.circle(p.sx, p.sy - 12, r);
-        g.fill({ color: 0xfff0a0, alpha: a * 0.95 });
-        g.circle(p.sx, p.sy - 12, r * 0.4);
-        g.fill({ color: 0xffffff, alpha: a });
-        const cos = Math.cos(f.ang);
-        const sin = Math.sin(f.ang);
-        const tip = worldToScreen(f.x + cos * 0.7, f.y + sin * 0.7);
-        g.moveTo(p.sx, p.sy - 12);
-        g.lineTo(tip.sx + sin * 10, tip.sy - 12 - cos * 4);
-        g.lineTo(tip.sx - sin * 10, tip.sy - 12 + cos * 4);
-        g.closePath();
-        g.fill({ color: 0xff9020, alpha: a * 0.75 });
-      } else if (f.kind === "tracer") {
-        const a0 = worldToScreen(f.x0, f.y0);
-        const a1 = worldToScreen(f.x1, f.y1);
-        const yOff = -14;
-        // Full path glow (very readable)
-        g.moveTo(a0.sx, a0.sy + yOff);
-        g.lineTo(a1.sx, a1.sy + yOff);
-        g.stroke({ color: f.color, width: f.wide ? 4 : 2.5, alpha: a * 0.85 });
-        g.moveTo(a0.sx, a0.sy + yOff);
-        g.lineTo(a1.sx, a1.sy + yOff);
-        g.stroke({ color: 0xffffff, width: f.wide ? 1.5 : 1, alpha: a * 0.7 });
-        // Traveling bolt head
-        const head = 1 - t;
-        const hx = a0.sx + (a1.sx - a0.sx) * head;
-        const hy = a0.sy + yOff + (a1.sy - a0.sy) * head;
-        g.circle(hx, hy, f.wide ? 5 : 3.5);
-        g.fill({ color: 0xffffff, alpha: a });
-        g.circle(hx, hy, f.wide ? 8 : 6);
-        g.fill({ color: f.color, alpha: a * 0.45 });
-      } else if (f.kind === "slash") {
-        const a0 = worldToScreen(f.x0, f.y0);
-        const a1 = worldToScreen(f.x1, f.y1);
-        g.moveTo(a0.sx, a0.sy - 10);
-        g.lineTo(a1.sx, a1.sy - 16);
-        g.stroke({ color: 0xffffff, width: 4, alpha: a });
-        g.moveTo(a0.sx + 3, a0.sy - 6);
-        g.lineTo(a1.sx + 3, a1.sy - 12);
-        g.stroke({ color: 0x80c0ff, width: 2, alpha: a * 0.7 });
-      } else if (f.kind === "blood") {
-        const p = worldToScreen(f.x, f.y);
-        g.circle(p.sx, p.sy - 6, f.r * (0.7 + t * 0.5));
-        g.fill({ color: 0xb01818, alpha: a * 0.9 });
-      } else if (f.kind === "spark") {
-        const p = worldToScreen(f.x, f.y);
-        g.circle(p.sx, p.sy - 8, 3.2);
-        g.fill({ color: 0xffe080, alpha: a });
-        g.circle(p.sx + f.vx * 2, p.sy - 8 + f.vy * 2, 1.6);
-        g.fill({ color: 0xffffff, alpha: a * 0.8 });
-      } else if (f.kind === "hydrantSpray") {
-        const p = worldToScreen(f.x, f.y);
-        g.circle(p.sx, p.sy - 4, f.r * (0.6 + t * 0.6));
-        g.fill({ color: 0x60c0ff, alpha: a * 0.75 });
-        g.circle(p.sx + 1, p.sy - 5, f.r * 0.35);
-        g.fill({ color: 0xd0f0ff, alpha: a * 0.55 });
-      } else if (f.kind === "flame") {
-        const p = worldToScreen(f.x, f.y);
-        const col = t > 0.6 ? 0xfff0a0 : t > 0.3 ? 0xff8020 : 0xc02010;
-        g.circle(p.sx, p.sy - 8, f.r * (0.75 + t * 0.55));
-        g.fill({ color: col, alpha: a * 0.8 });
-      } else if (f.kind === "impact") {
-        const p = worldToScreen(f.x, f.y);
-        const r = (f.crit ? 28 : 16) * (1.05 - t * 0.35);
-        g.circle(p.sx, p.sy - 10, r);
-        g.stroke({ color: f.crit ? 0xffe060 : 0xff5050, width: 2.5, alpha: a * 0.9 });
-        g.circle(p.sx, p.sy - 10, r * 0.45);
-        g.fill({ color: f.crit ? 0xfff0a0 : 0xff3030, alpha: a * 0.4 });
-      } else if (f.kind === "shell") {
-        const p = worldToScreen(f.x, f.y);
-        g.rect(p.sx - 2, p.sy - 10, 4, 2.5);
-        g.fill({ color: 0xe0b040, alpha: a });
-      } else if (f.kind === "dmgText") {
-        const p = worldToScreen(f.x, f.y);
-        let lab = this.dmgLabels[dmgIdx];
-        if (!lab) {
-          lab = new Text({
-            text: f.text,
-            style: {
-              fontSize: f.crit ? 16 : 13,
-              fill: f.crit ? 0xffe060 : f.text === "miss" ? 0xa0a8b8 : 0xff6060,
-              fontWeight: "800",
-              fontFamily: "system-ui,sans-serif",
-              stroke: { color: 0x000000, width: 3 },
-            },
-          });
-          this.dmgLabels.push(lab);
-          this.labels.addChild(lab);
-        }
-        lab.visible = true;
-        lab.text = f.text;
-        lab.style.fontSize = f.crit || f.text === "DOWN" ? 16 : 13;
-        lab.style.fill =
-          f.crit || f.text === "DOWN" ? 0xffe060 : f.text === "miss" ? 0xa0a8b8 : 0xff7070;
-        lab.alpha = a;
-        lab.x = p.sx - lab.width / 2;
-        lab.y = p.sy - 40 - (1 - t) * 18;
-        dmgIdx++;
-      }
-    }
-    this.fx = next;
-  }
 
   private interiorFit(bounds: { x0: number; y0: number; x1: number; y1: number }): number {
     const span = bounds.x1 - bounds.x0 + bounds.y1 - bounds.y0 + 2;
     const mobile = this.app.screen.width <= 900;
     const availableW = this.app.screen.width - (mobile ? 32 : 330);
-    if (this.lastSnap?.shootout) {
+    if (this.lastSnap?.shootout || this.lastSnap?.mission?.vault) {
       const roomW = span * TILE_W / 2;
-      const roomH = span * TILE_H / 2 + 202;
+      const roomH = span * TILE_H / 2 + (this.lastSnap?.shootout ? 202 : 130);
       return Math.max(MIN_ZOOM, Math.min(MAX_INTERIOR_ZOOM, (availableW+8) / roomW,
         (this.app.screen.height - (mobile ? 244 : 162)) / roomH));
     }
@@ -3996,7 +3505,7 @@ export class WorldView {
     let x = this.followX, y = this.followY;
     if (bounds) {
       if (this.interiorZoomLocked) this.zoomTarget = this.interiorFit(bounds);
-      const weight = snap?.shootout ? 1 : .72;
+      const weight = snap?.shootout || snap?.mission?.vault ? 1 : .72;
       x += ((bounds.x0 + bounds.x1 + 1) / 2 - x) * weight;
       y += ((bounds.y0 + bounds.y1 + 1) / 2 - y) * weight;
     }
@@ -4008,14 +3517,10 @@ export class WorldView {
       ? this.zoomTarget : easeZoom(this.zoom, this.zoomTarget, dt);
     this.snapCamera = this.pinchZoom = false;
 
-    // Screen shake from nearby gunfire / hits
-    const sh = this.shake;
-    const ox = sh > 0 ? (Math.random() - 0.5) * sh * 10 : 0;
-    const oy = sh > 0 ? (Math.random() - 0.5) * sh * 10 : 0;
     this.root.scale.set(this.zoom);
-    this.root.x = w / 2 + (indoors && w > 900 ? 95 : 0) - this.focusX * this.zoom + ox;
-    const lift = snap?.shootout ? 48 * this.zoom - (w <= 900 ? 16 : 0) : 0;
-    this.root.y = h / 2 + lift - this.focusY * this.zoom + oy;
+    this.root.x = w / 2 + (indoors && w > 900 ? 95 : 0) - this.focusX * this.zoom;
+    const lift = snap?.shootout ? 48 * this.zoom - (w <= 900 ? 16 : 0) : snap?.mission?.vault ? 39*this.zoom : 0;
+    this.root.y = h / 2 + lift - this.focusY * this.zoom;
 
     if (this.viewportW !== w || this.viewportH !== h ||
         Math.abs(sx - this.viewportX) > 128 || Math.abs(sy - this.viewportY) > 128) {
@@ -4047,6 +3552,7 @@ export class WorldView {
     let id: string | null = null;
     for (const u of s.units) {
       if (!u.alive || u.incapacitated || u.kind === "npc" || u.posseId === s.you.posseId) continue;
+      if (s.party?.members.some(m => m.posseId === u.posseId)) continue;
       const v = this.visuals.get(u.id) ?? u;
       const {sx,sy} = worldToScreen(v.x,v.y);
       const distance = Math.hypot((p.sx - sx) / Math.max(18, 15 / this.zoom), (p.sy - sy + 18) / 31);
@@ -4088,6 +3594,13 @@ export class WorldView {
     if (snap.you.insideBuildingId) {
       const b = this.getInteriorBuilding(snap);
       if (b?.exitX != null && b.exitY != null) {
+        if (snap.mission?.vault) {
+          // Include the projected green lintel and EXIT lettering above the
+          // actual extraction tile. Keep the world-space door check below.
+          const door = worldToScreen(b.exitX+.5, b.exitY+1);
+          const p = worldToScreen(w.x,w.y);
+          if (Math.abs(p.sx-door.sx) < 22 && p.sy >= door.sy-83 && p.sy <= door.sy+8) return b;
+        }
         const d = Math.hypot(b.exitX + 0.5 - w.x, b.exitY + 0.5 - w.y);
         if (d < 2.15) return b;
       }
@@ -4175,7 +3688,7 @@ export class WorldView {
       this.hover = null;
       return "pointer";
     }
-    const unitId = (snap.shootout && this.pickRival(clientX, clientY)) || this.pickUnit(clientX, clientY, 1.5);
+    const unitId = (!snap.you.inSafeZone && this.pickRival(clientX, clientY)) || this.pickUnit(clientX, clientY, 1.5);
     if (unitId) {
       const u = snap.units.find((x) => x.id === unitId);
       if (u) {
@@ -4188,14 +3701,15 @@ export class WorldView {
           return "pointer";
         }
         // Rival / other player
-        const inSafe = u.y < SAFE_Y_MAX;
+        const inSafe = snap.you.inSafeZone || (!snap.you.insideBuildingId && u.y < SAFE_Y_MAX);
+        const ally = snap.party?.members.some(m => m.posseId === u.posseId);
         this.hover = {
           kind: "unit",
           id: u.id,
           label: u.name,
-          action: snap.shootout ? "Fire" : inSafe ? "Rival (safe — no fire)" : "RMB Attack",
+          action: ally ? "Party" : inSafe ? "Rival (safe — no fire)" : u.kind.startsWith("ai_") ? "Fire" : "RMB Attack",
         };
-        return inSafe ? "help" : "crosshair";
+        return ally || inSafe ? "help" : "crosshair";
       }
     }
 

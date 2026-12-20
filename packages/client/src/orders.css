@@ -1,0 +1,112 @@
+[data-trade="gunner"] { --ink:#ff995a; --cut:0%; }
+[data-trade="heavy"] { --ink:#72d7ef; --cut:50%; }
+[data-trade="medic"] { --ink:#83e6a7; --cut:100%; }
+.trade-art { display:block; background: url("/art/crew-trades.webp") var(--cut) 14% / 300% auto no-repeat; }
+#possePanel .badge.duty, #possePanel .stripes { color:var(--ink,#f2c483); background:#0d1012; text-transform:uppercase; }
+#crewEditorModal .crew-editor-card { background:#111815; border:1px solid #806442; color:#f9e6bd; }
+#crewEditorModal :is(.crew-profile-hero, .crew-roster-card) { border-radius:3px; background-color:#1e2521; }
+#crewEditorModal .crew-roster-card.active { background:#392918; border-color:#ffb75b; }
+#crewEditorModal .crew-profile-hero { padding:7px; margin-bottom:8px; }
+#crewEditorModal .crew-profile-hero p { margin:4px 0; }
+.trade-panel { margin:0 0 12px; }
+.trade-panel header { display:flex; flex-wrap:wrap; justify-content:space-between; gap:3px; margin:8px 0; color:#edc38d; font:700 12px/1.3 system-ui,sans-serif; }
+.trade-panel header b { letter-spacing:.06em; text-transform:uppercase; }
+.trade-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.trade-card, #crewOrders button, #callRita {
+  color:#ffefd5; border:1px solid #544c3c; background:#161918; border-radius:3px;
+  padding:0; overflow:hidden; text-align:left; font:600 12px/1.25 system-ui,sans-serif;
+  position:relative; cursor:pointer; touch-action:manipulation;
+}
+.trade-card { display:flex; flex-direction:column; padding-bottom:9px; }
+.trade-card .trade-art { width:100%; height:clamp(90px,15vh,141px); border-bottom:2px solid var(--ink); }
+.trade-card :is(strong,b,span) { display:block; padding:0 9px; }
+.trade-card strong, #crewOrders strong, #callRita b { font:400 20px/1.12 Impact,"Arial Narrow",sans-serif; letter-spacing:.04em; text-transform:uppercase; }
+.trade-card strong { margin:8px 0 3px; color:var(--ink); }
+.trade-card b { margin:10px 0 3px; color:var(--ink); }
+.trade-card span { color:#e4e0d8; font-weight:500; }
+.trade-card[aria-pressed=true] { border-color:var(--ink); box-shadow:inset 0 -3px var(--ink); background:#2c2b24; }
+.trade-card[aria-pressed=false] .trade-art { filter:saturate(.65) brightness(.76); }
+.trade-card:disabled { cursor:default; }
+.trade-card:enabled:hover, #crewOrders button:enabled:hover { border-color:var(--ink); filter:brightness(1.17); }
+.trade-panel p { margin:7px 0; font:500 12px/1.35 system-ui,sans-serif; color:#c0bcac; }
+.vince-hire {
+  display:flex; align-items:center; justify-content:space-between; width:100%; gap:6px;
+  border:1px solid var(--ink); border-radius:3px; background:#121f1e; color:var(--ink);
+  font:600 14px/1.3 system-ui,sans-serif; text-align:left; min-height:42px; padding:6px 10px;
+}
+.vince-hire span { font-size:11px; color:#ccc8be; text-align:right; }
+.vince-hire:enabled:hover { background:#324037; cursor:pointer; }
+.vince-hire:disabled { opacity:.65; }
+#callRita:not([hidden]) {
+  display:flex; gap:9px; padding:8px 10px; margin-top:6px; align-items:center;
+  background:linear-gradient(110deg,#235348,#142a24 70%); border-color:#5d9979; width:100%;
+}
+#callRita b { color:#b1f8ba; font-size:22px; }
+#callRita span { text-transform:uppercase; font-weight:800; }
+#callRita kbd { margin-left:auto; }
+#callRita:hover { filter:brightness(1.25); }
+#crewOrders {
+  position:absolute; bottom:calc(103px + env(safe-area-inset-bottom,0px)); left:50%;
+  transform:translateX(-50%); z-index:9; width:min(376px,94vw); gap:5px;
+  pointer-events:none;
+}
+#crewOrders:not([hidden]) { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+#crewOrders button {
+  display:flex; flex-direction:column; justify-content:center; pointer-events:auto;
+  height:56px; padding:0 2px 2px 48px; border-color:var(--ink); background:#151919f7;
+  box-shadow:0 3px 10px #0008;
+}
+#crewOrders .trade-art { position:absolute; width:44px; inset:0 auto 0 0; background-size:375% 100%; }
+#crewOrders strong { color:var(--ink); font-size:17px; }
+#crewOrders small { font-size:10px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+#crewOrders kbd { position:absolute; top:1px; left:1px; color:#fff; background:#0f100fe8; border:1px solid #d6cdc466; font:800 11px/1 system-ui,sans-serif; padding:2px 4px; }
+#crewOrders em { position:absolute; bottom:0; left:0; height:3px; width:var(--fill); background:var(--ink); }
+#crewOrders button:disabled:not(.live) { cursor:default; filter:saturate(.35); background:#141b1bee; border-color:#756d5e; }
+#crewOrders button.vacant .trade-art { opacity:.36; }
+#crewOrders button.live { box-shadow:0 0 13px color-mix(in srgb,var(--ink) 60%,transparent); }
+#crewOrders [role=status] { position:absolute; bottom:calc(100% + 5px); left:50%; transform:translateX(-50%); width:max-content; max-width:95%; border-left:3px solid var(--ink); padding:5px 10px; background:#171613ef; color:var(--ink); font:800 12px/1.3 system-ui,sans-serif; }
+@media (min-width:901px) {
+  #game:has(#crewOrders:not([hidden])) #chatBox:not(:focus-within) #chatLog { display:none; }
+  #game:has(#chatBox:focus-within) #crewOrders { bottom:160px; }
+}
+@media (max-width:900px) {
+  #possePanel.collapsed #callRita:not([hidden]) {
+    position:fixed; top:max(10px,env(safe-area-inset-top,0px)); left:calc(140px + env(safe-area-inset-left,0px));
+    margin:0; padding:6px 7px; width:auto; height:44px; pointer-events:auto;
+  }
+  #possePanel.collapsed #callRita b { font-size:17px; }
+  #possePanel.collapsed #callRita :is(span,kbd) { display:none; }
+  #game:has(#callRita:not([hidden])) #possePanel.collapsed #cashRep { max-width:calc(100vw - 248px); }
+  #game:has(#callRita:not([hidden])) #possePanel.collapsed .heat { display:none; }
+  #game:has(#callRita:not([hidden])) #realmHud { max-width:calc(100vw - 286px); }
+  #game:has(#chatBox:not(.collapsed)) #crewOrders, #game:has(#possePanel:not(.collapsed)) #crewOrders { visibility:hidden; }
+  #crewOrders { bottom:calc(9.6rem + env(safe-area-inset-bottom,0px)); }
+  #crewOrders button { padding-left:39px; height:49px; }
+  #crewOrders .trade-art { width:35px; background-size:420% 100%; }
+  #crewOrders kbd { display:none; }
+  #crewOrders strong { font-size:15px; }
+  #crewOrders small { font-size:9px; }
+  #crewEditorModal .crew-editor-body { display:flex; flex-direction:column; gap:5px; }
+  #crewEditorModal .crew-editor-roster { flex-direction:row; flex-shrink:0; overflow-x:auto; padding-bottom:5px; }
+  #crewEditorModal .crew-roster-card { min-width:calc((100% - 14px)/3); max-width:49%; flex:1 0 0; flex-direction:column; align-items:flex-start; gap:2px; }
+  #crewEditorModal .crew-roster-card img { width:32px; height:32px; }
+  #crewEditorModal .crew-roster-card div { max-width:100%; }
+  #crewEditorModal .crew-roster-card :is(.name,.muted) { text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
+  #crewEditorModal .crew-roster-card .muted { font-size:10px; }
+  #crewEditorModal .crew-editor-main { padding:1px; min-height:0; }
+  .trade-grid { gap:4px; }
+  .trade-card .trade-art { height:min(23vw,117px); }
+  .trade-card :is(strong,b,span) { padding:0 5px; }
+  .trade-card strong { font-size:16px; }
+  .trade-card b, .trade-card span { font-size:11px; }
+}
+@media (max-width:369px) {
+  #game:has(#callRita:not([hidden])) #realmHud { display:none; }
+  #game:has(#callRita:not([hidden])) #possePanel.collapsed .rep { display:none; }
+  #crewOrders button { padding-left:30px; }
+  #crewOrders .trade-art { width:27px; background-size:530% 100%; }
+}
+@media (max-height:510px) {
+  #crewOrders { bottom:10px; width:min(310px,48vw); }
+  #crewOrders button { height:40px; }
+}

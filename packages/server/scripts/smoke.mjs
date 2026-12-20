@@ -192,6 +192,7 @@ async function goTo(x, y, seconds = 16) {
   // Re-issue move occasionally (server A* + stuck repath should mostly own routing)
   const steps = seconds * 5;
   for (let i = 0; i < steps; i++) {
+    crewOrder();
     if (i % 12 === 0) ws.send(JSON.stringify({ type: "intent.move", x, y }));
     await wait(200);
     const me = last?.units.find((u) => u.isPlayerLeader);
@@ -199,6 +200,16 @@ async function goTo(x, y, seconds = 16) {
     if (Math.hypot(me.x - x, me.y - y) < 0.7) return me;
   }
   return last?.units.find((u) => u.isPlayerLeader);
+}
+
+/** Use the same orders players have when traversing exposed streets or clearing rooms. */
+function crewOrder() {
+  const orders = last?.you.orders;
+  if (!orders?.engaged || orders.lockUntil > last.tick) return;
+  const crew = last.units.filter(u => u.posseId === last.you.posseId && u.alive && !u.incapacitated);
+  const priority = orders.canPatch ? ["medic", "heavy", "gunner"] : ["heavy", "gunner"];
+  const trade = priority.find(t => crew.some(u => u.trade === t) && !(orders.readyAt[t] > last.tick));
+  if (trade) ws.send(JSON.stringify({ type:"posse.order", trade }));
 }
 
 /** Multi-hop helper when a single click is not enough */
@@ -380,6 +391,7 @@ async function healCrew({ gear = false } = {}) {
  * shots into cover on them while bodyguards free-fire is the main chapel/temple wipe flake.
  */
 function fireAtLivingHostile() {
+  crewOrder();
   const hostiles = (last?.units ?? []).filter(
     (u) => (u.kind === "ai_boss" || u.kind === "ai_goon") && u.alive,
   );
@@ -838,6 +850,8 @@ if (last?.mission) fail("keep_frozen should complete");
 if (last.you.cash < cash0 + 320) fail(`keep_frozen pay expected +320 (cash ${last.you.cash} vs ${cash0})`);
 if (last.you.rep < rep0 + 2) fail("keep_frozen rep");
 console.log("keep_frozen outdoor ok cash", last.you.cash);
+// Retrace the short approach north instead of crossing the Vipers' whole patrol route.
+await goTo(85.5, 34.5, 18);
 
 // --- M6 instance: chop_shop_raid (garage template) ---
 await healCrew({ gear: true });

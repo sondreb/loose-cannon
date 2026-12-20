@@ -326,7 +326,7 @@
         <div id="notifyToasts" aria-live="polite"></div>
 
         <div id="help" class="help-desktop">
-          WASD move · RMB fire · E interact · Wheel zoom · Home reset · 1–4 crew · 5–0 weapons
+          WASD move · Click rival to fire · E use · C crew · J jobs · Wheel zoom · Home reset · 1–4 crew · 5–0 weapons
         </div>
 
         <!-- Touch / phone controls -->
@@ -491,18 +491,24 @@
         </div>
 
         <!-- Fixer job board (Rita Fix) -->
-        <div id="jobBoardModal" class="modal hidden">
+        <div id="jobBoardModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="jobBoardTitle">
           <div class="modal-card job-board-card">
             <div class="job-board-header">
+              <img class="fixer-photo" src="/art/club-female-2.jpg" alt="" />
               <div>
-                <p class="job-board-kicker">FIXER CONTRACTS</p>
+                <p class="job-board-kicker">RITA FIX · THE RUSTY NAIL</p>
                 <h2 id="jobBoardTitle">Rita's Job Book</h2>
-                <p class="job-board-sub muted">Pick a job. Server pays when objectives clear. Abandon if you get cold feet.</p>
               </div>
               <button type="button" id="jobBoardClose" class="tiny-btn">CLOSE</button>
             </div>
+            <section id="contractReceipt" class="contract-receipt hidden" aria-label="Last contract payday"></section>
+            <div id="contractFilters" role="group" aria-label="Show contracts">
+              <button type="button" data-filter="all" aria-pressed="true">All jobs</button>
+              <button type="button" data-filter="raid" aria-pressed="false">Raids</button>
+              <button type="button" data-filter="street" aria-pressed="false">Street jobs</button>
+            </div>
             <div id="jobBoardOffers" class="job-board-offers"></div>
-            <p class="muted tiny job-board-foot">Talk to Rita Fix in The Rusty Nail · “Got work?”</p>
+            <p class="muted tiny job-board-foot">Raids start immediately. Free party members come with you.</p>
           </div>
         </div>
 
@@ -514,6 +520,7 @@
             <button type="button" id="missionAbandon" class="tiny-btn mission-abandon">ABANDON</button>
           </div>
           <ul id="missionHudObjectives" class="mission-hud-objectives"></ul>
+          <div id="missionOrders"></div>
           <div id="missionHudProgress" class="mission-hud-progress hidden">
             <div class="mission-hud-progress-meta">
               <span id="missionHudHoldMeta" class="mission-hud-hold-meta"></span>
@@ -522,6 +529,7 @@
               <div id="missionHudBar" class="mission-hud-bar"></div>
             </div>
           </div>
+          <div id="contractBonuses" class="contract-live-bonuses"></div>
         </div>
 
         <!-- In-game confirm (never use window.confirm / alert) -->
