@@ -6,7 +6,7 @@ import { worldTexture } from "./textures";
 // Authored elevations are mapped onto world-space faces; no screen-aligned window stamps.
 const facades = new Map<string, Texture>();
 export const STOREY_HEIGHT = 64;
-export const buildingHeight = (b: BuildingPublic): number => Math.max(2, b.stories ?? 2) * STOREY_HEIGHT + 10;
+export const buildingHeight = (b: BuildingPublic): number => Math.max(1, b.stories ?? 2) * STOREY_HEIGHT + 10;
 export async function loadArchitecture(): Promise<void> {
   await Promise.all(["brownstone", "industrial"].map(async (kind) => {
     try {
@@ -59,6 +59,42 @@ export function buildingAccent(b: BuildingPublic): number {
   return 0x7eaec3;
 }
 
+function waterTower(g: Graphics, p: Point, labels: Container): void {
+  const {sx:x, sy:y} = p;
+  g.ellipse(x+28,y+5,68,23).fill({color:0x030815,alpha:.42});
+  for (const dx of [-29,-12,12,29]) {
+    const offset = Math.abs(dx) === 29 ? 0 : 10;
+    g.moveTo(x+dx,y+offset).lineTo(x+dx*.82,y-61).stroke({color:0x151d29,width:5});
+    g.moveTo(x+dx-1,y+offset).lineTo(x+dx*.82-1,y-61).stroke({color:0x876754,width:1.5});
+    g.moveTo(x+dx,y+offset).lineTo(x-dx*.82,y-49).stroke({color:0x312e32,width:2});
+    g.ellipse(x+dx,y+offset,6,3).fill(0x605755);
+  }
+  g.ellipse(x,y-49,41,17).fill(0x161823);
+  for (let dx=-36;dx<36;dx+=3) {
+    const z = Math.sqrt(1-(dx/36)**2)*15;
+    g.rect(x+dx,y-113+z,3.1,60).fill(dx>18 ? 0x533528 : dx>3 ? 0x804633 : dx>-24 ? 0x9e6341 : 0x7d4532);
+    g.rect(x+dx,y-113+z,1,60).fill({color:0x211723,alpha:.4});
+  }
+  for (const h of [55,65,97,109]) {
+    g.moveTo(x-36,y-h).bezierCurveTo(x-36,y-h+21,x+36,y-h+21,x+36,y-h)
+      .stroke({color:0x21202a,width:3});
+  }
+  g.ellipse(x,y-112,40,16).fill(0x28303a);
+  for (let i=0;i<16;i++) {
+    const a = i*Math.PI/16, b = (i+1)*Math.PI/16;
+    g.poly([x,y-140,x+40*Math.cos(a),y-112+16*Math.sin(a),x+40*Math.cos(b),y-112+16*Math.sin(b)])
+      .fill(i<6 ? 0x333642 : i<12 ? 0x515564 : 0x707583);
+  }
+  g.rect(x-2,y-151,4,13).fill(0x29202c);
+  g.circle(x,y-151,9).fill({color:0xff323c,alpha:.19});
+  g.circle(x,y-151,3).fill(0xff513a);
+  const brand = new Text({text:"SKIDROW",style:{fontFamily:"Impact",fontSize:13,fill:0xffdfa2,letterSpacing:1}});
+  brand.anchor.set(.5);
+  brand.position.set(x,y-65); labels.addChild(brand);
+  for (let i=0;i<15;i++) g.rect(x+25,y-96+i*6,11,1.5).fill(0x989391);
+  for (const dx of [25,35]) g.rect(x+dx,y-99,2,91).fill(0x292735);
+}
+
 export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingLook, labels: Container): Text[] {
   const x = b.ex0!, y = b.ey0!, w = b.ex1! - x + 1, d = b.ey1! - y + 1;
   const h = buildingHeight(b), accent = buildingAccent(b);
@@ -95,8 +131,30 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
   const vc = mix(vent[0]!, vent[2]!, 0.5);
   g.ellipse(vc.sx, vc.sy, 10, 5).fill({ color: 0x18212c });
   for (let i = -3; i <= 3; i++) line(g, { sx: vc.sx - 7, sy: vc.sy + i }, { sx: vc.sx + 7, sy: vc.sy + i }, 0x929b9e, 0.6, 0.7);
-  isoDetailBox(g, x + w * 0.61, y + d * 0.54, 0.9, 0.65, h, 13, 0x616b73);
-  isoDetailBox(g, x + w * 0.24, y + d * 0.23, 1.1, 1.35, h, 31, 0x65626a);
+  // Banded duct runs join the roof vents, with a short cast shadow.
+  const duct = (u: number, v: number) => raised(worldToScreen(x+w*u,y+d*v),h+2);
+  for (const [p,q] of [[duct(.4,.46),duct(.4,.66)],[duct(.4,.66),duct(.7,.66)]]) {
+    line(g,p,q,0x070915,13,.6);
+    line(g,raised(p,4),raised(q,4),0x495063,9);
+    line(g,raised(p,7),raised(q,7),0x778292,3);
+    for (let k=0;k<8;k++) {
+      const r=mix(p,q,k/8);
+      line(g,raised(r,10),r,0x232833,1.5);
+    }
+  }
+  const fan = isoDetailBox(g, x+w*.62, y+d*.59, 1.05, .88, h, 17, 0x586071);
+  const fc = mix(fan[0]!,fan[2]!,.5);
+  g.ellipse(fc.sx,fc.sy,15,7).fill(0x171e2b);
+  for (let k=-3;k<=3;k++) g.rect(fc.sx-11,fc.sy+k*1.7,22,1).fill(0x848693);
+  if (b.id==="warehouse" || b.id==="bar_rusty" || b.id==="shop_gun" || b.id==="garage") {
+    waterTower(g,duct(.3,.24),labels);
+  } else {
+    isoDetailBox(g, x+w*.24, y+d*.23, 1.1, 1.35, h, 28, 0x4b4955);
+    isoDetailBox(g, x+w*.24-.04, y+d*.23-.04, 1.18, 1.43, h+28, 4, 0x7b7881);
+    const p = duct(.24,.23);
+    g.moveTo(p.sx,p.sy-30).lineTo(p.sx,p.sy-79).stroke({color:0x1c202d,width:3});
+    for (let i=0;i<4;i++) line(g,{sx:p.sx-10,sy:p.sy-77+i*5},{sx:p.sx+10,sy:p.sy-67+i*5},0x9fa4a5,1.6);
+  }
   const stack = raised(worldToScreen(x + w * 0.7, y + d * 0.28), h);
   g.rect(stack.sx - 5, stack.sy - 22, 10, 23).fill({ color: 0x5d5962 });
   g.ellipse(stack.sx, stack.sy - 22, 7, 3.5).fill({ color: 0x969194 });

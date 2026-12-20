@@ -4,7 +4,7 @@
  */
 import { Assets, Rectangle, Texture } from "pixi.js";
 
-export const MODEL_UNIT_SPRITE_H = 68;
+export const MODEL_UNIT_SPRITE_H = 78;
 export const MODEL_UNIT_ANCHOR_Y = 0.86;
 export type ModelCrewSkin = "leather" | "bruiser" | "enforcer" | "runner";
 export type ModelPropKind = "taxi" | "sedan" | "dumpster" | "motorcycle" | "phonebooth" | "mailbox" | "hydrant" | "cone";

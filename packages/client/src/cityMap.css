@@ -1,0 +1,255 @@
+.city-atlas.modal-card {
+  width: min(1160px, 96vw);
+  max-height: 95dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  background: linear-gradient(120deg, #202925, #111816 72%);
+  border: 1px solid #ae9f775c;
+  border-radius: 6px;
+  color: #ede6d6;
+}
+
+.city-atlas header,
+.city-atlas footer,
+.atlas-key {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.city-atlas #cityMapTitle {
+  margin: 0;
+  font: 26px/1 Impact, "Arial Narrow", sans-serif;
+  letter-spacing: .075em;
+  color: #f6d89f;
+}
+
+.city-atlas h2 small,
+.city-atlas nav h3 {
+  color: #b3aa93;
+  font: 700 11px/1.35 "Segoe UI", sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .16em;
+}
+
+.city-atlas h2 small {
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+#districtMapHere {
+  margin-left: auto;
+  font-size: .85rem;
+  color: #b9c7bc;
+}
+
+.city-atlas #districtMapClose {
+  min-height: 36px;
+  padding: 0 14px;
+}
+
+.atlas-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(220px, 22vw, 270px);
+  gap: 14px;
+}
+
+.atlas-plate {
+  align-self: center;
+  background: #0f1715;
+  border: 1px solid #cbb08150;
+}
+
+.city-atlas #districtMapCanvas {
+  display: block;
+  width: 100%;
+  max-width: none;
+  image-rendering: auto;
+  border: none;
+  border-radius: 0;
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+
+.atlas-key {
+  justify-content: center;
+  gap: 5%;
+  padding: 12px 2px;
+  color: #d4d3c7;
+  font-size: .78rem;
+}
+
+.atlas-key span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.atlas-key span::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  background: #ffc24b;
+  transform: rotate(45deg);
+}
+
+.atlas-key .atlas-you::before {
+  background: #6cfade;
+  border-radius: 50%;
+}
+
+.atlas-key .atlas-war::before {
+  background: none;
+  width: 16px;
+  height: 0;
+  border-top: 3px dashed #ff886d;
+  transform: none;
+}
+
+.city-atlas nav {
+  height: 0;
+  min-height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  background-color: #0e1412ab;
+  border: 1px solid #cbb08126;
+}
+
+.city-atlas nav h3 {
+  margin: 0;
+  padding: 10px 12px;
+  background: #2a312c;
+}
+
+.city-atlas nav button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 11px;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid #ede5d215;
+  font: 600 14px/1.3 "Segoe UI", sans-serif;
+  cursor: pointer;
+}
+
+.city-atlas nav button:hover {
+  background-color: #f8dfab0f;
+}
+
+.city-atlas nav button[aria-pressed="true"] {
+  background-color: #fed0781f;
+  box-shadow: inset 3px 0 #ffce72;
+  color: #ffdc91;
+}
+
+.city-atlas nav small {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+  font-size: .77rem;
+  color: #bab7a8;
+}
+
+.city-atlas nav b {
+  flex: 0 0 22px;
+  line-height: 22px;
+  text-align: center;
+  color: #ede0c1;
+  background: #f6dfae14;
+  border-radius: 50%;
+  font-size: 12px;
+}
+
+.city-atlas nav .atlas-job {
+  color: #ffc24b;
+  background: none;
+  font-size: 17px;
+}
+
+.city-atlas footer {
+  justify-content: space-between;
+}
+
+#cityMapTarget {
+  font-size: 1.12rem;
+}
+
+#cityMapRoute {
+  margin: 3px 0 0;
+  color: #abd4bf;
+  font-size: .85rem;
+}
+
+#cityMapRoute.atlas-war,
+.city-atlas nav .atlas-war {
+  color: #ff9781;
+}
+
+#cityMapGo {
+  flex-shrink: 0;
+  padding: 14px 20px;
+  background-color: #f0c478;
+  border: 1px solid #fedfac;
+  border-radius: 3px;
+  font-weight: 850;
+  letter-spacing: .07em;
+  color: #221e14;
+  cursor: pointer;
+}
+
+#cityMapGo:hover:enabled {
+  background-color: #ffde98;
+}
+
+#cityMapGo:disabled {
+  opacity: .45;
+  cursor: default;
+}
+
+@media (max-width: 900px) {
+  .city-atlas.modal-card {
+    height: 100%;
+    padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+    border: 0;
+    border-radius: 0;
+    gap: 10px;
+  }
+
+  .city-atlas header, .city-atlas footer { gap: 8px; }
+  .city-atlas #cityMapTitle { font-size: 20px; }
+  .city-atlas h2 small { display: block; margin: 3px 0 0; font-size: 9px; }
+  .city-atlas nav button { min-height: 44px; }
+  .atlas-main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(145px, 1fr);
+    flex: 1;
+    gap: 10px;
+  }
+
+  .atlas-key { font-size: .7rem; gap: 12px; padding: 9px 2px; }
+  .atlas-key span { gap: 4px; }
+  #cityMapTarget { font-size: .96rem; }
+  #cityMapRoute, #districtMapHere { font-size: .76rem; }
+  #cityMapGo { padding: 13px; font-size: .77rem; }
+}
+
+@media (max-width: 900px) and (orientation: landscape) {
+  .atlas-main {
+    grid-template-columns: minmax(0, 1fr) minmax(210px, 1fr);
+    grid-template-rows: auto;
+  }
+  .atlas-plate { width: min(100%, max(300px, 196dvh - 323px)); justify-self: center; }
+}
+/* Keep the route and its controls clear when a job notification is active. */
+body:has(#districtMapModal:not(.hidden)) #notifyToasts {
+  visibility: hidden;
+}
+

@@ -11,12 +11,14 @@ import { StreetSoundscape } from "./soundscape.js";
 const TITLE_TRACK = "/music/rain-city-ledger.mp3";
 /** In-game explore / safe streets */
 const EXPLORE_TRACK = "/music/neon-blackout.mp3";
+/** Original coastal night drive, see scripts/audio/sunset-mile.ts */
+const SUNSET_TRACK = "/music/sunset-mile.mp3";
 /** War zone, instances, active firefight energy */
 const ACTION_TRACK = "/music/neon-heist-run.mp3";
 
 /** Music bed level — must stay under SFX master (~0.55) and voice (~0.85). */
 const MUSIC_VOLUME = 0.12;
-/** Fade title out before starting the in-game track */
+/** Longer crossfade from title into the first playable scene */
 const TITLE_FADE_MS = 2800;
 /** Crossfade between explore ↔ action beds */
 const MOOD_CROSSFADE_MS = 1600;
@@ -45,6 +47,8 @@ export type Sfx =
   | "jobFail"
   | "buy"
   | "door"
+  | "wire"
+  | "route"
   | "ui"
   | "hurt"
   | "cash"
@@ -60,7 +64,7 @@ export interface SoundOptions {
 }
 
 /** In-game bed mood (title is separate) */
-export type MusicMood = "explore" | "action";
+export type MusicMood = "explore" | "sunset" | "action";
 
 export class SfxBus {
   private ctx: AudioContext | null = null;
@@ -79,7 +83,7 @@ export class SfxBus {
       if (!this.ctx) return;
       if (document.hidden) {
         this.clearVoices();
-        this.ambience?.resetMovement();
+        this.ambience?.silenceDetails();
         void this.ctx.suspend().catch(() => undefined);
       } else if (this.gestureOk && !this.muted) {
         void this.ctx.resume().catch(() => undefined);
@@ -116,7 +120,7 @@ export class SfxBus {
       this.output.gain.setTargetAtTime(m ? 0 : 1, this.ctx.currentTime, 0.02);
       if (m) this.clearVoices();
     }
-    if (m) this.ambience?.resetMovement();
+    if (m) this.ambience?.silenceDetails();
     if (!m && this.gestureOk) this.unlock();
   }
 
@@ -293,6 +297,21 @@ export class SfxBus {
         this.tone(ctx, out, t, 140, 0.08, "triangle", 0.14);
         this.noiseBurst(ctx, out, t + 0.02, 0.04, 0.1, 800);
         break;
+      case "wire":
+        // Receiver clicks, a double ring and a short burst of line hiss.
+        this.noiseBurst(ctx, out, t, 0.035, 0.23, 2600);
+        for (const delay of [0.03, 0.22]) {
+          this.tone(ctx, out, t + delay, 440, 0.21, "triangle", 0.14);
+          this.tone(ctx, out, t + delay, 480, 0.2, "sine", 0.12);
+          this.tone(ctx, out, t + delay, 1320, 0.1, "sine", 0.04);
+        }
+        this.noiseBurst(ctx, out, t + 0.4, 0.26, 0.09, 1900);
+        break;
+      case "route":
+        this.noiseBurst(ctx, out, t, 0.025, 0.19, 2500);
+        this.tone(ctx, out, t, 330, 0.12, "triangle", 0.11);
+        this.tone(ctx, out, t + 0.06, 660, 0.22, "sine", 0.1);
+        break;
       case "ui":
         this.tone(ctx, out, t, 660, 0.03, "square", 0.07);
         break;
@@ -400,63 +419,36 @@ export const sfx = new SfxBus();
 
 type MusicPhase = "idle" | "title" | "game";
 
-/**
- * Background music from /public/music.
- * - Title: rain-city-ledger (login / splash)
- * - Explore: neon-blackout (safe streets / hub)
- * - Action: neon-heist-run (war zone, instances, firefight hold)
- * Starts on first user gesture (autoplay policy). Volume stays low under SFX/VO.
- */
+const MOOD_TRACK: Record<MusicMood, string> = {
+  explore: EXPLORE_TRACK,
+  sunset: SUNSET_TRACK,
+  action: ACTION_TRACK,
+};
+
+/** Two decks at most. Speech ducks both sides of an ongoing transition. */
 export class MusicBus {
   private audio: HTMLAudioElement | null = null;
+  private outgoing: HTMLAudioElement | null = null;
   private muted = false;
   private volume = MUSIC_VOLUME;
-  /** Browser allowed playback after a user gesture */
   private gestureOk = false;
   private phase: MusicPhase = "idle";
   private mood: MusicMood = "explore";
-  private fading = false;
   private fadeRaf = 0;
-  /** performance.now() until which we prefer action bed after combat cues */
   private actionUntil = 0;
+  private dialogue = false;
 
   constructor() {
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden) {
-        // RAF fades stop in background tabs; finish the transition on return.
-        if (this.fading) {
-          this.cancelFade();
-          this.disposeAudio();
-          this.phase = "game";
-        }
-        this.audio?.pause();
-      } else if (this.gestureOk && !this.muted) this.unlock();
+      if (document.hidden) this.pause();
+      else if (this.gestureOk) this.unlock();
     });
   }
 
   setMuted(m: boolean): void {
     this.muted = m;
-    if (m) {
-      this.audio?.pause();
-      return;
-    }
-    if (!this.gestureOk || document.hidden) return;
-    if (this.phase === "game" && !this.fading) {
-      this.playMoodTrack(this.mood, false);
-      return;
-    }
-    if (this.phase === "idle") {
-      this.playTitle();
-      return;
-    }
-    if (this.audio) {
-      this.audio.volume = this.volume;
-      void this.audio.play().catch(() => undefined);
-    } else if (this.phase === "title") {
-      this.playTitle();
-    } else if (this.phase === "game") {
-      this.playMoodTrack(this.mood, false);
-    }
+    if (m) this.pause();
+    else if (this.gestureOk) this.unlock();
   }
 
   isMuted(): boolean {
@@ -465,224 +457,137 @@ export class MusicBus {
 
   setVolume(v: number): void {
     this.volume = Math.max(0, Math.min(1, v));
-    if (this.audio && !this.fading) this.audio.volume = this.volume;
+    if (this.audio && !this.fadeRaf) this.audio.volume = this.level();
   }
 
-  /**
-   * Call from any user gesture. On the login screen this starts the title track.
-   * In-game it resumes the current bed if paused.
-   */
+  private level(): number {
+    return this.volume * (this.dialogue ? 0.45 : 1);
+  }
+
   unlock(): void {
     this.gestureOk = true;
-    if (this.muted || document.hidden) return;
-    if (this.fading) return;
-    if (this.phase === "idle" || this.phase === "title") {
-      this.playTitle();
-      return;
-    }
-    if (this.phase === "game") {
-      this.playMoodTrack(this.mood, false);
-    }
+    if (this.phase === "game") this.select(MOOD_TRACK[this.mood], 0);
+    else this.playTitle();
   }
 
-  /** Login / splash bed (loops). Safe to call repeatedly. */
   playTitle(): void {
-    if (this.muted || !this.gestureOk || document.hidden) return;
-    if (this.phase === "game" || this.fading) return;
-    if (this.phase === "title" && this.audio && !this.audio.paused) return;
-    this.cancelFade();
-    this.startTrack(TITLE_TRACK, true);
+    if (this.phase === "game") return;
     this.phase = "title";
+    this.select(TITLE_TRACK, 0);
   }
 
-  /**
-   * After "Hit the Streets": fade out title, then start the explore bed.
-   * If title never played, starts game music immediately.
-   */
   enterGame(fadeMs = TITLE_FADE_MS): void {
     this.gestureOk = true;
-    this.mood = "explore";
-    if (this.muted) {
-      this.phase = "game";
-      this.cancelFade();
-      this.disposeAudio();
-      return;
-    }
-    if (this.phase === "game" && this.audio && !this.audio.paused && !this.fading) {
-      return;
-    }
-    if (this.phase === "title" && this.audio && !this.audio.paused) {
-      this.fadeOutThen(() => this.playMoodTrack("explore", true), fadeMs);
-      return;
-    }
-    this.cancelFade();
-    this.playMoodTrack("explore", true);
+    this.phase = "game";
+    this.select(MOOD_TRACK[this.mood], fadeMs);
   }
 
-  /**
-   * Snapshot-driven mood: war / instances / combat hold → action bed;
-   * safe streets → explore. Crossfades; ignores title phase.
-   */
-  setGameMood(want: MusicMood, opts?: { force?: boolean }): void {
-    if (this.phase !== "game") return;
-    if (this.muted || document.hidden) {
-      this.mood = want;
-      return;
-    }
-    if (!opts?.force && want === this.mood && this.audio && !this.audio.paused && !this.fading) {
-      return;
-    }
-    if (want === this.mood && this.fading) return;
-    if (this.fading) return;
-    if (want === this.mood) {
-      this.playMoodTrack(want, false);
-      return;
-    }
+  setGameMood(want: MusicMood): void {
+    if (this.phase !== "game" || want === this.mood) return;
     this.mood = want;
-    if (this.audio && !this.audio.paused) {
-      this.fadeOutThen(() => this.playMoodTrack(want, true), MOOD_CROSSFADE_MS);
-    } else {
-      this.playMoodTrack(want, true);
-    }
+    this.select(MOOD_TRACK[want], MOOD_CROSSFADE_MS);
   }
 
-  /**
-   * Call from combat FX / fire SFX so action bed holds a few seconds after
-   * the last bang even if you step back into a quiet tile.
-   */
   noteCombatActivity(): void {
     this.actionUntil = performance.now() + ACTION_HOLD_MS;
-    if (this.phase === "game") this.setGameMood("action");
+    this.setGameMood("action");
   }
 
-  /** True while combat hold window is open (for snapshot mood merge). */
   isActionHeld(): boolean {
     return performance.now() < this.actionUntil;
   }
 
-  /**
-   * Derive explore vs action from world state + recent combat.
-   * Prefer action for war zone, instanced jobs, or held combat.
-   */
   syncFromWorld(state: {
     inSafeZone: boolean;
     instancedMission: boolean;
     combatFx: boolean;
+    districtId?: string;
+    dialogue?: boolean;
   }): void {
     if (this.phase !== "game") return;
+    if (this.dialogue !== !!state.dialogue) {
+      this.dialogue = !!state.dialogue;
+      if (this.audio && !this.audio.paused && !this.outgoing) this.fade(this.dialogue ? 220 : 650);
+    }
     if (state.combatFx) this.noteCombatActivity();
-    const wantAction =
-      this.isActionHeld() || !state.inSafeZone || state.instancedMission;
-    this.setGameMood(wantAction ? "action" : "explore");
+    const action = this.isActionHeld() || !state.inSafeZone || state.instancedMission;
+    this.setGameMood(action ? "action" : state.districtId === "sunset" ? "sunset" : "explore");
   }
 
   stop(): void {
-    this.cancelFade();
-    this.disposeAudio();
+    this.pause();
+    this.dispose(this.audio);
+    this.audio = null;
     this.phase = "idle";
     this.mood = "explore";
     this.actionUntil = 0;
+    this.dialogue = false;
   }
 
-  private trackForMood(mood: MusicMood): string {
-    return mood === "action" ? ACTION_TRACK : EXPLORE_TRACK;
-  }
-
-  private trackMatches(el: HTMLAudioElement, src: string): boolean {
-    const path = src.split("/").pop() ?? src;
-    return el.src.includes(path);
-  }
-
-  private playMoodTrack(mood: MusicMood, forceRestart: boolean): void {
-    if (this.muted) {
-      this.phase = "game";
-      this.mood = mood;
-      return;
-    }
-    const src = this.trackForMood(mood);
-    if (
-      !forceRestart &&
-      this.phase === "game" &&
-      this.mood === mood &&
-      this.audio &&
-      this.trackMatches(this.audio, src)
-    ) {
-      this.audio.volume = this.volume;
-      void this.audio.play().catch(() => undefined);
-      return;
-    }
-    this.mood = mood;
-    this.startTrack(src, true);
-    this.phase = "game";
-  }
-
-  private startTrack(src: string, loop: boolean): void {
-    this.disposeAudio();
-    const el = new Audio(src);
-    el.volume = this.volume;
-    el.loop = loop;
-    el.preload = "auto";
-    this.audio = el;
-    if (document.hidden) return;
-    void el.play().catch(() => {
-      // Autoplay blocked or missing file — wait for another unlock
-      if (this.audio === el) {
-        this.disposeAudio();
-        if (this.phase !== "game") this.phase = "idle";
+  private select(src: string, ms: number): void {
+    if (this.muted || !this.gestureOk || document.hidden) return;
+    if (this.audio?.src.endsWith(src)) {
+      if (this.audio.paused) {
+        this.audio.volume = this.level();
+        void this.audio.play().catch(() => undefined);
       }
-    });
-  }
-
-  private fadeOutThen(done: () => void, ms: number): void {
-    const el = this.audio;
-    if (!el) {
-      done();
       return;
     }
-    this.cancelFade();
-    this.fading = true;
-    const startVol = el.volume;
+
+    cancelAnimationFrame(this.fadeRaf);
+    // Crossing back over a boundary mid-fade reverses the mix in place.
+    const back = this.outgoing?.src.endsWith(src) ? this.outgoing : null;
+    if (!back) this.dispose(this.outgoing);
+    this.outgoing = this.audio;
+    this.audio = back ?? new Audio(src);
+    this.audio.loop = true;
+    if (!back) this.audio.volume = 0;
+    const incoming = this.audio;
+    void incoming.play().catch(() => {
+      if (incoming !== this.audio || this.muted || document.hidden) return;
+      this.pause();
+      this.dispose(incoming);
+      this.audio = null;
+    });
+    this.fade(this.outgoing && !this.outgoing.paused ? ms : 0);
+  }
+
+  private fade(ms: number): void {
+    cancelAnimationFrame(this.fadeRaf);
+    const incoming = this.audio!;
+    const start = incoming.volume;
+    const out = this.outgoing;
+    const tail = out?.volume ?? 0;
     const t0 = performance.now();
     const step = (now: number) => {
-      if (this.audio !== el) {
-        this.fading = false;
-        done();
-        return;
-      }
-      const t = Math.min(1, (now - t0) / Math.max(1, ms));
-      // Smooth ease-out curve
-      const k = 1 - (1 - t) * (1 - t);
-      el.volume = Math.max(0, startVol * (1 - k));
-      if (t < 1) {
-        this.fadeRaf = requestAnimationFrame(step);
-      } else {
-        this.fading = false;
-        el.pause();
-        this.disposeAudio();
-        done();
+      const t = ms > 0 ? Math.min(1, Math.max(0, (now - t0) / ms)) : 1;
+      // Equal power for unrelated music material. Ramp dialogue gain more gently.
+      const k = out ? Math.sin(t * Math.PI / 2) : t;
+      incoming.volume = start + (this.level() - start) * k;
+      if (out) out.volume = tail * Math.cos(t * Math.PI / 2);
+      if (t < 1) this.fadeRaf = requestAnimationFrame(step);
+      else {
+        this.fadeRaf = 0;
+        this.dispose(out);
+        this.outgoing = null;
       }
     };
-    this.fadeRaf = requestAnimationFrame(step);
+    step(t0);
   }
 
-  private cancelFade(): void {
-    if (this.fadeRaf) {
-      cancelAnimationFrame(this.fadeRaf);
-      this.fadeRaf = 0;
-    }
-    this.fading = false;
+  private pause(): void {
+    cancelAnimationFrame(this.fadeRaf);
+    this.fadeRaf = 0;
+    this.dispose(this.outgoing);
+    this.outgoing = null;
+    this.audio?.pause();
   }
 
-  private disposeAudio(): void {
-    if (!this.audio) return;
-    try {
-      this.audio.pause();
-      this.audio.removeAttribute("src");
-      this.audio.load();
-    } catch {
-      /* ignore */
-    }
-    this.audio = null;
+  private dispose(el: HTMLAudioElement | null): void {
+    if (!el) return;
+    el.pause();
+    el.removeAttribute("src");
+    el.load();
   }
 }
 

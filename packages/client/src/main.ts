@@ -5,6 +5,7 @@ import {
   WEATHER_LABEL,
   dayPhaseFromTick,
   weatherFromTick,
+  wireStops,
   DEFAULT_REALM_ID,
   formatWeaponAmmo,
   heatBand,
@@ -43,6 +44,8 @@ import { GameSocket } from "./net.js";
 import { syncCrewModelPreview } from "./crewModelPreview";
 import { decorateContractOffer, renderContractStatus } from "./contracts";
 import { WorldView } from "./worldView.js";
+import { renderCityMap } from "./cityMap";
+import "./street.css";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -164,6 +167,7 @@ function dialoguePortraitUrl(
     return dancerProfileUrl(opts.dancerKey, opts.revealStage ?? 0);
   }
   if (DIALOGUE_PORTRAITS[npcId]) return DIALOGUE_PORTRAITS[npcId]!;
+  if (npcId.startsWith("wire_")) return crewPortraitUrl(npcName, gender === "female");
   const n = npcName.toLowerCase();
   if (n.includes("vince") || n.includes("barman")) return "/art/bartender-male.jpg";
   if (n.includes("venus") || n.includes("static")) return "/art/bartender-female.jpg";
@@ -235,9 +239,6 @@ const confirmOk = $("confirmOk");
 const minimapBtn = $("minimap");
 const districtMapModal = $("districtMapModal");
 const districtMapClose = $("districtMapClose");
-const districtMapHere = $("districtMapHere");
-const districtMapList = $("districtMapList");
-const districtMapCanvas = $("districtMapCanvas") as HTMLCanvasElement;
 const memorialModal = $("memorialModal");
 const memorialClose = $("memorialClose");
 const memorialCount = $("memorialCount");
@@ -576,6 +577,11 @@ function handlePrimaryPointer(clientX: number, clientY: number, asAttack: boolea
 
   // A precise outdoor door tap wins over the nearby crew's generous touch hitbox.
   if (!s.you.insideBuildingId && !s.dialogue) {
+    const stop = view.pickStoryStop(clientX, clientY);
+    if (stop) {
+      clickInteractAt(stop.x, stop.y);
+      return;
+    }
     const door = view.pickBuilding(clientX, clientY);
     const point = view.screenToWorld(clientX, clientY);
     if (door && Math.hypot(point.x - door.doorX - 0.5, point.y - door.doorY - 0.5) < 1) {
@@ -1788,7 +1794,45 @@ function renderMissionHud(): void {
   }
 }
 
+// A job or story card takes the coach's place without losing tutorial progress.
+const storyActions = document.createElement("div");
+storyActions.className = "story-actions";
+tutorialHud.append(storyActions);
+let storyKey = "";
+let tuckedStage = "";
+
 function renderTutorialHud(): void {
+  const stage = snap?.you.wire;
+  const story = !!stage && (stage === "motel" || stage === "drop") && tuckedStage !== stage &&
+    !snap?.you.insideBuildingId && !snap?.mission;
+  const key = story ? stage : "lesson";
+  if (storyKey !== key) {
+    storyKey = key;
+    tutorialHud.classList.toggle("on-wire", story);
+    tutorialHud.querySelector(".tutorial-kicker")!.textContent = story ? "THE DEAD LINE" : "FIRST SESSION";
+    tutorialSkip.textContent = story ? "HIDE" : "SKIP";
+    storyActions.replaceChildren();
+    if (story && snap) {
+      tutorialStepNum.textContent = stage === "motel" ? "2/3" : "3/3";
+      tutorialTitle.textContent = stage === "motel" ? "Pick up at the Last Resort" : "One tape. Two buyers.";
+      tutorialBody.textContent = stage === "motel" ? "June's dead husband is taking calls on Sunset Mile." : "Choose where to take the tape. You'll confirm the deal there.";
+      tutorialHint.textContent = "";
+      for (const stop of wireStops(stage)) {
+        const p = snap.props.find(prop => prop.id === stop.id);
+        if (!p) continue;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.wire = p.id;
+        button.textContent = `➜ ${stop.label} · ${stop.payoff}`;
+        button.onclick = () => { sfx.play("route"); clickInteractAt(p.x, p.y); };
+        storyActions.append(button);
+      }
+    }
+  }
+  if (story) {
+    tutorialHud.classList.remove("hidden");
+    return;
+  }
   if (!snap?.tutorial) {
     tutorialHud.classList.add("hidden");
     return;
@@ -1799,7 +1843,7 @@ function renderTutorialHud(): void {
   tutorialTitle.textContent = t.title;
   tutorialBody.textContent = t.body;
   if (t.hintX != null && t.hintY != null) {
-    tutorialHint.textContent = `Waypoint ≈ (${Math.round(t.hintX)}, ${Math.round(t.hintY)}) · click the ground or WASD`;
+    tutorialHint.textContent = "Open MAP to route your crew or use WASD.";
   } else {
     tutorialHint.textContent = "Follow the prompt — E to interact when in range.";
   }
@@ -1861,91 +1905,15 @@ function closeMemorialWall(): void {
 }
 
 function renderDistrictMap(): void {
-  if (!snap?.districts?.length) return;
-  const here = snap.you.districtName ?? "—";
-  const lock = snap.you.districtUnlocked === false ? " (locked!)" : "";
-  districtMapHere.textContent = `You are here: ${here}${lock} · Rep ${snap.you.rep}`;
-
-  districtMapList.innerHTML = "";
-  for (const d of snap.districts) {
-    const row = document.createElement("button");
-    row.type = "button";
-    row.className =
-      "district-row" +
-      (d.unlocked ? "" : " locked") +
-      (d.id === snap.you.districtId ? " current" : "") +
-      ` danger-${d.danger}`;
-    row.dataset.districtId = d.id;
-    row.innerHTML = `
-      <div class="district-row-top">
-        <strong>${escapeHtml(d.short)}</strong>
-        <span class="district-badge">${d.unlocked ? "OPEN" : `HOT · REP ${d.minRep}+`}</span>
-      </div>
-      <div class="district-name">${escapeHtml(d.name)}</div>
-      <p class="district-blurb">${escapeHtml(d.blurb)}</p>
-      ${d.landmark ? `<p class="muted tiny">${escapeHtml(d.landmark)}</p>` : ""}
-    `;
-    // Free roam: every district is walkable; badge is advisory danger only
-    row.addEventListener("click", () => {
-      const cx = (d.x0 + d.x1) / 2;
-      const cy = (d.y0 + d.y1) / 2;
-      socket.send({ type: "map.ping", x: cx, y: cy });
-      closeDistrictMap();
-    });
-    districtMapList.appendChild(row);
-  }
-
-  // Sketch canvas
-  const ctx = districtMapCanvas.getContext("2d");
-  if (!ctx || !snap.mapWidth) return;
-  const W = districtMapCanvas.width;
-  const H = districtMapCanvas.height;
-  const pad = 8;
-  const scaleX = (W - pad * 2) / snap.mapWidth;
-  const scaleY = (H - pad * 2) / snap.mapHeight;
-  ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = "#0a0c12";
-  ctx.fillRect(0, 0, W, H);
-  // Safe line
-  const safeY = 38;
-  ctx.strokeStyle = "rgba(255, 80, 60, 0.55)";
-  ctx.setLineDash([4, 3]);
-  ctx.beginPath();
-  ctx.moveTo(pad, pad + safeY * scaleY);
-  ctx.lineTo(W - pad, pad + safeY * scaleY);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  const colors: Record<string, string> = {
-    safe: "rgba(80, 180, 120, 0.35)",
-    risky: "rgba(220, 160, 40, 0.35)",
-    hot: "rgba(220, 60, 50, 0.4)",
-  };
-  for (const d of snap.districts) {
-    const x = pad + d.x0 * scaleX;
-    const y = pad + d.y0 * scaleY;
-    const w = (d.x1 - d.x0 + 1) * scaleX;
-    const h = (d.y1 - d.y0 + 1) * scaleY;
-    // All districts walkable; dim only means "hot / recommended rep"
-    ctx.fillStyle = colors[d.danger] ?? "#444";
-    if (!d.unlocked) ctx.globalAlpha = 0.75;
-    ctx.fillRect(x, y, w, h);
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = d.id === snap.you.districtId ? "#f0c040" : "rgba(255,255,255,0.12)";
-    ctx.lineWidth = d.id === snap.you.districtId ? 2 : 1;
-    ctx.strokeRect(x, y, w, h);
-    ctx.fillStyle = "#e8e0d4";
-    ctx.font = "10px system-ui,sans-serif";
-    ctx.fillText(d.short, x + 4, y + 12);
-  }
-  // Player marker
-  const me = snap.units.find((u) => u.isPlayerLeader);
-  if (me && !snap.you.insideBuildingId) {
-    ctx.fillStyle = "#f0c040";
-    ctx.beginPath();
-    ctx.arc(pad + me.x * scaleX, pad + me.y * scaleY, 4, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  if (!snap) return;
+  renderCityMap(snap, (x, y) => {
+    pendingInteract = null;
+    keys.up = keys.down = keys.left = keys.right = false;
+    clearSteer();
+    socket.send({ type: "map.ping", x, y });
+    sfx.play("route");
+    closeDistrictMap();
+  });
 }
 
 let lastStashKey = "";
@@ -2403,6 +2371,13 @@ function updateZoneObjective(s: WorldSnapshot): void {
     objective.classList.add("zone-war");
     return;
   }
+  if (!s.you.insideBuildingId && (s.you.wire === "motel" || s.you.wire === "drop")) {
+    const here = s.you.inSafeZone ? "SAFE" : "WAR";
+    objective.textContent = `${here} · ${s.you.districtName} · ${s.you.wire === "motel" ? "Motel phone" : "Deliver tape"}`;
+    objective.classList.toggle("zone-safe", s.you.inSafeZone);
+    objective.classList.toggle("zone-war", !s.you.inSafeZone);
+    return;
+  }
   if (s.tutorial) {
     const hint =
       s.tutorial.hintX != null && s.tutorial.hintY != null
@@ -2425,7 +2400,7 @@ function updateZoneObjective(s: WorldSnapshot): void {
   const distLabel = s.you.districtName
     ? compact
       ? s.you.districtName
-      : `${s.you.districtName}${s.you.districtUnlocked === false ? " [LOCKED]" : ""}`
+      : s.you.districtName
     : null;
   if (s.you.inSafeZone) {
     objective.textContent = compact
@@ -2443,7 +2418,7 @@ function updateZoneObjective(s: WorldSnapshot): void {
         ? `WAR · ${distLabel}`
         : "WAR ZONE (PvP)"
       : distLabel
-        ? `${distLabel} — RMB attack · M for map · earn rep to unlock deeper turf`
+        ? `${distLabel} — PvP · RMB attack · M for map`
         : "WAR ZONE (PvP) — rival gangs · RMB attack · survive";
     objective.classList.remove("zone-safe");
     objective.classList.add("zone-war");
@@ -2479,6 +2454,7 @@ function onSnapshot(s: WorldSnapshot): void {
   }
   lastInsideBuildingId = s.you.insideBuildingId;
 
+  if (snap && snap.you.wire !== s.you.wire) sfx.play("wire");
   snap = s;
   view.applySnapshot(s);
   sfx.syncFromWorld(s);
@@ -2493,6 +2469,8 @@ function onSnapshot(s: WorldSnapshot): void {
   music.syncFromWorld({
     inSafeZone: s.you.inSafeZone,
     instancedMission: !!s.mission?.instanced,
+    districtId: s.you.insideBuildingId ? undefined : s.you.districtId,
+    dialogue: !!s.dialogue,
     combatFx,
   });
   renderPosse();
@@ -2656,6 +2634,7 @@ function canKeyboardMove(): boolean {
 /** Shared free-move: local prediction every frame + throttled intent.dir resend. */
 function applySteerVector(dx: number, dy: number, forceSend: boolean): void {
   if (!view || !socket) return;
+  pendingInteract = null;
   view.setLocalPrediction(dx, dy);
   const now = performance.now();
   if (forceSend || !keyMoving || now - lastKeyMoveSent >= DIR_RESEND_MS) {
@@ -2667,7 +2646,6 @@ function applySteerVector(dx: number, dy: number, forceSend: boolean): void {
 
 function clearSteer(): void {
   if (!keyMoving && joyWorldDx === 0 && joyWorldDy === 0) {
-    view?.clearLocalPrediction();
     return;
   }
   view?.clearLocalPrediction();
@@ -3369,6 +3347,11 @@ function bindInput(): void {
     });
   });
   tutorialSkip.addEventListener("click", () => {
+    if (tutorialHud.classList.contains("on-wire") && snap) {
+      tuckedStage = snap.you.wire;
+      renderTutorialHud();
+      return;
+    }
     void showConfirm({
       kicker: "TUTORIAL",
       title: "Skip the first-session guide?",

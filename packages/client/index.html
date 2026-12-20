@@ -242,23 +242,31 @@
         </div>
 
         <!-- City district map -->
-        <div id="districtMapModal" class="modal hidden">
-          <div class="modal-card district-map-card">
-            <div class="district-map-header">
-              <div>
-                <p class="job-board-kicker">SKIDROW</p>
-                <h2>City Map</h2>
-                <p class="muted tiny" id="districtMapHere">You are here: —</p>
-              </div>
+        <div id="districtMapModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="cityMapTitle">
+          <div class="modal-card city-atlas">
+            <header>
+              <h2 id="cityMapTitle">SKIDROW <small>City map</small></h2>
+              <div id="districtMapHere"></div>
               <button type="button" id="districtMapClose" class="tiny-btn">CLOSE</button>
+            </header>
+            <div class="atlas-main">
+              <div class="atlas-plate">
+                <canvas id="districtMapCanvas" aria-label="Street map. Choose a destination here or in the list to preview your route."></canvas>
+                <div class="atlas-key">
+                  <span class="atlas-you">Your crew</span>
+                  <span class="atlas-job">Objective</span>
+                  <span class="atlas-war">PvP boundary</span>
+                </div>
+              </div>
+              <nav id="districtMapList" aria-label="Destinations"></nav>
             </div>
-            <div class="district-map-body">
-              <canvas id="districtMapCanvas" width="320" height="260" aria-label="District sketch"></canvas>
-              <div id="districtMapList" class="district-map-list"></div>
-            </div>
-            <p class="muted tiny district-map-foot">
-              Free roam outdoors. <b>Rep</b> is advisory (HOT zones) and still gates some shop gear. Click a district to walk there.
-            </p>
+            <footer>
+              <div>
+                <strong id="cityMapTarget"></strong>
+                <p id="cityMapRoute"></p>
+              </div>
+              <button id="cityMapGo" type="button">WALK HERE <span aria-hidden="true">→</span></button>
+            </footer>
           </div>
         </div>
 

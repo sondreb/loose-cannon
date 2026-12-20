@@ -167,20 +167,49 @@ function outdoorWalkable(t: TileType): boolean {
   return t === "grass" || t === "road" || t === "sidewalk" || t === "parking";
 }
 
-/** Expanded crime city — denser, funnier, more places to die stylishly */
+/** Closed businesses and freight stacks. One footprint for collision, street art and map. */
+export const CITY_BLOCKS = [
+  { x: 25, y: 24, w: 7, d: 4, name: "REX", style: "cinema" },
+  { x: 24, y: 8, w: 8, d: 6, name: "CITY LAUNDRY", style: "brick" },
+  { x: 48, y: 51, w: 7, d: 6, name: "BAIL BONDS", style: "brick" },
+  { x: 114, y: 6, w: 13, d: 7, name: "LAST RESORT", style: "motel" },
+  { x: 115, y: 27, w: 8, d: 6, name: "LUCKY 7", style: "cinema" },
+  { x: 138, y: 27, w: 9, d: 7, name: "ROYAL PALMS", style: "motel" },
+  { x: 115, y: 48, w: 9, d: 7, name: "EAST SALVAGE", style: "brick" },
+  { x: 139, y: 48, w: 6, d: 2, name: "13", style: "cargo" },
+  { x: 147, y: 55, w: 2, d: 5, name: "08", style: "cargo" },
+  { x: 115, y: 73, w: 5, d: 2, name: "06", style: "cargo" },
+  { x: 123, y: 78, w: 2, d: 6, name: "12", style: "cargo" },
+  { x: 140, y: 71, w: 8, d: 7, name: "TIDE FISH CO.", style: "brick" },
+  { x: 164, y: 51, w: 4, d: 2, name: "02", style: "cargo" },
+] as const;
+
+export const QUAY_X = 158;
+export const AVENUES = [16, 38, 60, 84, 108, 130, 152];
+export const STREETS = [18, 40, 62];
+
 export function createSkidrowMap(): WorldMapDef {
-  const width = 110;
+  const width = 176;
   const height = 90;
   const tiles = fill(width, height, "grass");
 
   // Road grid (multi-avenue)
-  roadH(tiles, 18, 21, width);
-  roadH(tiles, 40, 43, width);
-  roadH(tiles, 62, 65, width);
-  roadV(tiles, 16, 19, height);
-  roadV(tiles, 38, 41, height);
-  roadV(tiles, 60, 63, height);
-  roadV(tiles, 84, 87, height);
+  rect(tiles, 110, 0, QUAY_X - 1, 37, "sidewalk");
+  rect(tiles, 110, 38, QUAY_X - 1, 89, "parking");
+  rect(tiles, 23, 23, 35, 31, "parking");
+  for (const x of AVENUES) roadV(tiles, x, x + 3, height);
+  for (const y of STREETS) roadH(tiles, y, y + 3, width);
+  // Keep cross streets continuous instead of painting sidewalks across the lanes.
+  for (const x of AVENUES) for (const y of STREETS) rect(tiles, x, y - 2, x + 3, y + 5, "road");
+
+  // Open water and four navigable piers, joined by a narrow catwalk in the south.
+  rect(tiles, QUAY_X, 0, width - 1, height - 1, "void");
+  rect(tiles, QUAY_X, 16, 171, 23, "parking");
+  rect(tiles, QUAY_X, 49, 173, 56, "parking");
+  rect(tiles, QUAY_X, 62, 171, 66, "parking");
+  rect(tiles, QUAY_X, 74, 171, 81, "parking");
+  rect(tiles, 168, 56, 170, 74, "parking");
+  for (const b of CITY_BLOCKS) rect(tiles, b.x, b.y, b.x + b.w - 1, b.y + b.d - 1, "wall");
 
   // Parking lot (mid-south)
   rect(tiles, 44, 70, 58, 82, "parking");
@@ -201,6 +230,18 @@ export function createSkidrowMap(): WorldMapDef {
   shell(tiles, 22, 48, 32, 58, 27, 48); // Our Lady of Bad Decisions
   shell(tiles, 4, 70, 14, 80, 9, 70); // Southside Liquor (shop2)
   shell(tiles, 68, 70, 80, 82, 74, 70); // Ammo & Alibis (gun shop)
+  shell(tiles, 137, 7, 146, 14, 142, 14);
+  shell(tiles, 115, 81, 120, 86, 118, 86);
+
+  // The exchange and the dock clinic each have a private interior pocket.
+  outline(tiles, 112, 0, 121, 5, "wall");
+  rect(tiles, 113, 1, 120, 4, "floor");
+  tiles[5][117] = "door";
+  tiles[2][114] = "shop";
+  outline(tiles, 138, 0, 147, 5, "wall");
+  rect(tiles, 139, 1, 146, 4, "floor");
+  tiles[5][143] = "door";
+  tiles[2][140] = "hospital";
 
   // --- Interiors (map rim pockets) ---
   // Bar
@@ -287,6 +328,20 @@ export function createSkidrowMap(): WorldMapDef {
   tiles[3][85] = "shop";
 
   const buildings: MapBuildingDef[] = [
+    {
+      id: "sunset_exchange", name: "Sunset Exchange", kind: "shop",
+      ex0: 137, ey0: 7, ex1: 146, ey1: 14, stories: 2,
+      doorX: 142, doorY: 14, exteriorSpawnX: 142, exteriorSpawnY: 15,
+      ix0: 113, iy0: 1, ix1: 120, iy1: 4, spawnX: 117, spawnY: 3, exitX: 117, exitY: 5,
+      blurb: "Pawn it before the cops find it.",
+    },
+    {
+      id: "dock_clinic", name: "Last Aid", kind: "hospital",
+      ex0: 115, ey0: 81, ex1: 120, ey1: 86, stories: 1,
+      doorX: 118, doorY: 86, exteriorSpawnX: 118, exteriorSpawnY: 87,
+      ix0: 139, iy0: 1, ix1: 146, iy1: 4, spawnX: 143, spawnY: 3, exitX: 143, exitY: 5,
+      blurb: "Industrial staples. Medical prices.",
+    },
     {
       id: "bar_rusty",
       name: "The Rusty Nail",
@@ -611,6 +666,29 @@ export function createSkidrowMap(): WorldMapDef {
   }
 
   const props: WorldMapDef["props"] = [
+    { id: "wire_start", kind: "phonebooth", x: 38, y: 27, label: "The Dead Line" },
+    { id: "wire_motel", kind: "phonebooth", x: 125, y: 16, label: "Last Resort Motel" },
+    { id: "wire_mail", kind: "mailbox", x: 149, y: 24, label: "Sunset post" },
+    { id: "wire_pier", kind: "crate", x: 157, y: 54, label: "Pier 13 drop" },
+    { id: "cab_rex", kind: "car", x: 29, y: 30, label: "Matinee getaway" },
+    { id: "sun_bike", kind: "motorcycle", x: 113, y: 16, label: "Honeymoon special" },
+    { id: "sun_box", kind: "dumpster", x: 127, y: 28, label: "Casino rejects" },
+    { id: "cab_sun", kind: "car", x: 119, y: 17, label: "Meter still running" },
+    { id: "sun_plug", kind: "hydrant", x: 134, y: 22, label: "Street shower" },
+    { id: "sun_auto", kind: "car", x: 143, y: 24, label: "Wedding limo" },
+    { id: "sun_case", kind: "crate", x: 168, y: 21, label: "Lost luggage" },
+    { id: "sun_sign", kind: "neon", x: 113, y: 33, label: "JACKPOT" },
+    { id: "sun_drop", kind: "mailbox", x: 135, y: 10, label: "Divorce papers" },
+    { id: "tide_bike", kind: "motorcycle", x: 127, y: 45, label: "Dock runner" },
+    { id: "tide_tax", kind: "protection", x: 121, y: 58, label: "Union dues" },
+    { id: "tide_plug", kind: "hydrant", x: 135, y: 61, label: "Salt water" },
+    { id: "tide_box", kind: "crate", x: 142, y: 53, label: "Customs seizure" },
+    { id: "tide_auto", kind: "car", x: 115, y: 68, label: "Salvage title" },
+    { id: "tide_phone", kind: "phonebooth", x: 129, y: 74, label: "Coast guard hotline" },
+    { id: "tide_bin", kind: "dumpster", x: 149, y: 78, label: "Fish guts" },
+    { id: "tide_fee", kind: "protection", x: 168, y: 64, label: "Harbor master" },
+    { id: "tide_crate", kind: "crate", x: 165, y: 79, label: "Under the table catch" },
+    { id: "tide_skiff", kind: "motorcycle", x: 162, y: 54, label: "Pier courier" },
     // Safe downtown — denser street clutter (combat-scene energy)
     { id: "d1", kind: "dumpster", x: 14, y: 22, label: "Dumpster of Destiny" },
     { id: "d1b", kind: "dumpster", x: 34, y: 26, label: "Alley buffet" },
@@ -669,6 +747,12 @@ export function createSkidrowMap(): WorldMapDef {
     respawnPoints,
     props,
     npcSpawns: [
+      { id: "npc_sunset", name: "Two Buck Chuck", x: 114.5, y: 2.5, role: "dealer", buildingId: "sunset_exchange" },
+      { id: "npc_staples", name: "Doc Staples", x: 140.5, y: 2.5, role: "doc", buildingId: "dock_clinic" },
+      { id: "npc_street9", name: "Motel Mo", x: 114.5, y: 23.5, role: "thug" },
+      { id: "npc_street10", name: "Penny Slots", x: 134.5, y: 16.5, role: "thug" },
+      { id: "npc_street11", name: "Jack Potts", x: 154.5, y: 27.5, role: "thug" },
+      { id: "npc_boardwalk", name: "Salty Lou", x: 161.5, y: 18.5, role: "dealer" },
       { id: "npc_bartender", name: "Vince the Barman", x: 3, y: 3, role: "bartender", buildingId: "bar_rusty" },
       { id: "npc_fixer", name: "Rita Fix", x: 7, y: 4, role: "fixer", buildingId: "bar_rusty" },
       { id: "npc_dealer", name: "Pawnshop Phil", x: 100.5, y: 3.2, role: "dealer", buildingId: "shop_pawn" },
@@ -729,6 +813,9 @@ export function createSkidrowMap(): WorldMapDef {
     // Names/aggression/threat mirror packages/shared/src/gangs.ts profiles (gear + role bias live there).
     // Deep war only (y ≥ 50; safe line is y=38). Server also snaps to walkable +6 south of line.
     aiPosseSpawns: [
+      { id: "ai_tide", name: "Tide Boys", x: 157, y: 58, color: 0x35cbcb, aggression: 0.58, threat: 2 },
+      { id: "ai_salvage", name: "The Repo Men", x: 121, y: 62, color: 0xf49443, aggression: 0.48, threat: 2 },
+      { id: "ai_hook", name: "Hook and Line", x: 144, y: 81, color: 0xb583ee, aggression: 0.64, threat: 3 },
       { id: "ai_rats", name: "Rail Rats", x: 38, y: 58, color: 0x8a4, aggression: 0.52, threat: 2 },
       { id: "ai_south", name: "Southside Slicks", x: 74, y: 72, color: 0xc84, aggression: 0.55, threat: 3 },
       { id: "ai_west", name: "West End Wreckers", x: 14, y: 66, color: 0x6a8, aggression: 0.58, threat: 2 },

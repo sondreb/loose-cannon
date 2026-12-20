@@ -16,3 +16,4 @@ export * from "./voiceLines.js";
 export * from "./hustles.js";
 export * from "./gangs.js";
 export * from "./shops.js";
+export * from "./wire.js";

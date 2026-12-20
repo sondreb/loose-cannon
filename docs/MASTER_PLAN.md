@@ -1,6 +1,6 @@
 # Loose Cannon — Master Plan (Overseer Roadmap)
 
-Last updated: 2026-09-08 (human-requested graphics, sound and contract mastery pass)
+Last updated: 2026-12-20 (east side expansion)
 
 Track completion in `docs/STATUS.md`. This file is the **ordered backlog** for autonomous development. Prefer finishing higher milestones before lower ones unless a dependency forces otherwise.
 
@@ -118,6 +118,14 @@ Full design: [realms.md](./realms.md). Friend groups on one beta/in-memory serve
 - [x] Server-authoritative quick/clean contract bonuses, payday grades and cash-only repeat raids
 - [x] Monotonic 30 Hz fixed-step pacing, isolated realm routing and progression/interaction regression repairs
 - [x] Final integrated browser/model/build/smoke verification and regression repair
+
+### M6/M7 extension — Sunset Mile and Breakwater (2026-12-20)
+
+- [x] Expand the connected outdoor city with safe and PvP districts, shops, rivals and piers
+- [x] Guide a crew across town with interactive map routes, faster safe travel and formation recovery
+- [x] Make The Dead Line playable from the opening block through either ending
+- [x] Add original street architecture, coastal scenery, traffic, music and district ambience
+- [x] Check outdoor reachability, interaction safety, crew following, payouts and desktop/mobile play
 
 ### M8 — Explicitly deferred (do not start unless user asks)
 

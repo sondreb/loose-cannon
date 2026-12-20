@@ -1,0 +1,37 @@
+.tutorial-hud.on-wire {
+  border-color: #5acac2;
+  background: linear-gradient(120deg, #112f30f7, #0d181cf7 75%);
+  box-shadow: inset 3px 0 #7ef5da, 0 6px 20px #0005;
+  pointer-events: auto;
+}
+.on-wire .tutorial-kicker { color: #80f9de; }
+.on-wire .tutorial-hint { display: none; }
+.on-wire .tutorial-body { display: none; }
+.tutorial-hud.on-wire { max-height: none; }
+@media (min-width: 901px) {
+  body:has(.tutorial-hud.on-wire:not(.hidden)) #notifyToasts {
+    top: 258px;
+    max-height: calc(100dvh - 274px);
+  }
+}
+.story-actions button {
+  margin-top: 7px;
+  padding: 9px;
+  width: 100%;
+  background: #204443;
+  color: #c2fff1;
+  border: 1px solid #4a948a;
+  font: 700 12px/1.35 system-ui, sans-serif;
+  border-radius: 3px;
+  text-align: left;
+  cursor: pointer;
+}
+.story-actions button[data-wire="wire_pier"] {
+  background: #442826;
+  border-color: #bc6555;
+  color: #ffb398;
+}
+.story-actions button:is(:hover, :focus-visible) { filter: brightness(1.25); }
+@media (max-width: 900px) {
+  .story-actions button { padding: 7px; }
+}

@@ -1,5 +1,6 @@
 import type { DayPhase, WeatherKind } from "./lighting.js";
 import type { ContractRank } from "./missions.js";
+import type { WireStage } from "./wire.js";
 import type { ArmorId, UpgradeId, WeaponId } from "./weapons.js";
 
 export type TileType =
@@ -44,6 +45,8 @@ export interface UnitPublic {
   armor: ArmorId;
   stats: UnitStats;
   facing: number; // 0-7
+  /** Next turns of your own leader's active walk order. */
+  route?: Array<{ x: number; y: number }>;
   alive: boolean;
   isPlayerLeader?: boolean;
   /** Boss is too hurt to fight but still "alive" while goons cover him */
@@ -355,6 +358,8 @@ export interface WorldSnapshot {
   you: {
     characterId: string;
     posseId: string;
+    /** Personal progress on The Dead Line, independent of Rita's contracts. */
+    wire: WireStage;
     cash: number;
     rep: number;
     /** Street heat 0–100 (wanted-style pressure) */

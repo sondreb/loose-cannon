@@ -1,9 +1,18 @@
 # Implementation Status
 
-Last updated: 2026-09-08 (concept-art presentation, 3D assets, audio and contract mastery)
+Last updated: 2026-12-20 (Sunset Mile, Breakwater and The Dead Line)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
 
-## Current presentation and contract pass (2026-09-08)
+## East side expansion (2026-12-20)
+
+- **Explore** seven districts on a 176 × 90 grid. A flood fill from spawn reaches 11,628 outdoor tiles, up from 7,574. Of these, 4,340 are safe and 7,288 allow PvP. The boundary stays at y = 38. Street rep is advisory for travel.
+- **Play The Dead Line.** Answer the marked booth beside the starting crew, find Sal at the Last Resort phone and choose where to take the tape. The mailbox pays $350 and 4 rep. The pier pays $900 and 1 rep with 18 heat. The server checks distance, stage and crew state and permits one ending per session. Leaving the game clears the crew, including the tape.
+- **Get around.** Open MAP or press M. Select a street, objective or entrance, check the route for PvP and press Walk Here. Safe outdoor crew movement gains 35% off-road and 65% on roads. Slower guards match their boss and catch up in safe territory. Dotted markers show the leader's upcoming turns. Camera follow uses real frame time.
+- **Visit** Sunset Exchange and Last Aid for trading and treatment. Three new recruits, a boardwalk fence, three roaming gangs and street hustles populate the new area. The cinemas, motels and cargo stacks have solid footprints. Only marked entrances lead indoors. Moving traffic and boats are scenery. Parked cars are still interactive.
+- **Look and listen.** Projected cinema marquees and motel balconies, roof tanks, palms, crosswalks, traffic, piers and fishing boats. Sunset Mile has an original 76.8-second instrumental ([source](../scripts/audio/sunset-mile.ts)). Music crossfades between scenes and dips during dialogue. Street sounds respond to the district, ground and weather.
+- **Verification.** Run `npm run test:contracts` for contracts, story and city tests, `npm run test:audio` for audio lifecycle, and `npm run test:eastside` with the local game running. Append `-- --mobile` for touch or `-- --pier` for the PvP ending. Screenshots go to the ignored `playtest-out/` folder. See the cycle log for results.
+
+## Presentation and contract pass (2026-09-08)
 
 Human request re-opened M6/M7 for graphics, proper 3D assets, sound and a more complete play loop.
 
@@ -53,7 +62,7 @@ Human request re-opened M6/M7 for graphics, proper 3D assets, sound and a more c
 | Attack-move, combat, wipe loot | Done | |
 | Job board / missions / tutorial | Done | |
 | Heat + rep shop gates | Done | |
-| District map (M) | Done | Free roam; hot zones advisory |
+| District map (M) | Done | Street and door routing, story and job destinations, PvP route preview |
 | **Memorial wall** | **Done** | Father Trouble / V key; epitaphs on goon death |
 | **Realms** (segregated instances) | **Done** | Multi-`GameWorld`; login + `?realm=`; HUD INVITE |
 | **Goon stats feel** | **Done** | Aim/Guts/Muscle/Speed combat + role UI + hire archetypes |
@@ -413,7 +422,7 @@ Shared `gangs.ts` profiles keyed by map spawn id — server applies on spawn/res
 
 ## Next for overseer (priority)
 
-Human-requested M6/M7 presentation and contract extension is implemented and verified. Await player feedback on combat balance, art fidelity, physical-device performance and listening mix. M8 remains deferred; do not invent another roadmap or idle health-check cycles.
+The requested M6/M7 city and story extension is implemented. Gather player feedback on travel, risk versus reward at the pier, physical phone performance and the listening mix. M8 remains deferred.
 
 ## Known bugs / polish debt
 

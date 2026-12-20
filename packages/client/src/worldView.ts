@@ -5,6 +5,9 @@ import {
   isSafeWorldPos,
   lightingLook,
   moveSpeedTilesPerSec,
+  crewTravelSpeed,
+  QUAY_X,
+  wireStops,
   SAFE_Y_MAX,
   TILE_H,
   TILE_W,
@@ -22,6 +25,8 @@ import {
   type WorldSnapshot,
 } from "@loose-cannon/shared";
 import { Application, Container, Graphics, Sprite, Text } from "pixi.js";
+import { Storefronts } from "./storefronts";
+import { StreetMotion, drawRoadPaint, drawPier } from "./streetMotion";
 import { loadModelSprites, modelCrewSkin, modelUnitTexture, modelPropTexture, modelPropStyle, MODEL_UNIT_ANCHOR_Y, MODEL_UNIT_SPRITE_H } from "./modelSprites";
 import { StreetLighting, drawStreetLamp, isStreetLamp } from "./streetLighting";
 import { isoDetailBox, buildingHeight, drawArchitecture, loadArchitecture } from "./architecture";
@@ -190,9 +195,6 @@ export type HoverTarget =
   | { kind: "prop"; id: string; label: string; action: string }
   | null;
 
-/** Exterior floor height in px — tall enough façades read as buildings, not flat roofs */
-/** Fallback when unit stats missing — matches baseline speed 5 */
-const PRED_SPEED_DEFAULT = moveSpeedTilesPerSec(5);
 const MIN_ZOOM = 0.65;
 const MAX_ZOOM = 1.4;
 /** Interiors can zoom in tighter so the whole room fills the view */
@@ -207,6 +209,8 @@ export class WorldView {
   propGfx = new Graphics();
   entityLayer = new Container();
   private tileGfx = new Graphics();
+  private street = new StreetMotion();
+  private storefronts = new Storefronts();
   private buildingGfx = new Graphics();
   private entityGfx = new Graphics();
   private hoverGfx = new Graphics();
@@ -294,14 +298,17 @@ export class WorldView {
     this.root.addChild(
       this.mapLayer,
       this.streetLights.ground,
+      this.street.traffic,
       this.buildingLayer,
+      this.storefronts.layer,
       this.propGfx,
       this.propSpriteLayer,
       this.entityLayer,
       this.streetLights.air,
+      this.street.markers,
       this.overlayLayer,
     );
-    this.mapLayer.addChild(this.tileGfx);
+    this.mapLayer.addChild(this.tileGfx, this.street.wake);
     this.buildingLayer.addChild(this.buildingGfx);
     this.unitSpriteLayer.sortableChildren = true;
     this.entityLayer.addChild(
@@ -314,20 +321,26 @@ export class WorldView {
     this.app.ticker.maxFPS = 60;
     this.app.ticker.minFPS = 30;
     this.app.ticker.add((ticker) => {
-      const dt = Math.min(0.05, ticker.deltaMS / 1000);
+      // deltaMS is capped by Pixi's minimum FPS. Use real elapsed time for
+      // following network positions so slow frames don't build up travel debt.
+      const followDt = Math.min(.25, ticker.elapsedMS / 1000);
+      const dt = Math.min(0.05, followDt);
       this.time += dt;
       this.frame++;
       this.tickFx(dt);
       this.stepPrediction(dt);
-      this.interpolateLocals(dt);
-      this.interpolateRemotes(dt);
-      this.updateCamera(dt);
+      this.interpolateLocals(followDt);
+      this.interpolateRemotes(followDt);
+      this.updateCamera(followDt);
       if (this.lastSnap) this.refreshLighting(this.lastSnap);
       if (this.mapRedrawPending && this.lastSnap) {
         this.drawMapViewport(this.lastSnap);
         this.mapRedrawPending = false;
       }
       if (this.lastSnap) {
+        this.storefronts.layer.visible = !this.lastSnap.you.insideBuildingId;
+        if (this.storefronts.layer.visible) this.storefronts.update(this.followX, this.followY, this.look, dt);
+        this.street.update(this.lastSnap, this.followX, this.followY, this.time, this.look);
         this.updateBuildingCutaway(this.lastSnap, dt);
         this.streetLights.update(this.lastSnap, this.look, this.time, { x: this.followX, y: this.followY }, this.cachedFloors);
         this.drawEntities(this.lastSnap);
@@ -881,14 +894,9 @@ export class WorldView {
   }
 
   applySnapshot(snap: WorldSnapshot): void {
-    if (snap.floors) {
-      this.cachedFloors = snap.floors;
-      this.rebuildTileLookup();
-    }
-    if (snap.blocked) {
-      this.cachedBlocked = snap.blocked;
-      this.rebuildTileLookup();
-    }
+    if (snap.floors) this.cachedFloors = snap.floors;
+    if (snap.blocked) this.cachedBlocked = snap.blocked;
+    if (snap.floors || snap.blocked) this.rebuildTileLookup();
 
     // Layer change (enter/exit building) — teleport visuals, never walk across the map
     const prevInside = this.lastSnap?.you.insideBuildingId ?? null;
@@ -992,9 +1000,12 @@ export class WorldView {
           const myDist = Math.hypot(v.tx - v.x, v.ty - v.y);
           const srvDist = Math.hypot(v.tx - u.x, v.ty - u.y);
           const err = Math.hypot(v.x - u.x, v.y - u.y);
-          if (err > 3.5) {
-            v.x = u.x;
-            v.y = u.y;
+          if (err > 0.85 || u.route?.length) {
+            // A* turns take precedence over the initial straight-line response.
+            v.predicted = false;
+            v.predMode = "none";
+            v.tx = u.x;
+            v.ty = u.y;
           } else if (srvDist + 0.12 < myDist) {
             v.x += (u.x - v.x) * 0.28;
             v.y += (u.y - v.y) * 0.28;
@@ -1041,13 +1052,20 @@ export class WorldView {
       const v = this.visuals.get(u.id);
       if (!v || !v.predicted) continue;
       // Match server: Speed stat drives tiles/sec (runners feel snappier)
-      const speed = moveSpeedTilesPerSec(u.stats?.speed ?? 5);
+      const speed = crewTravelSpeed(u.stats?.speed ?? 5, u.y, !!this.lastSnap.you.insideBuildingId,
+        this.tileType(Math.floor(u.x), Math.floor(u.y)) === "road");
 
       const spdStat = u.stats?.speed ?? 5;
       if (v.predMode === "dir" && (v.predDirX !== 0 || v.predDirY !== 0)) {
         // Same tiles/sec as server free-move and click-to-move (no stick boost)
-        v.x += v.predDirX * speed * dt;
-        v.y += v.predDirY * speed * dt;
+        const nx = v.x + v.predDirX * speed * dt, ny = v.y + v.predDirY * speed * dt;
+        const clear = (x: number, y: number) => {
+          const t = this.tileType(Math.floor(x), Math.floor(y));
+          if (this.lastSnap?.you.insideBuildingId) return t && !["wall", "void"].includes(t);
+          return t && ["grass","road","sidewalk","parking","door"].includes(t);
+        };
+        if (clear(nx, v.y)) v.x = nx;
+        if (clear(v.x, ny)) v.y = ny;
         // Soft clamp: never run more than ~0.7 tiles ahead of last server pos
         const lead = Math.hypot(v.x - v.lastServerX, v.y - v.lastServerY);
         if (lead > 0.7) {
@@ -1098,7 +1116,7 @@ export class WorldView {
   /** Smooth local units when not actively predicting (prevents teleports). */
   private interpolateLocals(dt: number): void {
     if (!this.lastSnap || !this.localPosseId) return;
-    const k = 1 - Math.exp(-12 * dt);
+    const k = 1 - Math.exp(-20 * dt);
     for (const u of this.lastSnap.units) {
       if (u.posseId !== this.localPosseId || !u.alive) continue;
       const v = this.visuals.get(u.id);
@@ -1108,16 +1126,10 @@ export class WorldView {
       const dist = Math.hypot(dx, dy);
       const spdStat = u.stats?.speed ?? 5;
       if (dist > 0.001) {
-        // Cap step so we never jump a huge gap in one frame
-        const maxStep = PRED_SPEED_DEFAULT * dt * 1.4;
-        if (dist > maxStep * 4) {
-          // still walk toward rather than teleport
-          v.x += (dx / dist) * maxStep * 2;
-          v.y += (dy / dist) * maxStep * 2;
-        } else {
-          v.x += dx * k;
-          v.y += dy * k;
-        }
+        // Never leave the camera multiple blocks behind after a long frame.
+        const catchUp = Math.max(k, 1 - 1.2 / dist);
+        v.x += dx * catchUp;
+        v.y += dy * catchUp;
         v.moving = dist > 0.04;
         if (dist > 0.03) {
           v.facing = facingFromDelta(dx, dy);
@@ -1260,7 +1272,8 @@ export class WorldView {
     g.rect(camSx - halfW, camSy - halfH, halfW * 2, halfH * 2);
     g.fill({ color: base });
 
-    // Spatial cull in WORLD space (never scan the full 110×90 map every redraw —
+    this.street.drawWater(g, this.look);
+    // Spatial cull in WORLD space (never scan the full map every redraw —
     // that tanked FPS / made movement stutter in the deep south).
     // Iso: screen distance ≈ (Δx+Δy)*TILE_H/2; use a generous tile radius from camera.
     const tileR = Math.ceil(
@@ -1279,24 +1292,17 @@ export class WorldView {
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         const type = this.tileType(x, y);
-        if (!type || type === "void" || type === "floor") continue;
+        if (!type || type === "void") continue;
         // Interiors live off-map on rim tiles — skip outdoor draws of indoor shells
-        if (type === "bar" || type === "shop" || type === "hospital" || type === "gym") {
-          // only draw if they're part of outdoor (they shouldn't be) — skip
-          // Actually bar tiles only exist indoors; still skip non-walk outdoor types that are interior-only
-        }
-        // Skip pure interior functional tiles if any leaked
-        if (
-          type === "bar" ||
-          type === "shop" ||
-          type === "hospital" ||
-          type === "gym" ||
-          type === "door"
-        ) {
-          // doors on exterior shells should still draw
-          if (type !== "door") continue;
-        }
         if (!inViewScreen(x, y)) continue;
+        if (type === "floor" || type === "bar" || type === "shop" || type === "hospital" || type === "gym") {
+          this.drawGroundTile(g, x, y, "parking");
+          continue;
+        }
+        if (x >= QUAY_X && type === "parking") {
+          drawPier(g, x, y, this.look);
+          continue;
+        }
         if (type === "wall") {
           this.drawGroundTile(g, x, y, "sidewalk");
         } else {
@@ -1307,6 +1313,7 @@ export class WorldView {
         }
       }
     }
+    drawRoadPaint(g, this.followX, this.followY, tileR);
   }
 
   /**
@@ -2754,7 +2761,7 @@ export class WorldView {
   private drawZoneDivider(g: Graphics): void {
     const y = SAFE_Y_MAX;
     // Iso diagonal: constant world-y → screen runs down-right (not screen-vertical)
-    for (let x = 0; x < 110; x += 2) {
+    for (let x = 0; x < QUAY_X; x += 2) {
       const a = worldToScreen(x, y);
       const b = worldToScreen(x + 2, y);
       g.moveTo(a.sx, a.sy);
@@ -2762,7 +2769,7 @@ export class WorldView {
     }
     g.stroke({ color: 0xff3030, width: 3, alpha: 0.55 });
     // Second dashed rail slightly south (war side)
-    for (let x = 1; x < 110; x += 2) {
+    for (let x = 1; x < QUAY_X; x += 2) {
       const a = worldToScreen(x, y + 0.35);
       const b = worldToScreen(x + 2, y + 0.35);
       g.moveTo(a.sx, a.sy);
@@ -2771,7 +2778,7 @@ export class WorldView {
     g.stroke({ color: 0xff6060, width: 1.5, alpha: 0.35 });
 
     // Jersey barriers along the iso line (oriented with the diagonal, not upright poles)
-    for (let x = 3; x < 108; x += 5) {
+    for (let x = 3; x < QUAY_X; x += 5) {
       const p0 = worldToScreen(x, y);
       const p1 = worldToScreen(x + 1.2, y);
       const mx = (p0.sx + p1.sx) / 2;
@@ -2805,12 +2812,12 @@ export class WorldView {
       g.stroke({ color: 0xffc040, width: 1.5, alpha: 0.7 });
     }
 
-    for (const midX of [28, 55, 82]) {
+    for (const midX of [28, 55, 82, 108, 135]) {
       // Labels sit just north (safe) / south (war) of the iso line
       const safePos = worldToScreen(midX, SAFE_Y_MAX - 1.2);
       const warPos = worldToScreen(midX, SAFE_Y_MAX + 1.4);
       const safe = new Text({
-        text: "▲ SAFE DOWNTOWN",
+        text: midX >= 110 ? "▲ SUNSET MILE" : "▲ SAFE STREETS",
         style: { fontSize: 11, fill: 0x60c080, fontWeight: "700" },
       });
       safe.x = safePos.sx - safe.width / 2;
@@ -3025,6 +3032,13 @@ export class WorldView {
   }
 
   private drawEntities(snap: WorldSnapshot): void {
+    if (!snap.you.insideBuildingId) {
+      for (const p of snap.props) {
+        const sprite = this.propSprites.get(p.id);
+        if (sprite) sprite.visible = !this.storefronts.obscures(p.x, p.y) &&
+          !this.unitOccludedByBuilding(p.x, p.y, snap);
+      }
+    }
     const g = this.entityGfx;
     g.clear();
 
@@ -3245,6 +3259,7 @@ export class WorldView {
   }
 
   private drawUnit(g: Graphics, u: UnitPublic, snap: WorldSnapshot, used: Set<string>): void {
+    if (!snap.you.insideBuildingId && u.posseId !== snap.you.posseId && this.storefronts.obscures(u.x, u.y)) return;
     const vis = this.visuals.get(u.id) ?? {
       x: u.x,
       y: u.y,
@@ -3931,7 +3946,7 @@ export class WorldView {
     }
 
     // Smooth zoom
-    this.zoom += (this.zoomTarget - this.zoom) * Math.min(1, 12 * dt);
+    this.zoom += (this.zoomTarget - this.zoom) * (1 - Math.exp(-14 * dt));
     if (Math.abs(this.zoom - this.zoomTarget) < 0.001) this.zoom = this.zoomTarget;
 
     const { sx, sy } = worldToScreen(this.followX, this.followY);
@@ -4040,6 +4055,20 @@ export class WorldView {
       }
     }
     return best;
+  }
+
+  pickStoryStop(clientX: number, clientY: number): PropPublic | null {
+    const snap = this.lastSnap;
+    if (!snap?.you.wire || snap.you.insideBuildingId) return null;
+    const point = this.screenToWorld(clientX, clientY);
+    const p = worldToScreen(point.x, point.y);
+    for (const { id } of wireStops(snap.you.wire)) {
+      const prop = snap.props.find(v => v.id === id);
+      if (!prop) continue;
+      const {sx, sy} = worldToScreen(prop.x, prop.y);
+      if (Math.abs(p.sx - sx) < (sy - p.sy > 66 ? 64 : 22) && p.sy >= sy - 102 && p.sy <= sy + 10) return prop;
+    }
+    return null;
   }
 
   pickProp(clientX: number, clientY: number, radius = 1.4): PropPublic | null {

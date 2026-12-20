@@ -2,7 +2,7 @@
  * Shared combat formulas + goon stat readability helpers.
  * Server applies these; client uses them for tooltips / combat preview.
  */
-import { COMBAT, MOVE_SPEED } from "./constants.js";
+import { COMBAT, MOVE_SPEED, SAFE_Y_MAX } from "./constants.js";
 import type { UnitStats } from "./protocol.js";
 
 export function clamp(n: number, lo: number, hi: number): number {
@@ -12,6 +12,12 @@ export function clamp(n: number, lo: number, hi: number): number {
 /** Move speed in world tiles/sec (matches server). */
 export function moveSpeedTilesPerSec(speed: number): number {
   return MOVE_SPEED * (0.7 + speed * COMBAT.speedMovePerPoint);
+}
+
+/** Auto-run across the safe city. Interiors and PvP keep their combat pacing. */
+export function crewTravelSpeed(speed: number, y: number, indoors: boolean, road: boolean): number {
+  const pace = !indoors && y < SAFE_Y_MAX ? (road ? 1.65 : 1.35) : 1;
+  return moveSpeedTilesPerSec(speed) * pace;
 }
 
 /**

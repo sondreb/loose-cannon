@@ -1,0 +1,155 @@
+/** City navigation regressions. Run with node --import tsx --test packages/server/scripts/city.test.mjs. */
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  DISTRICTS, QUAY_X, SAFE_Y_MAX, TICK_HZ,
+  crewTravelSpeed, districtAt, moveSpeedTilesPerSec, nearestWalkableTile,
+} from "@loose-cannon/shared";
+import { GameWorld } from "../src/game.ts";
+
+test("district edges cover the city continuously, including the fractional part of each tile", () => {
+  const { map } = new GameWorld("districts");
+  for (let y = 0; y < map.height; y++) {
+    for (let x = 0; x < map.width; x++) {
+      const district = DISTRICTS.find(d => x >= d.x0 && x <= d.x1 && y >= d.y0 && y <= d.y1);
+      assert.ok(district, `Missing district at ${x},${y}`);
+      assert.equal(districtAt(x + 0.999, y + 0.999).id, district.id);
+    }
+  }
+  assert.equal(districtAt(109.99, SAFE_Y_MAX - 0.01).id, "neon_edge");
+  assert.equal(districtAt(109.99, SAFE_Y_MAX).id, "docks");
+  assert.equal(districtAt(110, SAFE_Y_MAX - 0.01).id, "sunset");
+  assert.equal(districtAt(110, SAFE_Y_MAX).id, "breakwater");
+});
+
+test("outdoor streets form one connected component, including all piers", t => {
+  const world = new GameWorld("reachability");
+  const { width, height, playerSpawn, tiles } = world.map;
+  const walkable = world.walkTileFn(null);
+  const seen = new Set();
+  // Four neighbors suffice because walk routes cannot cut blocked corners.
+  const queue = [[Math.floor(playerSpawn.x), Math.floor(playerSpawn.y)]];
+  let safe = 0;
+  for (const [x, y] of queue) {
+    const id = y * width + x;
+    if (seen.has(id) || !walkable(x, y)) continue;
+    seen.add(id);
+    if (y < SAFE_Y_MAX) safe++;
+    queue.push([x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]);
+  }
+  t.diagnostic(`${seen.size} outdoor tiles reachable from spawn (${safe} safe, ${seen.size - safe} PvP)`);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      // Private interior exit mats share this grid and need no outdoor approach.
+      if (tiles[y][x] !== "door" && walkable(x, y)) {
+        assert.ok(seen.has(y * width + x), `Isolated street at ${x},${y}`);
+      }
+    }
+  }
+  for (const y of [20, 54, 64, 77]) assert.ok(seen.has(y * width + QUAY_X + 12));
+  assert.equal(walkable(QUAY_X + 4, 35), false, "open water blocks movement");
+});
+
+test("every entrance, story stop and district center has a route from spawn within the server budget", () => {
+  const world = new GameWorld("routes");
+  const { playerSpawn, buildings, props } = world.map;
+  const walkable = world.walkTileFn(null);
+  function route(id, x, y) {
+    assert.ok(walkable(x, y), `${id} needs an outdoor approach`);
+    const path = world.findPathPoints(playerSpawn.x, playerSpawn.y, x + 0.5, y + 0.5, null);
+    assert.deepEqual(path.at(-1), { x: x + 0.5, y: y + 0.5 }, id);
+  }
+  for (const b of buildings) route(b.id, b.exteriorSpawnX, b.exteriorSpawnY);
+  for (const p of props.filter(p => p.id.startsWith("wire_"))) route(p.id, p.x, p.y);
+  for (const d of DISTRICTS) {
+    const center = nearestWalkableTile((d.x0 + d.x1) / 2, (d.y0 + d.y1) / 2, walkable, 8);
+    assert.ok(center, d.id);
+    assert.equal(districtAt(center.x, center.y).id, d.id);
+    route(d.id, center.x, center.y);
+  }
+});
+
+function player() {
+  const world = new GameWorld("city");
+  // Remove roaming enemies so travel tests isolate movement from random combat.
+  for (const { id } of world.map.aiPosseSpawns) {
+    const gang = world.posses.get(id);
+    for (const member of gang.memberIds) world.units.delete(member);
+    world.posses.delete(id);
+  }
+  const joined = world.join("Navigator", { characterId: null, send() {} });
+  assert.equal(joined.ok, true);
+  const posse = world.posses.get(joined.posseId);
+  const boss = world.units.get(posse.leaderId);
+  const send = m => world.handle(joined.characterId, m);
+  return { world, posse, boss, send };
+}
+
+test("the server boosts safe street travel but keeps PvP and interior movement at combat speed", () => {
+  const { world, boss, send } = player();
+  const speed = boss.stats.speed;
+  const base = moveSpeedTilesPerSec(speed);
+  assert.equal(crewTravelSpeed(speed, 15, true, false), base);
+  function tick(x, y) {
+    Object.assign(boss, { x, y });
+    send({ type: "intent.dir", dx: 1, dy: 0 });
+    world.step(1 / TICK_HZ);
+    const measured = (boss.x - x) * TICK_HZ;
+    const expected = crewTravelSpeed(speed, y, false, world.tileAt(x, y) === "road");
+    assert.ok(Math.abs(measured - expected) < 0.0001);
+    return measured;
+  }
+  const road = tick(39.5, SAFE_Y_MAX - 0.01);
+  const pavement = tick(37.5, SAFE_Y_MAX - 0.01);
+  assert.ok(road > pavement && pavement > base);
+  assert.ok(Math.abs(tick(39.5, SAFE_Y_MAX) - base) < 0.0001);
+});
+
+test("a slow guard keeps up with the boss on the safe cross-town trip to the motel", () => {
+  const { world, posse, boss, send } = player();
+  const guard = world.units.get(posse.memberIds.find(id => id !== boss.id));
+  guard.stats.speed = 3;
+  send({ type: "map.ping", x: 125, y: 16 });
+  for (let tick = 0; tick < 30 * TICK_HZ && Math.hypot(boss.x - 125, boss.y - 16) > 1; tick++) {
+    world.step(1 / TICK_HZ);
+  }
+  const separation = Math.hypot(boss.x - guard.x, boss.y - guard.y);
+  assert.ok(Math.hypot(boss.x - 125, boss.y - 16) <= 1);
+  assert.ok(separation < 4, `Motel arrival split the crew by ${separation.toFixed(1)} tiles`);
+});
+
+test("a starter crew can walk to Sunset Exchange and Last Aid, use both counters and return outside", () => {
+  const { world, posse, boss, send } = player();
+  function walk(type, x, y) {
+    send({ type, x, y });
+    for (let i = 0; i < 45 * TICK_HZ; i++) {
+      if (Math.hypot(boss.x - x, boss.y - y) < 0.4) return;
+      world.step(1 / TICK_HZ);
+    }
+    assert.fail(`Stopped at ${boss.x},${boss.y} on the way to ${x},${y}`);
+  }
+  for (const id of ["sunset_exchange", "dock_clinic"]) {
+    const b = world.map.buildings.find(b => b.id === id);
+    const npc = world.map.npcSpawns.find(n => n.buildingId === id);
+    walk("map.ping", b.exteriorSpawnX + 0.5, b.exteriorSpawnY + 0.5);
+    send({ type: "intent.interact" });
+    assert.equal(posse.insideBuildingId, id);
+    walk("intent.move", npc.x + 1, npc.y);
+    const cash = posse.cash;
+    if (id === "dock_clinic") boss.health -= 20;
+    send({ type: "intent.interact", targetUnitId: npc.id });
+    if (id === "sunset_exchange") {
+      assert.equal(posse.shop?.buildingId, id);
+      send({ type: "shop.buyArmor", armorId: "leather", unitId: boss.id });
+      assert.equal(boss.armor, "leather");
+      send({ type: "shop.close" });
+    } else {
+      assert.equal(boss.health, boss.stats.maxHealth);
+    }
+    assert.ok(posse.cash < cash, "the service charged the crew");
+    walk("intent.move", b.exitX + 0.5, b.exitY + 0.5);
+    send({ type: "intent.exit" });
+    assert.equal(posse.insideBuildingId, null);
+    assert.ok(Math.hypot(boss.x - b.exteriorSpawnX, boss.y - b.exteriorSpawnY) < 2);
+  }
+});

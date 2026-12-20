@@ -51,6 +51,7 @@ import {
   hitChanceClamped,
   isBlockedTile,
   moveSpeedTilesPerSec,
+  crewTravelSpeed,
   pickRecruitArchetype,
   preferredEngageRange,
   rollRecruitStats,
@@ -73,6 +74,9 @@ import {
   TUTORIAL_STEPS,
   UPGRADES,
   WEAPONS,
+  WIRE_REWARDS,
+  wireStops,
+  type WireStage,
   createSkidrowMap,
   findGridPath,
   isWalkLineClear,
@@ -106,6 +110,7 @@ import {
 } from "@loose-cannon/shared";
 import { randomGoonName, randomRecruitProfile, type Gender } from "./names.js";
 import type { ClientConn } from "./net.js";
+import { WIRE_SCENES, wireDialogue } from "./wire.js";
 
 /** Server-only mission progress (mirrored into MissionRuntime for clients). */
 interface PosseMission {
@@ -390,6 +395,7 @@ function stashTakeArmor(posse: Posse, id: ArmorId): boolean {
 interface CharacterSession {
   characterId: string;
   posseId: string;
+  wire: WireStage;
   name: string;
   token: string;
   conn: ClientConn | null;
@@ -890,6 +896,7 @@ export class GameWorld {
     const session: CharacterSession = {
       characterId,
       posseId,
+      wire: "ringing",
       name: clean,
       token,
       conn,
@@ -1227,7 +1234,7 @@ export class GameWorld {
     // Indoors use a lower clear threshold so furniture/door edges route.
     const lineClear = d < 0.35 || this.walkLineClear(u.x, u.y, p.x, p.y, bid);
     const clearStraightMax = bid ? 0.75 : 1.25;
-    const wantAstar = d > 0.45 && (!lineClear || d > clearStraightMax);
+    const wantAstar = d > 0.45 && (!lineClear || (!!bid && d > clearStraightMax));
 
     if (!wantAstar) {
       if (goalShift > 0.4 || modeChanged) {
@@ -1682,7 +1689,7 @@ export class GameWorld {
     posse.moveLabel = null;
     const leader = this.leader(posse);
     if (leader?.alive) {
-      this.assignCircleFormation(posse, leader.x, leader.y, { moveBoss: true, pathfind: false });
+      this.assignCircleFormation(posse, leader.x, leader.y, { moveBoss: false });
       this.parkUnit(leader);
     } else {
       for (const u of this.members(posse)) {
@@ -2536,6 +2543,19 @@ export class GameWorld {
       goons.forEach((u, i) => {
         const slot = this.circleSlot(cx, cy, i, goons.length, rad);
         const p = this.clampWorld(slot.x - fx * 0.1, slot.y - fy * 0.1);
+        // Slots can cut across walls when the boss rounds a corner. Keep a
+        // detour until we can see the leader again, with bounded replanning.
+        if (posse.isPlayer && !bid) {
+          const slotClear = this.canWalk(p.x, p.y, null) &&
+            this.walkLineClear(u.x, u.y, p.x, p.y, null);
+          if (!slotClear) {
+            if (!u.path.length || this.tick % 9 === 0) {
+              this.setUnitNav(u, leader.x, leader.y, null);
+            }
+            return;
+          }
+          u.path = [];
+        }
         // Soft escort: no A* thrash every tick
         this.setUnitNav(u, p.x, p.y, bid, { pathfind: false });
       });
@@ -3236,9 +3256,10 @@ export class GameWorld {
   }
 
   private serviceHeal(session: CharacterSession, posse: Posse): void {
+    const doctor = posse.insideBuildingId === "dock_clinic" ? "Doc Staples" : "Doc Bandage";
     const cost = 80;
     if (posse.cash < cost) {
-      this.log(session, "Doc Bandage: \"Come back when your wallet's breathing.\"");
+      this.log(session, `${doctor}: "Come back when your wallet's breathing."`);
       session.conn?.send({ type: "voice.play", lineId: "doc_greet" });
       return;
     }
@@ -3257,7 +3278,7 @@ export class GameWorld {
     session.conn?.send({ type: "voice.play", lineId: "doc_heal" });
     this.log(
       session,
-      `Doc Bandage stitches the crew for $${cost}. (+${Math.round(healed)} HP total) "Try not to leak on the floor."`,
+      `${doctor} stitches the crew for $${cost}. (+${Math.round(healed)} HP total) "Try not to leak on the floor."`,
     );
   }
 
@@ -3610,6 +3631,21 @@ export class GameWorld {
   ): void {
     const prop = this.map.props.find((p) => p.id === propId);
     if (!prop) return;
+
+    // Dedicated story props are personal. One crew cannot empty another's drop.
+    if (propId.startsWith("wire_")) {
+      const stops = wireStops(session.wire);
+      const stop = stops.find((s) => s.id === propId);
+      if (stop) {
+        const boss = this.leader(posse);
+        if (boss?.alive && !boss.incapacitated) posse.dialogue = wireDialogue(stop.id);
+      } else if (stops.length) {
+        this.log(session, `The Dead Line · ${stops.map((s) => s.label).join(" or ")}. Check the map.`);
+      } else {
+        this.log(session, session.wire === "mail" ? "June's line is busy. Divorce lawyer." : "A collect call from county. You let it ring.");
+      }
+      return;
+    }
 
     // Mission smash objectives bypass hustle cooldown and complete the job first
     if (this.onMissionPropInteract(session, posse, propId)) {
@@ -4449,6 +4485,39 @@ export class GameWorld {
     };
   }
 
+  private chooseWireStop(session: CharacterSession, posse: Posse, d: DialogueState, choiceId: string): void {
+    const stop = wireStops(session.wire).find((s) => s.id === d.npcId);
+    const prop = this.map.props.find((p) => p.id === d.npcId);
+    const boss = this.leader(posse);
+    // A dialogue can outlive a move, a layer change or a hit. Recheck before paying.
+    if (!stop || !prop || !boss?.alive || boss.incapacitated || posse.insideBuildingId ||
+        !(dist(boss.x, boss.y, prop.x, prop.y) <= INTERACT_RANGE + 0.3)) {
+      posse.dialogue = null;
+      return;
+    }
+    if (!d.choices.some((choice) => choice.id === choiceId)) return;
+    if (choiceId === "wire_ask") {
+      posse.dialogue = wireDialogue(stop.id, true);
+      return;
+    }
+    if (choiceId !== stop.id) return;
+
+    const { next, title, body } = WIRE_SCENES[stop.id];
+    session.wire = next;
+    posse.dialogue = null;
+    if (next === "mail" || next === "pier") {
+      const { cash, rep, heat } = WIRE_REWARDS[next];
+      posse.cash += cash;
+      posse.rep += rep;
+      this.addHeat(posse, heat, session, "the tape");
+      this.log(session, `${title} · +$${cash}, +${rep} rep. ${body}`);
+      session.conn?.send({ type: "notify", kind: "mission", title, body, cash, rep, outcome: "complete" });
+    } else {
+      this.log(session, `${title} · ${body}`);
+      session.conn?.send({ type: "notify", kind: "mission", title, body });
+    }
+  }
+
   private cmdDialogueChoice(session: CharacterSession, posse: Posse, choiceId: string): void {
     const d = posse.dialogue;
     if (!d) return;
@@ -4456,6 +4525,11 @@ export class GameWorld {
 
     if (choiceId === "bye") {
       posse.dialogue = null;
+      return;
+    }
+
+    if (d.npcId.startsWith("wire_")) {
+      this.chooseWireStop(session, posse, d, choiceId);
       return;
     }
 
@@ -6588,10 +6662,22 @@ export class GameWorld {
 
       // Downed boss: crawl slowly if forced to move with formation, no free sprint
       // Speed stat drives move rate (shared formula)
-      const baseSpeed = moveSpeedTilesPerSec(u.stats.speed);
-      const speed = u.incapacitated ? baseSpeed * 0.35 : baseSpeed;
       const posse = this.posses.get(u.posseId);
       const bid = posse?.insideBuildingId ?? u.buildingId;
+      const baseSpeed = moveSpeedTilesPerSec(u.stats.speed);
+      let speed = u.incapacitated ? baseSpeed * 0.35
+        : posse?.isPlayer ? crewTravelSpeed(u.stats.speed, u.y, !!bid, this.tileAt(u.x, u.y) === "road")
+        : baseSpeed;
+      // Match the leader's street pace with a small catch-up margin. No
+      // formation boost in combat, inside, or on either side of a split at PvP.
+      if (posse?.isPlayer && u.kind === "goon" && !u.incapacitated && !bid &&
+          !posse.attackTargetId && u.y < SAFE_Y_MAX) {
+        const boss = this.leader(posse);
+        if (boss?.alive && !boss.incapacitated && boss.y < SAFE_Y_MAX) {
+          const pace = crewTravelSpeed(boss.stats.speed, boss.y, false, this.tileAt(boss.x, boss.y) === "road");
+          speed = Math.max(speed, pace * (dist(u.x, u.y, boss.x, boss.y) > 2 ? 1.2 : 1));
+        }
+      }
 
       if (u.incapacitated && u.moveMode === "dir") {
         // Boss can be dragged with the crew but not free-run alone
@@ -7026,6 +7112,9 @@ export class GameWorld {
         incapacitated: u.incapacitated || undefined,
         gender: u.gender,
       };
+      if (u.id === posse.leaderId && u.moveMode === "target" && posse.moveLabel === "GOING") {
+        pub.route = u.path.length ? u.path.slice(0, 12) : [{ x: u.tx, y: u.ty }];
+      }
       if (u.npcRole) pub.npcRole = u.npcRole;
       if (u.dancerKey) {
         pub.dancerKey = u.dancerKey;
@@ -7051,6 +7140,7 @@ export class GameWorld {
       you: {
         characterId: session.characterId,
         posseId: session.posseId,
+        wire: session.wire,
         cash: posse.cash,
         rep: posse.rep,
         heat: Math.round(posse.heat),

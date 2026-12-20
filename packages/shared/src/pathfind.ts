@@ -15,7 +15,7 @@ export interface PathPoint {
 }
 
 export interface FindPathOpts {
-  /** Cap expanded nodes (default 6000) — map is ~110×90 */
+  /** Cap expanded nodes (default 6000). */
   maxExpand?: number;
   /** 8-way with no corner-cutting (default true) */
   allowDiag?: boolean;
@@ -96,6 +96,8 @@ export function findGridPath(
     if (!alt) return null;
     gx = alt.x;
     gy = alt.y;
+    goalX = gx + 0.5;
+    goalY = gy + 0.5;
   }
 
   if (sx === gx && sy === gy) {
@@ -104,10 +106,9 @@ export function findGridPath(
     return [{ x: goalX, y: goalY }];
   }
 
-  // Binary-ish open set: array + linear scan is fine for short paths on this map size
+  // Prefer progress toward the goal when many long cross-town paths tie.
   type Node = { x: number; y: number; g: number; f: number; px: number; py: number };
   const open: Node[] = [];
-  const openAt = new Map<number, number>(); // key → index in open (stale ok)
   const closed = new Set<number>();
   const came = new Map<number, { x: number; y: number }>();
   const gScore = new Map<number, number>();
@@ -121,7 +122,6 @@ export function findGridPath(
     py: sy,
   };
   open.push(startNode);
-  openAt.set(key(sx, sy), 0);
   gScore.set(key(sx, sy), 0);
 
   let expanded = 0;
@@ -149,12 +149,12 @@ export function findGridPath(
     // Pick lowest f
     let bi = 0;
     for (let i = 1; i < open.length; i++) {
-      if (open[i]!.f < open[bi]!.f) bi = i;
+      const delta = open[i]!.f - open[bi]!.f;
+      if (delta < -1e-8 || (Math.abs(delta) < 1e-8 && open[i]!.g > open[bi]!.g)) bi = i;
     }
     const cur = open[bi]!;
     open[bi] = open[open.length - 1]!;
     open.pop();
-    openAt.delete(key(cur.x, cur.y));
 
     const ck = key(cur.x, cur.y);
     if (closed.has(ck)) continue;
@@ -245,8 +245,7 @@ export function nearestWalkableTile(
 }
 
 /**
- * Drop intermediate points only on axis-aligned straight runs.
- * Avoids diagonal shortcuts that can graze wall corners in continuous space.
+ * Collapse collinear runs (including diagonals), retaining every turn.
  */
 function simplifyPath(points: PathPoint[], _walkable: WalkableFn): PathPoint[] {
   if (points.length <= 2) return points;
@@ -259,13 +258,7 @@ function simplifyPath(points: PathPoint[], _walkable: WalkableFn): PathPoint[] {
     const aby = b.y - a.y;
     const bcx = c.x - b.x;
     const bcy = c.y - b.y;
-    const axisAligned =
-      (Math.abs(abx) < 0.05 || Math.abs(aby) < 0.05) &&
-      (Math.abs(bcx) < 0.05 || Math.abs(bcy) < 0.05);
-    const sameAxis =
-      (Math.abs(abx) < 0.05 && Math.abs(bcx) < 0.05 && aby * bcy > 0) ||
-      (Math.abs(aby) < 0.05 && Math.abs(bcy) < 0.05 && abx * bcx > 0);
-    if (axisAligned && sameAxis) continue;
+    if (Math.abs(abx * bcy - aby * bcx) < 1e-8 && abx * bcx + aby * bcy > 0) continue;
     out.push(b);
   }
   out.push(points[points.length - 1]!);
