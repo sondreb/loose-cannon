@@ -45,12 +45,21 @@ import { syncCrewModelPreview } from "./crewModelPreview";
 import { decorateContractOffer, renderContractStatus } from "./contracts";
 import { WorldView } from "./worldView.js";
 import { renderCityMap } from "./cityMap";
+import { wheelZoom } from "./zoom";
+import { createRex } from "./rex";
 import "./street.css";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 const loginEl = $("login");
 const gameEl = $("game");
+const rex = createRex(action => {
+  pendingInteract = null;
+  keys.up = keys.down = keys.left = keys.right = false;
+  clearSteer();
+  sfx.play("ui");
+  socket?.send({ type: "shootout", action });
+});
 const nameInput = $("nameInput") as HTMLInputElement;
 const realmInput = $("realmInput") as HTMLInputElement;
 const joinBtn = $("joinBtn");
@@ -522,9 +531,11 @@ function fireAttackAtClient(clientX: number, clientY: number): void {
   if (snap.dialogue || snap.shop || snap.stash || snap.jobBoard) return;
   pendingInteract = null;
   const w = view.screenToWorld(clientX, clientY);
+  const picked = view.pickRival(clientX, clientY);
   let best: { id: string; d: number } | null = null;
   for (const u of snap.units) {
-    if (!u.alive || u.posseId === snap.you.posseId) continue;
+    if (!u.alive || u.incapacitated || u.posseId === snap.you.posseId) continue;
+    if (u.id === picked) { best = { id: u.id, d: 0 }; break; }
     const d = Math.hypot(u.x - w.x, u.y - w.y);
     if (d < 3.2 && (!best || d < best.d)) best = { id: u.id, d };
   }
@@ -532,7 +543,7 @@ function fireAttackAtClient(clientX: number, clientY: number): void {
   const shooter =
     s.units.find((u) => u.id === s.you.selectedUnitId) ??
     s.units.find((u) => u.posseId === s.you.posseId && u.alive);
-  const from = view.leaderWorldPos();
+  const from = shooter ?? view.leaderWorldPos();
   const weapon = (shooter?.weapon ?? "pistol") as WeaponId;
   if (best) {
     const tgt = s.units.find((u) => u.id === best!.id);
@@ -564,6 +575,11 @@ function handlePrimaryPointer(clientX: number, clientY: number, asAttack: boolea
     return;
   }
 
+  if (s.shootout && view.pickRival(clientX, clientY)) {
+    fireAttackAtClient(clientX, clientY);
+    return;
+  }
+
   // Indoors: check EXIT before units — posse tags/sprites were eating door clicks
   if (s.you.insideBuildingId && !s.dialogue) {
     const exitB = view.pickBuilding(clientX, clientY);
@@ -577,6 +593,10 @@ function handlePrimaryPointer(clientX: number, clientY: number, asAttack: boolea
 
   // A precise outdoor door tap wins over the nearby crew's generous touch hitbox.
   if (!s.you.insideBuildingId && !s.dialogue) {
+    if (rex.available && view.pickRex(clientX, clientY)) {
+      rex.show();
+      return;
+    }
     const stop = view.pickStoryStop(clientX, clientY);
     if (stop) {
       clickInteractAt(stop.x, stop.y);
@@ -1093,6 +1113,7 @@ function showConfirm(opts: ConfirmOpts): Promise<boolean> {
 }
 
 let lastPosseKey = "";
+let lastCashLine = "";
 
 function renderPosse(): void {
   if (!snap) return;
@@ -1112,7 +1133,7 @@ function renderPosse(): void {
   const wheels = snap.you.hotWheels ?? 0;
   const marks = snap.you.crateMarks ?? 0;
   const drink = snap.you.drinkBuff;
-  cashRep.innerHTML = `<span class="cash" title="Pocket cash — lost on wipe">$${snap.you.cash}</span>${
+  const cashLine = `<span class="cash" title="Pocket cash — lost on wipe">$${snap.you.cash}</span>${
     stash > 0
       ? ` <span class="stash-cash" title="Crash Pad stash — safe on wipe">⌂$${stash}</span>`
       : ""
@@ -1129,7 +1150,11 @@ function renderPosse(): void {
       ? ` <span class="drink-buff" title="Bottle juice — combat stats until it wears off">${escapeHtml(drink.label)} ${drink.remainSec}s</span>`
       : ""
   } <span class="rep">Rep ${snap.you.rep}</span> <span class="heat heat-${band}" title="Street heat — cool off at the bar or Ida's freezer">Heat ${h}</span> <span class="day-phase day-${phase}" title="City day/night cycle (~6 min) — neon brighter at night">${phaseLabel}</span> <span class="day-phase weather-${weather}" title="${weatherTitle}">${weatherLabel}</span>`;
-  updateRealmHud(snap.you.realmId ?? myRealmId);
+  if (lastCashLine !== cashLine) {
+    lastCashLine = cashLine;
+    cashRep.innerHTML = cashLine;
+  }
+  if (snap.you.realmId && snap.you.realmId !== myRealmId) updateRealmHud(snap.you.realmId);
   const units = myUnits();
   const key = units
     .map(
@@ -2468,7 +2493,8 @@ function onSnapshot(s: WorldSnapshot): void {
     s.you.action === "ALERT";
   music.syncFromWorld({
     inSafeZone: s.you.inSafeZone,
-    instancedMission: !!s.mission?.instanced,
+    instancedMission: !!s.shootout || !!s.mission?.instanced,
+    shootout: !!s.shootout,
     districtId: s.you.insideBuildingId ? undefined : s.you.districtId,
     dialogue: !!s.dialogue,
     combatFx,
@@ -2480,6 +2506,7 @@ function onSnapshot(s: WorldSnapshot): void {
   renderJobBoard();
   renderMissionHud();
   renderContractStatus(snap);
+  rex.sync(s);
   renderTutorialHud();
   renderPartyHud();
   updateActionBanner(s);
@@ -2625,7 +2652,7 @@ function worldDirFromKeys(): { wx: number; wy: number } {
 }
 
 function canKeyboardMove(): boolean {
-  if (!snap || !socket || chatFocused) return false;
+  if (!snap || !socket || chatFocused || rex.open) return false;
   if (snap.dialogue || snap.shop || snap.stash || snap.jobBoard) return false;
   if (snap.you.respawnIn != null && snap.you.respawnIn > 0) return false;
   return true;
@@ -2918,6 +2945,7 @@ async function startGame(): Promise<void> {
       voice.play(lineId, { force: true });
     },
     onClose: () => {
+      rex.close();
       sfx.stopWorld();
       pushEvent("Disconnected from server.");
     },
@@ -2944,7 +2972,7 @@ function bindInput(): void {
 
   canvas.addEventListener("mousemove", (e) => {
     if (!view || !snap || isCoarsePointer()) return;
-    const cursor = view.updateHover(e.clientX, e.clientY);
+    const cursor = view.updateHover(e.clientX, e.clientY, rex.available);
     canvas.style.cursor = cursor;
   });
 
@@ -2953,9 +2981,8 @@ function bindInput(): void {
     (e) => {
       if (!view) return;
       e.preventDefault();
-      // Scroll up = zoom in
-      const dir = e.deltaY > 0 ? -1 : 1;
-      view.adjustZoom(dir * 0.08);
+      const amount = wheelZoom(e);
+      if (amount) view.adjustZoom(amount);
     },
     { passive: false },
   );
@@ -2984,7 +3011,8 @@ function bindInput(): void {
         const a = e.touches[0]!;
         const b = e.touches[1]!;
         pinchStartDist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-        pinchStartZoom = view?.getZoom?.() ?? 1;
+        pinchStartZoom = view?.getZoom() ?? 1;
+        view?.setZoom(pinchStartZoom);
         return;
       }
       if (e.touches.length !== 1) {
@@ -3015,8 +3043,14 @@ function bindInput(): void {
         const b = e.touches[1]!;
         const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
         if (pinchStartDist > 8) {
-          const ratio = dist / pinchStartDist;
-          view.setZoom(pinchStartZoom * ratio);
+          // Follow fingers directly. Rebase at the limits so reversing the
+          // gesture is immediate even after stretching beyond the range.
+          const requested = pinchStartZoom * dist / pinchStartDist;
+          const applied = view.setZoom(requested);
+          if (applied !== requested && dist > 8) {
+            pinchStartDist = dist;
+            pinchStartZoom = applied;
+          }
         }
         return;
       }
@@ -3110,7 +3144,7 @@ function bindInput(): void {
 
   window.addEventListener("keydown", (e) => {
     // How-to-play guide owns arrows / Esc / Space while open
-    if (isOnboardOpen()) return;
+    if (isOnboardOpen() || rex.open) return;
     if (chatFocused) {
       if (e.key === "Escape") {
         chatInput.blur();
@@ -3133,6 +3167,11 @@ function bindInput(): void {
       pendingInteract = null;
       // First frame of press: send + predict immediately (no 33ms wait)
       applyKeyboardSteer(true);
+      return;
+    }
+    if (e.key === "Home" && view && !crewEditorOpen) {
+      e.preventDefault();
+      view.resetZoom();
       return;
     }
     // Zoom: +/= zoom in, - zoom out (scroll wheel also works). Slot 7 weapon via crew editor.

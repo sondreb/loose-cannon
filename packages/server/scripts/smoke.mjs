@@ -644,8 +644,11 @@ if (!(last.stash?.weapons ?? []).includes("tommy")) fail("tommy should be in hou
 const afterDump = last.units.find((u) => u.isPlayerLeader);
 if (afterDump?.ownedWeapons?.includes("tommy")) fail("tommy should leave carried loadout");
 ws.send(JSON.stringify({ type: "stash.withdrawWeapon", weaponId: "tommy", unitId: boss.id }));
-await wait(400);
-const afterPull = last.units.find((u) => u.isPlayerLeader);
+// An event can arrive ahead of the next state frame on a busy machine.
+for (let i = 0; i < 30 && !last.units.find(u => u.id === boss.id)?.ownedWeapons?.includes("tommy"); i++) {
+  await wait(50);
+}
+const afterPull = last.units.find((u) => u.id === boss.id);
 if (!afterPull?.ownedWeapons?.includes("tommy")) fail("tommy should return to leader");
 ws.send(JSON.stringify({ type: "stash.close" }));
 await wait(200);
@@ -825,7 +828,10 @@ rep0 = last.you.rep;
 ws.send(JSON.stringify({ type: "jobBoard.accept", missionId: "keep_frozen" }));
 await wait(500);
 if (last?.mission?.id !== "keep_frozen") fail("keep_frozen not active");
-me = await goTo(84, 56, 30);
+// Stay north of the tracks until the dock approach. A direct diagonal
+// can wake two roaming gangs in succession before we even reach the crate.
+me = await goTo(85.5, 34.5, 24);
+me = await goTo(84, 56, 16);
 ws.send(JSON.stringify({ type: "intent.interact" }));
 await wait(600);
 if (last?.mission) fail("keep_frozen should complete");

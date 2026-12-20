@@ -19,6 +19,12 @@ Newest entries at the top. Each autonomous or interactive overseer cycle should 
 
 ## Entries
 
+### 2026-12-20 — camera and Double Feature
+- Fixed zoom drift, normalized input and cached streets. Added the REX solo shootout, original poster, street lights, harbor rendering and paired Second Mortgage score.
+- Live Edge desktop and emulated phone passed REX entry, $100 payday, replay, wave two, forfeit and zoom restoration. Desktop also cleared all three waves for $900 with the Tommy and tested 3D zoom. Mobile Dead Line mailbox ending passed. Measured stationary zoom drift dropped from 1.15 tiles to zero and terrain rebuilds from three to zero. Software rendering does not establish hardware frame rates.
+- Passed build, 34 gameplay tests, four scheduler tests and audio lifecycle. A smoke crew died on the diagonal Keep Frozen route and a subsequent stash assertion raced its snapshot. Routed the test via the safe avenue and waited for the actual weapon state. Third isolated run passed all five raids, hubs, reconnect, realms and parties (SMOKE_OK). Local evidence in playtest-out/rex-smoke-3.log.
+- Next is beta playtesting, especially phone zoom, the finale and the music mix. Mode B stays deferred.
+
 ### 2026-09-08 — human-requested presentation + contract mastery
 - Focus: Bring live game closer to repository concept art; proper reusable 3D models, richer sound and replayable gameplay.
 - Done: 12 original animated/prop GLBs and directional atlas pipeline; real-time crew model inspection; generated facade art integrated into projected architecture; rebuilt interior walls/counters/framing; ground UV repair, streetlights/reflections/steam/cutaway; compact crime dossier HUD and readable notification layout; environmental/spatial audio; quick/clean contract bonuses, grades and repeat raids.

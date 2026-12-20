@@ -1,0 +1,117 @@
+#rexLaunch, #rexStrip button, #rexDialog button {
+  font: 800 12px/1.2 system-ui, sans-serif;
+  text-transform: uppercase;
+  cursor: pointer;
+  border: 1px solid #bc8a59;
+  background: #231716;
+  color: #ffe5c1;
+  padding: 10px;
+  border-radius: 3px;
+}
+#rexLaunch:not([hidden]), #rexStrip:not([hidden]), #rexDialog header, #rexDialog footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#rexLaunch {
+  width: 100%;
+  margin-top: 12px;
+  padding: 8px 10px;
+  background: linear-gradient(110deg,#7f2318,#341419 62%,#1f1417);
+  border-color: #bb5641;
+  box-shadow: inset 0 2px #e38d5344;
+}
+#rexLaunch b, #rexDialog h2, #rexStrip strong {
+  font: 400 24px/1 Impact, "Arial Narrow", sans-serif;
+  letter-spacing: .035em;
+  color: #ffd479;
+  text-transform: uppercase;
+}
+#rexLaunch small { white-space: nowrap; margin-left: auto; color: #f7c980; font-size: 10px; }
+#rexLaunch:hover, #rexDialog button:hover, #rexStrip button:hover { filter: brightness(1.3); }
+#rexDialog {
+  width: min(500px, 94vw);
+  max-height: 94dvh;
+  padding: 0;
+  background: #171617;
+  border: 1px solid #b27646;
+  color: #ffefd8;
+  box-shadow: 0 20px 70px #000b;
+  overscroll-behavior: contain;
+}
+#rexDialog::backdrop { background: #080714bd; }
+#rexDialog img { width: 100%; height: auto; display: block; }
+#rexDialog .rex-copy { padding: 18px 22px 22px; border-top: 3px solid #f94f36; }
+#rexDialog header {
+  color: #ffb865;
+  font: 800 11px/1.3 system-ui, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .13em;
+  justify-content: space-between;
+}
+#rexDialog h2 { font-size: clamp(21px, 5.5vw, 29px); color: #ffedcf; margin: 12px 0; }
+#rexDialog p { font: 14px/1.45 system-ui, sans-serif; margin: 10px 0; }
+#rexDialog .rex-risk { font-size: 13px; color: #ffb09c; }
+#rexDialog ol {
+  display: grid;
+  grid-template-columns: repeat(3,1fr);
+  list-style: none;
+  padding: 0;
+  margin: 16px 0;
+  border-block: 1px dashed #efca8855;
+}
+#rexDialog li { text-align: center; padding: 10px 3px; color: #b3a999; font: 700 11px/1.3 system-ui,sans-serif; }
+#rexDialog li b { display: block; font-size: 17px; }
+#rexDialog li.cleared { color: #90d6b3; }
+#rexDialog li.next { color: #ffd479; background: #ffb04012; }
+#rexDialog footer { margin-top: 18px; }
+#rexDialog button { min-height: 44px; flex: 1; }
+#rexDialog #rexGo { flex: 1.4; background: #ffbc4a; color: #191217; }
+#rexDialog[data-mode="choice"] #rexBack { background: #174334; color: #adffdd; border-color: #549975; }
+#rexDialog[data-mode="quit"] :is(img, ol), #game.in-rex :is(#topStatusBar, #minimap) { display:none; }
+#rexStrip {
+  position: fixed;
+  z-index: 10;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(405px, calc(100vw - 560px));
+  justify-content: space-between;
+  border: 1px solid #91543a;
+  background: #1a1115f5;
+  padding: 10px 12px;
+  box-shadow: inset 4px 0 #f35438, 0 5px 14px #0008;
+}
+#rexStrip strong { font-size: 19px; }
+#rexStrip span { display:block; margin-top: 5px; font: 600 13px/1.3 system-ui,sans-serif; }
+@media (max-width:900px) {
+  #rexLaunch {
+    position:fixed;
+    width:auto;
+    left: calc(56px + env(safe-area-inset-left,0px));
+    top: max(10px, env(safe-area-inset-top,0px));
+    padding: 5px 8px;
+    margin: 0;
+    pointer-events:auto;
+    flex-direction: column;
+    gap: 1px !important;
+    font-size: 9px;
+  }
+  #rexLaunch b { font-size: 18px; }
+  #rexLaunch small, #possePanel:not(.collapsed) #rexLaunch, #game.in-rex #realmHud { display:none; }
+  #game:has(#rexLaunch:not([hidden])) #realmHud { max-width: calc(100vw - 206px); }
+  #rexStrip { width: min(94vw,380px); top:var(--mobile-hud-top, 60px); padding:8px 10px; }
+  #rexStrip strong { font-size:17px; }
+  #rexStrip span { font-size:12px; }
+  #rexDialog .rex-copy { padding: 15px; }
+  #game.in-rex #eventLog:not(.pinned) { display: none; }
+  #game.in-rex #notifyToasts { top: auto; bottom: 150px; max-height: 14vh; }
+  #game.in-rex #possePanel:not(.collapsed) ~ #rexStrip { visibility: hidden; }
+}
+@media (max-height: 620px) {
+  #rexDialog img { display:none; }
+  #rexDialog .rex-copy { padding: 10px; }
+  #rexDialog :is(h2,p,ol,footer) { margin: 6px 0; }
+  #rexDialog li { padding: 5px 2px; }
+  #rexStrip { top:5px; }
+}

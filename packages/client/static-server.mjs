@@ -27,6 +27,8 @@ const MIME = {
   ".svg": "image/svg+xml",
   ".ico": "image/x-icon",
   ".webp": "image/webp",
+  ".mp3": "audio/mpeg",
+  ".glb": "model/gltf-binary",
   ".woff": "font/woff",
   ".woff2": "font/woff2",
   ".map": "application/json",
@@ -75,13 +77,36 @@ const server = createServer(async (req, res) => {
   }
 
   const ext = extname(file).toLowerCase();
-  res.writeHead(200, {
+  const headers = {
     "Content-Type": MIME[ext] || "application/octet-stream",
+    "Content-Length": body.length,
     "Cache-Control":
       ext === ".html" || ext === ""
         ? "no-cache"
         : "public, max-age=86400",
-  });
+  };
+  // Browsers seek the matching bar of the alternate mix during a crossfade.
+  // Support single byte ranges even when the rest of the MP3 isn't cached.
+  if (ext === ".mp3") {
+    headers["Accept-Ranges"] = "bytes";
+    const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
+    if (range && (range[1] || range[2]) && req.method === "GET") {
+      const size = body.length;
+      const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+      const end = range[1] && range[2] ? Math.min(size - 1, Number(range[2])) : size - 1;
+      if (start > end) {
+        res.writeHead(416, { "Content-Range": `bytes */${size}` });
+        res.end();
+        return;
+      }
+      headers["Content-Range"] = `bytes ${start}-${end}/${size}`;
+      headers["Content-Length"] = end - start + 1;
+      res.writeHead(206, headers);
+      res.end(body.subarray(start, end + 1));
+      return;
+    }
+  }
+  res.writeHead(200, headers);
   res.end(body);
 });
 

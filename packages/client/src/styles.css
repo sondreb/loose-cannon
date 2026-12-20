@@ -314,6 +314,7 @@ body {
 }
 
 #canvas {
+  touch-action: none;
   display: block;
   width: 100%;
   height: 100%;
@@ -1828,8 +1829,9 @@ img.photo {
 
 #help {
   position: absolute;
-  right: 10px;
-  bottom: 8px;
+  right: 64px;
+  bottom: 12px;
+  pointer-events: none;
   font-size: 0.72rem;
   color: #888;
   z-index: 5;

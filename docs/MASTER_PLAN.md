@@ -1,6 +1,6 @@
 # Loose Cannon — Master Plan (Overseer Roadmap)
 
-Last updated: 2026-12-20 (east side expansion)
+Last updated: 2026-12-20 (camera and REX shootout)
 
 Track completion in `docs/STATUS.md`. This file is the **ordered backlog** for autonomous development. Prefer finishing higher milestones before lower ones unless a dependency forces otherwise.
 
@@ -126,6 +126,13 @@ Full design: [realms.md](./realms.md). Friend groups on one beta/in-memory serve
 - [x] Make The Dead Line playable from the opening block through either ending
 - [x] Add original street architecture, coastal scenery, traffic, music and district ambience
 - [x] Check outdoor reachability, interaction safety, crew following, payouts and desktop/mobile play
+
+### M6/M7 extension — Camera and Double Feature (2026-12-20)
+
+- [x] Stabilize camera focus and cache streets through wheel, keyboard and pinch zoom
+- [x] Give solo crews a replayable three-round shootout with a choice between cashing out and risking the pot
+- [x] Give the REX a projected screen and marquee, improve street lighting and score the transition into combat
+- [x] Exercise both desktop and touch input, server authority, audio and progression
 
 ### M8 — Explicitly deferred (do not start unless user asks)
 

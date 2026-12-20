@@ -71,13 +71,17 @@ The full crew editor's **Crew inspection** panel shows the actual animated GLB: 
 | Right click | **Attack-move** — chase target if out of range, then fire |
 | E | Interact (doors, NPCs, shop counter) |
 | 1–4 | Select posse member |
-| 5–0 / - | Quick-equip weapons (Syndicate-style slots) |
+| 5–0 | Quick-equip weapons |
+| Wheel, +/− or pinch | Zoom around your crew |
+| Home | Reset outdoor zoom or fit the room |
 | EDIT CREW (panel) | Open full crew loadout editor and 3D inspection |
 | M | City district map |
 | Enter | Focus proximity chat |
 | Esc | Close dialogue / shop / editor |
 
-Death: **3 second** respawn delay, then a random outdoor spot with few other players.
+**Quick fight** — On a safe street, select **REX Shootout** or click the cinema marquee. Take a solo crew without an active job. Click or tap a rival in red to open fire. Cash out at $100 or $350, or risk the take for $900 in the final round. You keep your wounds between rounds.
+
+A wipe costs pocket cash and carried gear. You wake up at the Crash Pad after three seconds. Stashed goods survive.
 
 ### What works
 

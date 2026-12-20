@@ -340,3 +340,164 @@ test("E still leaves when the door is closer, while an explicit NPC click talks 
   p.send({ type: "intent.interact" });
   assert.equal(p.posse.insideBuildingId, null);
 });
+
+function rex(p, action) {
+  p.send({ type: "shootout", action, wave: 3, pot: 999999, phase: "choice" });
+  return p.world.buildSnapshot(p.session).shootout;
+}
+
+function openFire(p) {
+  const enemies = p.world.posses.get(p.posse.shootout.enemyPosseId);
+  p.send({ type: "intent.fire", targetId: enemies.leaderId });
+  assert.equal(p.posse.shootout.phase, "fight");
+  return enemies;
+}
+
+function clearWave(p) {
+  const enemies = openFire(p);
+  for (const id of enemies.memberIds) {
+    const enemy = p.world.units.get(id);
+    if (enemy.alive) p.world.killUnit(enemy, p.posse.id);
+  }
+  p.world.step(1 / TICK_HZ);
+  assert.equal(p.world.posses.has(enemies.id), false);
+  assert.equal(enemies.memberIds.some((id) => p.world.units.has(id)), false);
+}
+
+test("Rex waits for a real attack and isolates targeting, party invites and combat FX between screenings", () => {
+  const p = player();
+  const q = player(p.world, "Second showing");
+  assert.deepEqual(rex(p, "start"), { phase: "ready", wave: 1, remaining: 1, pot: 100, nextPot: 350 });
+  const layer = p.posse.insideBuildingId;
+  q.send({ type: "party.invite", targetName: p.session.name });
+  assert.equal(p.posse.pendingInvite, null);
+  rex(q, "start");
+  assert.notEqual(layer, q.posse.insideBuildingId);
+  const targetId = p.world.posses.get(q.posse.shootout.enemyPosseId).leaderId;
+  p.send({ type: "intent.fire", targetId });
+  p.send({ type: "intent.exit" });
+  p.send({ type: "intent.interact" });
+  for (let i = 0; i < 3 * TICK_HZ; i++) p.world.step(1 / TICK_HZ);
+  assert.equal(p.posse.insideBuildingId, layer);
+  assert.equal(p.posse.shootout.phase, "ready");
+  assert.equal(p.posse.attackTargetId, null);
+  assert.ok(p.world.members(p.posse).every((u) => u.health === u.stats.maxHealth));
+  assert.ok(!p.world.buildSnapshot(p.session).units.some((u) => u.id === targetId));
+  const enemy = openFire(p);
+  p.world.step(1 / TICK_HZ);
+  assert.ok(p.messages.at(-1).data.fx.some((fx) => fx.kind === "shot"));
+  assert.equal(q.messages.at(-1).data.fx, undefined);
+  p.world.leave(p.session.characterId);
+  assert.equal(p.world.posses.has(enemy.id), false);
+  assert.equal(p.world.units.has(targetId), true, "the other screening is untouched");
+});
+
+test("Rex pays for a real starter crew fight once and returns everyone to their own street positions", (t) => {
+  const p = player();
+  p.posse.tutorialStep = "go_bar";
+  p.session.wire = "drop";
+  const cash = p.posse.cash;
+  const positions = () => p.world.members(p.posse).map(({ x, y, buildingId }) => [x, y, buildingId]);
+  const street = positions();
+  rex(p, "start");
+  assert.equal(p.world.buildSnapshot(p.session).tutorial, null);
+  assert.equal(rex(p, "bank").phase, "ready");
+  assert.equal(rex(p, "push").wave, 1);
+  // Stable hit rolls, actual attack-move, AI, ammo consumption and kill handling.
+  t.mock.method(Math, "random", () => 0.25);
+  p.send({ type: "posse.setWeapon", unitId: p.posse.leaderId, weaponId: "tommy" });
+  const boss = p.world.leader(p.posse);
+  const rounds = boss.weaponAmmo.get("tommy");
+  openFire(p);
+  assert.equal(rex(p, "bank").phase, "fight");
+  for (let i = 0; i < 8 * TICK_HZ && p.posse.shootout.phase === "fight"; i++) p.world.step(1 / TICK_HZ);
+  assert.equal(p.posse.shootout.phase, "choice");
+  assert.equal(p.posse.cash, cash, "no enemy loot before deciding");
+  assert.ok(boss.weaponAmmo.get("tommy") < rounds);
+  assert.equal(rex(p, "bank"), null);
+  rex(p, "bank");
+  assert.equal(p.posse.cash, cash + 100);
+  assert.equal(p.posse.rep, 0);
+  assert.deepEqual(positions(), street);
+  assert.equal(p.world.buildSnapshot(p.session).tutorial.step, "go_bar");
+  assert.equal(p.session.wire, "drop");
+});
+
+test("Rex carries wounds forward, clears downed on survival and auto-pays only the final pot", () => {
+  const p = player();
+  const cash = p.posse.cash;
+  const boss = p.world.leader(p.posse);
+  const gear = [...boss.ownedWeapons];
+  rex(p, "start");
+  assert.equal(p.world.tryIncapacitateBoss(boss, p.posse.shootout.enemyPosseId), true);
+  const hp = boss.health;
+  clearWave(p);
+  assert.equal(boss.incapacitated, false);
+  assert.equal(rex(p, "push").remaining, 2);
+  assert.equal(rex(p, "push").wave, 2, "a repeated push cannot skip a wave");
+  assert.equal(boss.health, hp);
+  clearWave(p);
+  assert.equal(p.posse.cash, cash);
+  assert.deepEqual(rex(p, "push"), { wave: 3, phase: "ready", remaining: 3, pot: 900, nextPot: null });
+  clearWave(p);
+  assert.equal(rex(p, "bank"), null);
+  assert.equal(p.posse.cash, cash + 900);
+  assert.deepEqual([...boss.ownedWeapons], gear);
+  assert.equal(p.posse.insideBuildingId, null);
+});
+
+test("Rex quit forfeits the take, wipes strip carried gear and respawn at the Crash Pad", () => {
+  const p = player();
+  const cash = p.posse.cash;
+  p.posse.stashCash = 250;
+  rex(p, "start");
+  clearWave(p);
+  rex(p, "push");
+  const enemies = openFire(p);
+  const boss = p.world.leader(p.posse);
+  p.world.tryIncapacitateBoss(boss, enemies.id);
+  rex(p, "quit");
+  assert.equal(boss.incapacitated, false);
+  assert.equal(p.posse.cash, cash);
+  assert.equal(p.world.posses.has(enemies.id), false);
+  rex(p, "start");
+  const replay = openFire(p);
+  assert.notEqual(replay.insideBuildingId, enemies.insideBuildingId);
+  p.world.tryIncapacitateBoss(boss, replay.id);
+  p.world.killUnit(p.world.goons(p.posse)[0], replay.id);
+  p.world.step(1 / TICK_HZ);
+  assert.equal(boss.alive, false);
+  assert.equal(p.world.posses.has(replay.id), false);
+  assert.equal(rex(p, "bank"), null);
+  assert.equal(p.posse.cash, 0);
+  assert.equal(p.posse.stashCash, 250);
+  assert.equal(p.posse.memorials.length, 1);
+  assert.deepEqual([...boss.ownedWeapons], ["pipe"]);
+  for (let i = 0; i < 4 * TICK_HZ; i++) p.world.step(1 / TICK_HZ);
+  assert.equal(p.posse.insideBuildingId, "safehouse");
+  assert.equal(boss.alive, true);
+});
+
+test("Rex entry cannot escape a war zone, combat, interior, party or existing contract", () => {
+  const p = player();
+  const q = player(p.world, "Crewmate");
+  const boss = p.world.leader(p.posse);
+  const y = boss.y;
+  boss.y = 50;
+  assert.equal(rex(p, "start"), null);
+  boss.y = y;
+  p.posse.hostile = true;
+  p.posse.combatUntil = p.world.tick + TICK_HZ;
+  assert.equal(rex(p, "start"), null);
+  p.posse.combatUntil = 0;
+  p.world.enterBuilding(p.posse, "bar_rusty");
+  assert.equal(rex(p, "start"), null);
+  p.world.enterBuilding(p.posse, null);
+  p.send({ type: "party.invite", targetName: q.session.name });
+  q.send({ type: "party.accept" });
+  assert.equal(rex(p, "start"), null);
+  q.send({ type: "party.leave" });
+  accept(p, "smash_stash");
+  assert.equal(rex(p, "start"), null);
+  assert.equal(p.posse.mission.defId, "smash_stash");
+});

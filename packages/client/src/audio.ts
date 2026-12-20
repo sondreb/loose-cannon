@@ -9,8 +9,10 @@ import { StreetSoundscape } from "./soundscape.js";
 
 /** Title / splash (login) */
 const TITLE_TRACK = "/music/rain-city-ledger.mp3";
-/** In-game explore / safe streets */
-const EXPLORE_TRACK = "/music/neon-blackout.mp3";
+/** Paired 48-bar cuts for the west side. See scripts/audio/second-mortgage.ts. */
+const EXPLORE_TRACK = "/music/second-mortgage.mp3";
+const REPO_TRACK = "/music/second-mortgage-repo.mp3";
+const NEON_TRACK = "/music/neon-blackout.mp3";
 /** Original coastal night drive, see scripts/audio/sunset-mile.ts */
 const SUNSET_TRACK = "/music/sunset-mile.mp3";
 /** War zone, instances, active firefight energy */
@@ -22,6 +24,8 @@ const MUSIC_VOLUME = 0.12;
 const TITLE_FADE_MS = 2800;
 /** Crossfade between explore ↔ action beds */
 const MOOD_CROSSFADE_MS = 1600;
+/** About half a beat between alternate arrangements of the same score. */
+const PAIR_FADE_MS = 270;
 /** Hold action bed after last combat cue so it doesn't thrash */
 const ACTION_HOLD_MS = 14_000;
 
@@ -64,7 +68,7 @@ export interface SoundOptions {
 }
 
 /** In-game bed mood (title is separate) */
-export type MusicMood = "explore" | "sunset" | "action";
+export type MusicMood = "explore" | "repo" | "neon" | "sunset" | "action";
 
 export class SfxBus {
   private ctx: AudioContext | null = null;
@@ -421,6 +425,8 @@ type MusicPhase = "idle" | "title" | "game";
 
 const MOOD_TRACK: Record<MusicMood, string> = {
   explore: EXPLORE_TRACK,
+  repo: REPO_TRACK,
+  neon: NEON_TRACK,
   sunset: SUNSET_TRACK,
   action: ACTION_TRACK,
 };
@@ -457,7 +463,7 @@ export class MusicBus {
 
   setVolume(v: number): void {
     this.volume = Math.max(0, Math.min(1, v));
-    if (this.audio && !this.fadeRaf) this.audio.volume = this.level();
+    if (this.audio && !this.fadeRaf) (this.outgoing ?? this.audio).volume = this.level();
   }
 
   private level(): number {
@@ -489,8 +495,8 @@ export class MusicBus {
   }
 
   noteCombatActivity(): void {
+    // syncFromWorld picks the district's arrangement after processing gunfire.
     this.actionUntil = performance.now() + ACTION_HOLD_MS;
-    this.setGameMood("action");
   }
 
   isActionHeld(): boolean {
@@ -500,6 +506,7 @@ export class MusicBus {
   syncFromWorld(state: {
     inSafeZone: boolean;
     instancedMission: boolean;
+    shootout?: boolean;
     combatFx: boolean;
     districtId?: string;
     dialogue?: boolean;
@@ -511,7 +518,16 @@ export class MusicBus {
     }
     if (state.combatFx) this.noteCombatActivity();
     const action = this.isActionHeld() || !state.inSafeZone || state.instancedMission;
-    this.setGameMood(action ? "action" : state.districtId === "sunset" ? "sunset" : "explore");
+    const district = state.districtId;
+    if (state.shootout) {
+      // The Rex keeps its arrangement through the countdown and intermissions.
+      this.setGameMood("repo");
+    } else if (action) {
+      const west = district === "downtown" || district === "war_fringe" || district === "war_deep";
+      this.setGameMood(west && !state.instancedMission ? "repo" : "action");
+    } else {
+      this.setGameMood(district === "sunset" ? "sunset" : district === "neon_edge" ? "neon" : "explore");
+    }
   }
 
   stop(): void {
@@ -535,24 +551,67 @@ export class MusicBus {
     }
 
     cancelAnimationFrame(this.fadeRaf);
+    this.fadeRaf = 0;
     // Crossing back over a boundary mid-fade reverses the mix in place.
     const back = this.outgoing?.src.endsWith(src) ? this.outgoing : null;
-    if (!back) this.dispose(this.outgoing);
-    this.outgoing = this.audio;
-    this.audio = back ?? new Audio(src);
-    this.audio.loop = true;
-    if (!back) this.audio.volume = 0;
-    const incoming = this.audio;
+    if (!back && this.outgoing && this.audio?.volume === 0) {
+      // A third scene arrived while the second was still buffering.
+      this.dispose(this.audio);
+    } else {
+      if (!back) this.dispose(this.outgoing);
+      this.outgoing = this.audio;
+    }
+    const out = this.outgoing;
+    const incoming = back ?? new Audio(src);
+    this.audio = incoming;
+    incoming.loop = true;
+    if (!back) incoming.volume = 0;
+    const paired = !!out && (
+      (src === EXPLORE_TRACK && out.src.endsWith(REPO_TRACK)) ||
+      (src === REPO_TRACK && out.src.endsWith(EXPLORE_TRACK))
+    );
+    // Seek while silent. If buffering took appreciable time, catch up once
+    // playback starts. Never restart the outgoing track on a quick reversal.
+    if (paired && !back) incoming.currentTime = out.currentTime;
+    const begin = () => {
+      incoming.onplaying = null;
+      if (incoming !== this.audio || this.muted || document.hidden) return;
+      if (!out || out.paused) this.fade(0);
+      else if (paired && !back) this.alignAndFade(incoming, out);
+      else this.fade(paired ? PAIR_FADE_MS : ms, paired);
+    };
+    if (!back && out && !out.paused && ms > 0) incoming.onplaying = begin;
+    else begin();
     void incoming.play().catch(() => {
       if (incoming !== this.audio || this.muted || document.hidden) return;
-      this.pause();
+      cancelAnimationFrame(this.fadeRaf);
+      this.fadeRaf = 0;
       this.dispose(incoming);
-      this.audio = null;
+      this.audio = this.outgoing;
+      this.outgoing = null;
+      if (this.audio) this.audio.volume = this.level();
     });
-    this.fade(this.outgoing && !this.outgoing.paused ? ms : 0);
   }
 
-  private fade(ms: number): void {
+  private alignAndFade(incoming: HTMLAudioElement, out: HTMLAudioElement): void {
+    if (Math.abs(incoming.currentTime - out.currentTime) > 0.012) incoming.currentTime = out.currentTime;
+    // "playing" can precede actual decoder output by several frames.
+    // Measure that delay on the silent deck, then compensate once.
+    const started = performance.now();
+    const align = (now: number) => {
+      if (now - started < 110) {
+        this.fadeRaf = requestAnimationFrame(align);
+        return;
+      }
+      const length = incoming.duration;
+      const lag = (out.currentTime - incoming.currentTime + length) % length;
+      if (lag > 0.012 && lag < 0.24) incoming.currentTime = (out.currentTime + lag) % length;
+      this.fade(PAIR_FADE_MS, true);
+    };
+    this.fadeRaf = requestAnimationFrame(align);
+  }
+
+  private fade(ms: number, paired = false): void {
     cancelAnimationFrame(this.fadeRaf);
     const incoming = this.audio!;
     const start = incoming.volume;
@@ -561,10 +620,10 @@ export class MusicBus {
     const t0 = performance.now();
     const step = (now: number) => {
       const t = ms > 0 ? Math.min(1, Math.max(0, (now - t0) / ms)) : 1;
-      // Equal power for unrelated music material. Ramp dialogue gain more gently.
-      const k = out ? Math.sin(t * Math.PI / 2) : t;
+      // A linear fade avoids doubling shared instruments in the two cuts.
+      const k = out && !paired ? Math.sin(t * Math.PI / 2) : t;
       incoming.volume = start + (this.level() - start) * k;
-      if (out) out.volume = tail * Math.cos(t * Math.PI / 2);
+      if (out) out.volume = tail * (paired ? 1 - t : Math.cos(t * Math.PI / 2));
       if (t < 1) this.fadeRaf = requestAnimationFrame(step);
       else {
         this.fadeRaf = 0;
@@ -580,11 +639,15 @@ export class MusicBus {
     this.fadeRaf = 0;
     this.dispose(this.outgoing);
     this.outgoing = null;
-    this.audio?.pause();
+    if (this.audio) {
+      this.audio.onplaying = null;
+      this.audio.pause();
+    }
   }
 
   private dispose(el: HTMLAudioElement | null): void {
     if (!el) return;
+    el.onplaying = null;
     el.pause();
     el.removeAttribute("src");
     el.load();

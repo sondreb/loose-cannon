@@ -1,7 +1,14 @@
 # Implementation Status
 
-Last updated: 2026-12-20 (Sunset Mile, Breakwater and The Dead Line)
+Last updated: 2026-12-20 (camera, Double Feature and Second Mortgage)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Camera and the REX (2026-12-20)
+
+- **Zoom** with the wheel, trackpad, +/− or a two-finger pinch. Home restores 1× outdoors or fits the room indoors. Outdoor range is 0.65–2×. The camera tracks the crew in world coordinates and applies zoom in one transform. Street geometry stays cached in 8×8 blocks through a zoom. The 3D crew viewer now smooths wheel and button input too.
+- **Play Double Feature** by clicking the REX marquee or choosing REX Shootout on a safe street with a solo crew and no active job. Tap or click a rival in a red ring to start each round. Take $100 after Late Fees, risk it for $350 against the Usher brothers or beat the Director for $900 total. Wounds, ammo use and dead goons carry forward. Quitting forfeits the take. A wipe costs pocket cash and carried gear. Your Crash Pad stash survives.
+- **Presentation** includes a projected [poster](../packages/client/public/art/double-feature.webp) with [prompt and provenance](../scripts/art/double-feature.json), velvet curtains and footlights inside the REX. Moving headlights, window light, marquee bulbs, wet reflections and cached harbor detail animate the streets. Combat effects stay inside their own room.
+- **Test** with `npm run test:rex` and `npm run test:rex -- --mobile` against local Vite and the game server. Both sample the camera transform, exercise targeting and play through cash-out, replay and forfeit. The phone test uses emulated multi-touch.
 
 ## East side expansion (2026-12-20)
 
@@ -413,8 +420,13 @@ Shared `gangs.ts` profiles keyed by map spawn id — server applies on spawn/res
 | Track | File | When |
 |-------|------|------|
 | Title | `/music/rain-city-ledger.mp3` | Login / splash (after first gesture) |
-| Explore | `/music/neon-blackout.mp3` | Safe streets / hub |
-| Action | `/music/neon-heist-run.mp3` | War zone, instanced jobs, combat hold (~14s after last bang) |
+| Second Mortgage | `/music/second-mortgage.mp3` | Downtown and safe interiors |
+| Second Mortgage · Repo Mix | `/music/second-mortgage-repo.mp3` | Western war zone, western combat hold and all REX rounds |
+| Neon Blackout | `/music/neon-blackout.mp3` | Neon Edge |
+| Sunset Mile | `/music/sunset-mile.mp3` | Sunset Mile |
+| Neon Heist Run | `/music/neon-heist-run.mp3` | Private contract raids and other combat zones |
+
+Both [Second Mortgage arrangements](../scripts/audio/second-mortgage.ts) run 48 bars (105.984 seconds). They crossfade at matching positions. The static client supports MP3 byte-range requests for seeking.
 
 - Volume **~0.12** (under SFX ~0.55 / voice ~0.85); crossfade title→game and explore↔action  
 - Settings → **Music** mute persists (`lc_audio_v1`); autoplay unlock on pointer/key  
@@ -422,7 +434,7 @@ Shared `gangs.ts` profiles keyed by map spawn id — server applies on spawn/res
 
 ## Next for overseer (priority)
 
-The requested M6/M7 city and story extension is implemented. Gather player feedback on travel, risk versus reward at the pier, physical phone performance and the listening mix. M8 remains deferred.
+The requested M6/M7 city, camera and REX extensions are implemented. Gather player feedback on zoom, shootout difficulty, phone performance and the listening mix. M8 remains deferred.
 
 ## Known bugs / polish debt
 

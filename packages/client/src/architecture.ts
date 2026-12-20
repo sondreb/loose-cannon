@@ -12,6 +12,7 @@ export async function loadArchitecture(): Promise<void> {
     try {
       const texture = await Assets.load<Texture>(`/art/facades/${kind}-v1.png`);
       texture.source.scaleMode = "linear";
+      texture.source.autoGenerateMipmaps = true;
       facades.set(kind, texture);
     } catch (error) { console.warn(`[architecture] ${kind} fallback`, error); }
   }));

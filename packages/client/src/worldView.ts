@@ -25,6 +25,8 @@ import {
   type WorldSnapshot,
 } from "@loose-cannon/shared";
 import { Application, Container, Graphics, Sprite, Text } from "pixi.js";
+import { easeZoom } from "./zoom";
+import { drawRex, loadRex } from "./rexRoom";
 import { Storefronts } from "./storefronts";
 import { StreetMotion, drawRoadPaint, drawPier } from "./streetMotion";
 import { loadModelSprites, modelCrewSkin, modelUnitTexture, modelPropTexture, modelPropStyle, MODEL_UNIT_ANCHOR_Y, MODEL_UNIT_SPRITE_H } from "./modelSprites";
@@ -196,10 +198,10 @@ export type HoverTarget =
   | null;
 
 const MIN_ZOOM = 0.65;
-const MAX_ZOOM = 1.4;
+const MAX_ZOOM = 2;
 /** Interiors can zoom in tighter so the whole room fills the view */
 const MAX_INTERIOR_ZOOM = 2.15;
-const ZOOM_STEP = 0.08;
+const BLOCK = 8; // tiles per cached outdoor block
 
 export class WorldView {
   app: Application;
@@ -231,8 +233,10 @@ export class WorldView {
   private propSprites = new Map<string, Sprite>();
   /** Quick tile type lookup for roads/crosswalks */
   private tileTypeAt = new Map<string, string>();
-  private camX = 0;
-  private camY = 0;
+  private focusX = 0;
+  private focusY = 0;
+  private snapCamera = true;
+  private pinchZoom = false;
   private followX = 0;
   private followY = 0;
   private zoom = 1;
@@ -252,9 +256,14 @@ export class WorldView {
   private frame = 0;
   /** Brief camera shake from nearby combat */
   private shake = 0;
-  private mapCamCellX = Number.NaN;
-  private mapCamCellY = Number.NaN;
-  private mapZoomCell = -1;
+  private terrain = new Container();
+  private terrainKey = "";
+  private roadPaint = new Graphics();
+  private blocks = new Map<string, { gfx: Graphics; sx: number; sy: number }>();
+  private viewportX = NaN;
+  private viewportY = NaN;
+  private viewportW = 0;
+  private viewportH = 0;
   private mapRedrawPending = false;
   private buildingLabelPool: Text[] = [];
   /** Remember outdoor zoom when entering a building */
@@ -287,6 +296,7 @@ export class WorldView {
     // Load painted goons / props / world textures (non-blocking if fail → procedural fallback)
     await Promise.all([
       loadModelSprites().catch(() => undefined),
+      loadRex().catch(() => undefined),
       loadArchitecture().catch(() => undefined),
       loadGameSprites().catch(() => undefined),
       loadWorldTextures().catch(() => undefined),
@@ -299,16 +309,16 @@ export class WorldView {
       this.mapLayer,
       this.streetLights.ground,
       this.street.traffic,
+      this.propGfx,
       this.buildingLayer,
       this.storefronts.layer,
-      this.propGfx,
       this.propSpriteLayer,
       this.entityLayer,
       this.streetLights.air,
       this.street.markers,
       this.overlayLayer,
     );
-    this.mapLayer.addChild(this.tileGfx, this.street.wake);
+    this.mapLayer.addChild(this.tileGfx, this.terrain, this.roadPaint, this.street.wake);
     this.buildingLayer.addChild(this.buildingGfx);
     this.unitSpriteLayer.sortableChildren = true;
     this.entityLayer.addChild(
@@ -327,7 +337,7 @@ export class WorldView {
       const dt = Math.min(0.05, followDt);
       this.time += dt;
       this.frame++;
-      this.tickFx(dt);
+      this.tickFx(Math.min(.1, followDt));
       this.stepPrediction(dt);
       this.interpolateLocals(followDt);
       this.interpolateRemotes(followDt);
@@ -336,6 +346,15 @@ export class WorldView {
       if (this.mapRedrawPending && this.lastSnap) {
         this.drawMapViewport(this.lastSnap);
         this.mapRedrawPending = false;
+      } else if (this.blocks.size) {
+        // The first frame uploads new geometry. Afterwards skip drawing blocks
+        // beyond the viewport, allowing for lamp posts above the ground.
+        const halfW = this.app.screen.width / (2 * this.zoom) + BLOCK * TILE_W / 2 + 40;
+        const halfH = this.app.screen.height / (2 * this.zoom) + BLOCK * TILE_H / 2 + 100;
+        for (const block of this.blocks.values()) {
+          block.gfx.renderable = Math.abs(block.sx - this.focusX) <= halfW &&
+            Math.abs(block.sy - this.focusY) <= halfH;
+        }
       }
       if (this.lastSnap) {
         this.storefronts.layer.visible = !this.lastSnap.you.insideBuildingId;
@@ -422,18 +441,23 @@ export class WorldView {
     return indoors ? MAX_INTERIOR_ZOOM : MAX_ZOOM;
   }
 
-  /** Smooth zoom toward target (clamped). Positive = zoom in. Works outdoors and indoors. */
+  /** Wheel and key steps are proportional at every magnification. */
   adjustZoom(delta: number): void {
-    // User override — stop auto-fit lock so wheel/buttons stick inside buildings
-    this.interiorZoomLocked = false;
-    const maxZ = this.maxZoomNow();
-    this.zoomTarget = Math.min(maxZ, Math.max(MIN_ZOOM, this.zoomTarget + delta));
+    this.interiorZoomLocked = this.pinchZoom = false;
+    this.zoomTarget = Math.min(this.maxZoomNow(), Math.max(MIN_ZOOM, this.zoomTarget * Math.exp(delta)));
   }
 
-  setZoom(z: number): void {
+  /** Apply pinch input on the next render, atomically with the projection. */
+  setZoom(z: number): number {
     this.interiorZoomLocked = false;
-    const maxZ = this.maxZoomNow();
-    this.zoomTarget = Math.min(maxZ, Math.max(MIN_ZOOM, z));
+    this.pinchZoom = true;
+    return this.zoomTarget = Math.min(this.maxZoomNow(), Math.max(MIN_ZOOM, z));
+  }
+
+  resetZoom(): void {
+    this.pinchZoom = false;
+    this.interiorZoomLocked = !!this.lastSnap?.you.insideBuildingId;
+    if (!this.interiorZoomLocked) this.zoomTarget = 1;
   }
 
   getHover(): HoverTarget {
@@ -902,13 +926,19 @@ export class WorldView {
     const prevInside = this.lastSnap?.you.insideBuildingId ?? null;
     const nextInside = snap.you.insideBuildingId ?? null;
     const layerChanged = prevInside !== nextInside;
+    const restaged = snap.shootout?.wave !== this.lastSnap?.shootout?.wave;
+    if (layerChanged || restaged) {
+      this.fx.length = 0;
+      this.shake = 0;
+      this.hover = null;
+    }
 
     this.lastSnap = snap;
     this.localPosseId = snap.you.posseId;
 
     if (snap.fx?.length) this.applyCombatFx(snap.fx);
 
-    if (layerChanged) {
+    if (layerChanged || restaged) {
       // Drop all local prediction so we don't keep sliding
       this.moveMarker = null;
       for (const v of this.visuals.values()) {
@@ -928,12 +958,7 @@ export class WorldView {
       if (layerChanged) {
         this.followX = me.x;
         this.followY = me.y;
-        // Hard-snap camera too so the room appears immediately
-        const { sx, sy } = worldToScreen(me.x, me.y);
-        const w = this.app.screen.width;
-        const h = this.app.screen.height;
-        this.camX = sx - w / (2 * this.zoom);
-        this.camY = sy - h / (2 * this.zoom);
+        this.snapCamera = true;
       } else {
         const v = this.visuals.get(me.id);
         this.followX = v?.predicted ? v.x : me.x;
@@ -962,7 +987,7 @@ export class WorldView {
           lastServerY: u.y,
         };
         this.visuals.set(u.id, v);
-      } else if (layerChanged) {
+      } else if (layerChanged || restaged) {
         // Instant spawn at interior / exterior — no interpolate path
         v.x = u.x;
         v.y = u.y;
@@ -1026,6 +1051,8 @@ export class WorldView {
           gl.destroy();
           this.labelPool.delete(id + ":g");
         }
+        const role = this.labelPool.get(id + ":role");
+        if (role) { role.destroy(); this.labelPool.delete(id + ":role"); }
         const spr = this.unitSprites.get(id);
         if (spr) {
           spr.destroy();
@@ -1037,8 +1064,7 @@ export class WorldView {
     const key = `${snap.mapRevision}:${snap.you.insideBuildingId ?? "out"}`;
     if (key !== this.mapBuiltFor && this.cachedFloors?.length) {
       this.mapBuiltFor = key;
-      this.mapCamCellX = Number.NaN;
-      this.mapCamCellY = Number.NaN;
+      this.snapCamera = true;
       this.mapRedrawPending = true;
       this.drawBuildings(snap);
       this.drawProps(snap.props ?? []);
@@ -1219,8 +1245,22 @@ export class WorldView {
     const insideB = this.getInteriorBuilding(snap);
     const bounds = insideB ? this.interiorBounds(insideB) : null;
     const { sx: camSx, sy: camSy } = worldToScreen(this.followX, this.followY);
-    const halfW = (this.app.screen.width / this.zoom) * 0.7 + TILE_W * 12;
-    const halfH = (this.app.screen.height / this.zoom) * 0.7 + TILE_H * 14;
+    // Keep one full zoom-out in reserve. Walking only builds the newly exposed
+    // blocks. Never tessellate a street in response to a wheel or pinch event.
+    this.viewportX = camSx;
+    this.viewportY = camSy;
+    this.viewportW = this.app.screen.width;
+    this.viewportH = this.app.screen.height;
+    const halfW = this.viewportW / (2 * MIN_ZOOM) + 200;
+    const halfH = this.viewportH / (2 * MIN_ZOOM) + 200;
+    const key = this.mapBuiltFor + "|" + this.lastLightKey;
+    if (this.terrainKey !== key) {
+      for (const block of this.blocks.values()) block.gfx.destroy();
+      this.blocks.clear();
+      this.terrainKey = key;
+      this.roadPaint.clear();
+      if (!insideB) drawRoadPaint(this.roadPaint, 0, 0, Infinity);
+    }
 
     // ——— Indoor: full-room view, outdoors completely hidden ———
     if (insideB && bounds) {
@@ -1228,6 +1268,7 @@ export class WorldView {
       g.rect(camSx - halfW * 1.2, camSy - halfH * 1.2, halfW * 2.4, halfH * 2.4);
       g.fill({ color: 0x12101c });
 
+      if (snap.shootout) return;
       const pad = 1;
       const x0 = bounds.x0 - pad;
       const y0 = bounds.y0 - pad;
@@ -1273,47 +1314,50 @@ export class WorldView {
     g.fill({ color: base });
 
     this.street.drawWater(g, this.look);
-    // Spatial cull in WORLD space (never scan the full map every redraw —
-    // that tanked FPS / made movement stutter in the deep south).
-    // Iso: screen distance ≈ (Δx+Δy)*TILE_H/2; use a generous tile radius from camera.
-    const tileR = Math.ceil(
-      Math.max(halfW / (TILE_W * 0.45), halfH / (TILE_H * 0.45)) + 4,
-    );
-    const x0 = Math.floor(this.followX - tileR);
-    const x1 = Math.ceil(this.followX + tileR);
-    const y0 = Math.floor(this.followY - tileR);
-    const y1 = Math.ceil(this.followY + tileR);
+    const radius = Math.ceil(halfW / TILE_W + halfH / TILE_H);
+    const keep = new Set<string>();
+    const bx0 = Math.max(0, Math.floor((this.followX - radius) / BLOCK) * BLOCK);
+    const by0 = Math.max(0, Math.floor((this.followY - radius) / BLOCK) * BLOCK);
+    const bx1 = Math.min(snap.mapWidth, this.followX + radius);
+    const by1 = Math.min(snap.mapHeight, this.followY + radius);
+    for (let by = by0; by < by1; by += BLOCK) {
+      for (let bx = bx0; bx < bx1; bx += BLOCK) {
+        const p = worldToScreen(bx + BLOCK / 2, by + BLOCK / 2);
+        if (Math.abs(p.sx - camSx) > halfW + BLOCK * TILE_W / 2 ||
+            Math.abs(p.sy - camSy) > halfH + BLOCK * TILE_H / 2) continue;
+        const id = bx + "," + by;
+        keep.add(id);
+        if (this.blocks.has(id)) continue;
+        const block = new Graphics();
+        this.blocks.set(id, { gfx: block, ...p });
+        this.terrain.addChild(block);
+        this.drawBlock(block, bx, by);
+      }
+    }
+    for (const [id, block] of this.blocks) {
+      if (keep.has(id)) continue;
+      block.gfx.destroy();
+      this.blocks.delete(id);
+    }
+  }
 
-    const inViewScreen = (x: number, y: number): boolean => {
-      const p = worldToScreen(x + 0.5, y + 0.5);
-      return Math.abs(p.sx - camSx) < halfW && Math.abs(p.sy - camSy) < halfH;
-    };
-
-    for (let y = y0; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) {
+  private drawBlock(g: Graphics, bx: number, by: number): void {
+    for (let y = by; y < by + BLOCK; y++) {
+      for (let x = bx; x < bx + BLOCK; x++) {
         const type = this.tileType(x, y);
         if (!type || type === "void") continue;
-        // Interiors live off-map on rim tiles — skip outdoor draws of indoor shells
-        if (!inViewScreen(x, y)) continue;
         if (type === "floor" || type === "bar" || type === "shop" || type === "hospital" || type === "gym") {
           this.drawGroundTile(g, x, y, "parking");
-          continue;
-        }
-        if (x >= QUAY_X && type === "parking") {
+        } else if (x >= QUAY_X && type === "parking") {
           drawPier(g, x, y, this.look);
-          continue;
-        }
-        if (type === "wall") {
-          this.drawGroundTile(g, x, y, "sidewalk");
         } else {
-          this.drawGroundTile(g, x, y, type);
-        }
-        if (type === "road" || type === "sidewalk" || type === "parking" || type === "grass") {
-          this.drawStreetDressing(g, x, y, type);
+          this.drawGroundTile(g, x, y, type === "wall" ? "sidewalk" : type);
+          if (type === "road" || type === "sidewalk" || type === "parking" || type === "grass") {
+            this.drawStreetDressing(g, x, y, type);
+          }
         }
       }
     }
-    drawRoadPaint(g, this.followX, this.followY, tileR);
   }
 
   /**
@@ -2025,6 +2069,7 @@ export class WorldView {
     const bounds = this.interiorBounds(b);
     if (!bounds) return;
 
+    if (snap.shootout) return drawRex(this.buildingGfx, bounds);
     const kind = b.kind ?? "";
     const isTwister = b.id === "club_neon" || kind === "club" || /titty|twister/i.test(b.name);
     if (isTwister) this.drawClubInteriorDecor(bounds);
@@ -2841,6 +2886,15 @@ export class WorldView {
     for (const b of snap.buildings) {
       const visual = this.buildingVisuals.get(b.id);
       if (!visual || !leader) continue;
+      if (b.ex0 != null && b.ey0 != null && b.ex1 != null && b.ey1 != null) {
+        const hw = this.app.screen.width / (2 * this.zoom) + 160;
+        const hh = this.app.screen.height / (2 * this.zoom) + 160;
+        visual.visible = (b.ex0-b.ey1-1)*TILE_W/2 < this.focusX+hw &&
+          (b.ex1+1-b.ey0)*TILE_W/2 > this.focusX-hw &&
+          (b.ex0+b.ey0)*TILE_H/2 - buildingHeight(b) < this.focusY+hh &&
+          (b.ex1+b.ey1+2)*TILE_H/2 > this.focusY-hh;
+        if (!visual.visible) continue;
+      }
       const farDoor = (b.ey0 != null && b.doorY <= b.ey0) || (b.ex0 != null && b.doorX <= b.ex0);
       const nearDoor = farDoor && Math.hypot(leader.x - b.doorX, leader.y - b.doorY) < 6;
       const behind = this.projectedBuildingContains(b, leader.x, leader.y);
@@ -3091,14 +3145,6 @@ export class WorldView {
     for (const [id, spr] of this.unitSprites) {
       if (!used.has(id)) spr.visible = false;
     }
-
-    const sel = snap.units.find((u) => u.id === snap.you.selectedUnitId);
-    if (sel?.alive) {
-      const v = this.visuals.get(sel.id) ?? sel;
-      const { sx, sy } = worldToScreen(v.x, v.y);
-      g.circle(sx, sy + 12, 12);
-      g.stroke({ color: 0xffcc33, width: 1.5, alpha: 0.7 });
-    }
   }
 
   private drawHoverOverlay(snap: WorldSnapshot): void {
@@ -3106,7 +3152,7 @@ export class WorldView {
     g.clear();
     const tip = this.labelPool.get("hoverTip");
     if (tip) tip.visible = false;
-    if (!this.hover) return;
+    if (!this.hover || (snap.shootout && matchMedia("(pointer: coarse)").matches)) return;
 
     const pulse = 0.55 + Math.sin(this.time * 6) * 0.3;
 
@@ -3118,11 +3164,9 @@ export class WorldView {
       const mine = u.posseId === snap.you.posseId;
       const isNpc = u.kind === "npc";
       const col = mine ? 0xffe080 : isNpc ? 0x60d0ff : 0xff6060;
-      g.circle(sx, sy + 10, 16 + Math.sin(this.time * 5) * 2);
+      g.ellipse(sx, sy + 6, 19, 9);
       g.stroke({ color: col, width: 2, alpha: pulse });
-      g.circle(sx, sy + 10, 5);
-      g.fill({ color: col, alpha: 0.25 });
-      this.showHoverTip(sx, sy - 48, `${this.hover.label} — ${this.hover.action}`, col);
+      if (!snap.shootout) this.showHoverTip(sx, sy - 98, `${this.hover.label} — ${this.hover.action}`, col);
     } else if (this.hover.kind === "building") {
       const b =
         snap.buildings.find((x) => x.id === this.hover!.id) ??
@@ -3355,7 +3399,7 @@ export class WorldView {
 
     // Team / threat rings under feet (aligned with contact shadow)
     if (isNpc && !mine && !isDancer) {
-      g.circle(sx, baseSy + 5, 13);
+      g.ellipse(sx, baseSy + 5, 14, 6);
       g.stroke({ color: 0x60e0ff, width: 1.2, alpha: 0.35 + Math.sin(this.time * 3 + u.x) * 0.1 });
     }
     if (isDancer) {
@@ -3366,13 +3410,20 @@ export class WorldView {
       g.circle(sx, baseSy + 5, 14);
       g.stroke({ color: 0xff60c0, width: 1.2, alpha: 0.45 + glow });
     }
-    if (!mine && !isNpc && (posse?.hostile || threat >= 2)) {
-      g.circle(sx, baseSy + 5, 14);
-      g.stroke({ color: 0xff4060, width: 1.4, alpha: 0.4 });
+    if (!mine && !isNpc && (snap.shootout || posse?.hostile || threat >= 2)) {
+      if (snap.shootout) {
+        const radius = 19 + Math.sin(this.time * 5) * 2;
+        g.ellipse(sx, baseSy + 6, radius, radius * .45).fill({ color: 0xf71330, alpha: .25 });
+        g.ellipse(sx, baseSy + 6, radius, radius * .45).stroke({ color: 0xff5447, width: 2 });
+      } else {
+        g.circle(sx, baseSy + 5, 14);
+        g.stroke({ color: 0xff4060, width: 1.4, alpha: 0.4 });
+      }
     }
     if (mine) {
-      g.ellipse(sx, baseSy + 6, 12, 4.5);
-      g.stroke({ color: 0xffe080, width: 1.2, alpha: 0.35 });
+      const selected = u.id === snap.you.selectedUnitId;
+      g.ellipse(sx, baseSy + 6, selected ? 16 : 12, selected ? 7 : 5);
+      g.stroke({ color: selected ? 0xffcc33 : 0xffe080, width: selected ? 1.8 : 1.2, alpha: selected ? .92 : .46 });
     }
 
     // Weapon range ring — selected unit when fighting or outdoors in war zone
@@ -3386,7 +3437,7 @@ export class WorldView {
         !!posse?.hostile ||
         snap.you.action === "ENGAGING" ||
         snap.you.action === "ASSASSINATE" ||
-        (snap.mission?.instanced ?? false);
+        !!snap.shootout || !!snap.mission?.instanced;
       const warOutdoor =
         !snap.you.insideBuildingId &&
         !isSafeWorldPos(u.x, u.y, snap.you.insideBuildingId);
@@ -3419,7 +3470,7 @@ export class WorldView {
       }
       if (spr.texture !== tex) spr.texture = tex;
       spr.anchor.set(0.5, modelTex ? MODEL_UNIT_ANCHOR_Y : 0.98);
-      const targetH = modelTex ? MODEL_UNIT_SPRITE_H : isDancer ? DANCER_SPRITE_H : UNIT_SPRITE_H;
+      const targetH = modelTex ? (snap.shootout ? 94 : MODEL_UNIT_SPRITE_H) : isDancer ? DANCER_SPRITE_H : UNIT_SPRITE_H;
       const scale = targetH / Math.max(1, tex.height);
       // Dancers: slight idle sway / hip roll (keep feet planted — no walk bob)
       const danceSway = isDancer ? Math.sin(this.time * 2.8 + u.x) * 2.2 : 0;
@@ -3440,7 +3491,8 @@ export class WorldView {
       else if (isNpc) spr.tint = mulTint(0xe8f4ff, lightTint);
       else if (posse?.hostile) spr.tint = mulTint(0xffd0d0, lightTint);
       else spr.tint = mulTint(0xffffff, lightTint);
-      bh = targetH * 0.85;
+      // The baked model contains transparent headroom. Anchor the gauges to the figure.
+      bh = targetH * (modelTex ? .5 : .85);
       used.add(u.id);
     } else {
       // Hide any stale sprite
@@ -3542,14 +3594,14 @@ export class WorldView {
     if (modelTex && u.weapon !== "pistol") this.drawWeapon(g, sx + flip * 4, baseSy - 17, u.weapon, mine, vis.facing);
 
     // Threat pips / HP / labels (shared)
-    if (threat > 0 && !isNpc) {
+    if (threat > 0 && !isNpc && !snap.shootout) {
       for (let i = 0; i < threat; i++) {
         g.rect(sx - threat * 3 + i * 6, sy - bh - 14, 4, 3);
         g.fill({ color: i < 3 ? 0x60c080 : 0xffcc33 });
       }
     }
 
-    if (u.health < u.maxHealth || posse?.hostile) {
+    if (snap.shootout || u.health < u.maxHealth || posse?.hostile) {
       g.rect(sx - 14, sy - bh - 18, 28, 3.5);
       g.fill({ color: 0x1a1a1a });
       g.rect(sx - 14, sy - bh - 18, 28 * Math.max(0, u.health / u.maxHealth), 3.5);
@@ -3558,7 +3610,7 @@ export class WorldView {
 
     // Indoors: hide own-posse name tags — small rooms get unreadable with 4 labels
     const hideOwnNameIndoors = mine && !!snap.you.insideBuildingId;
-    const name = u.name.split(" ")[0] ?? u.name;
+    const name = snap.shootout ? u.name : u.name.split(" ")[0] ?? u.name;
     let lab = this.labelPool.get(u.id);
     if (!lab) {
       lab = new Text({
@@ -3579,14 +3631,14 @@ export class WorldView {
     } else {
       lab.visible = true;
       if (lab.text !== name) lab.text = name;
-      lab.style.fill = mine ? 0xffe080 : isNpc ? 0x90d8ff : threat >= 3 ? 0xffa0a0 : 0xe8e8e8;
+      lab.style.fill = mine ? 0xffe080 : isNpc ? 0x90d8ff : snap.shootout || threat >= 3 ? 0xffa0a0 : 0xe8e8e8;
       lab.x = sx - lab.width / 2;
       lab.y = sy - bh - 32;
       used.add(u.id);
     }
 
     // AI combat role badge (RUSH / HOLD / FLEE) when hostile
-    if (!mine && !isNpc && u.aiRole && (posse?.hostile || threat >= 1)) {
+    if (!snap.shootout && !mine && !isNpc && u.aiRole && (posse?.hostile || threat >= 1)) {
       const rid = u.id + ":role";
       const rtxt = aiRoleLabel(u.aiRole);
       let rl = this.labelPool.get(rid);
@@ -3613,7 +3665,7 @@ export class WorldView {
       used.add(rid);
     }
 
-    if (!mine && !isNpc && (threat >= 2 || u.armor !== "none" || u.aiRole)) {
+    if (!snap.shootout && !mine && !isNpc && (threat >= 2 || u.armor !== "none" || u.aiRole)) {
       const gid = u.id + ":g";
       const gtxt = `${u.weapon}${u.armor !== "none" ? " · " + u.armor : ""}`;
       let gl = this.labelPool.get(gid);
@@ -3633,9 +3685,10 @@ export class WorldView {
     }
 
     if (mine && u.id === snap.you.selectedUnitId) {
-      g.moveTo(sx, sy - bh - 38);
-      g.lineTo(sx - 5, sy - bh - 31);
-      g.lineTo(sx + 5, sy - bh - 31);
+      const top = sy - bh - (hideOwnNameIndoors ? 20 : 31);
+      g.moveTo(sx, top);
+      g.lineTo(sx - 5, top - 7);
+      g.lineTo(sx + 5, top - 7);
       g.closePath();
       g.fill({ color: 0xffcc33 });
     }
@@ -3651,19 +3704,25 @@ export class WorldView {
   ): void {
     const range = WEAPONS[weapon]?.range ?? 4;
     // Approximate isometric ellipse from world-radius samples
-    const steps = 28;
-    const pts: Array<{ sx: number; sy: number }> = [];
+    const steps = 64;
+    const room = this.lastSnap && this.getInteriorBuilding(this.lastSnap);
+    const bounds = room && this.interiorBounds(room);
+    let drawing = false, visible = false;
     for (let i = 0; i <= steps; i++) {
       const a = (i / steps) * Math.PI * 2;
-      const p = worldToScreen(wx + Math.cos(a) * range, wy + Math.sin(a) * range);
-      pts.push(p);
+      const x = wx + Math.cos(a) * range, y = wy + Math.sin(a) * range;
+      if (bounds && (x < bounds.x0 || x > bounds.x1 + 1 || y < bounds.y0 || y > bounds.y1 + 1)) {
+        drawing = false;
+        continue;
+      }
+      const p = worldToScreen(x, y);
+      if (drawing) {
+        g.lineTo(p.sx, p.sy);
+        visible = true;
+      } else g.moveTo(p.sx, p.sy);
+      drawing = true;
     }
-    if (pts.length < 2) return;
-    g.moveTo(pts[0]!.sx, pts[0]!.sy);
-    for (let i = 1; i < pts.length; i++) {
-      g.lineTo(pts[i]!.sx, pts[i]!.sy);
-    }
-    g.closePath();
+    if (!visible) return;
     const col =
       weapon === "shotgun" || weapon === "pipe" || weapon === "switchblade"
         ? 0xff8060
@@ -3903,8 +3962,14 @@ export class WorldView {
 
   private interiorFit(bounds: { x0: number; y0: number; x1: number; y1: number }): number {
     const span = bounds.x1 - bounds.x0 + bounds.y1 - bounds.y0 + 2;
-    const mobile = this.app.screen.width <= 700;
+    const mobile = this.app.screen.width <= 900;
     const availableW = this.app.screen.width - (mobile ? 32 : 330);
+    if (this.lastSnap?.shootout) {
+      const roomW = span * TILE_W / 2;
+      const roomH = span * TILE_H / 2 + 202;
+      return Math.max(MIN_ZOOM, Math.min(MAX_INTERIOR_ZOOM, (availableW+8) / roomW,
+        (this.app.screen.height - (mobile ? 244 : 162)) / roomH));
+    }
     const availableH = this.app.screen.height - (mobile ? 330 : 180);
     return Math.max(MIN_ZOOM, Math.min(MAX_INTERIOR_ZOOM, availableW / (span * TILE_W / 2 + 54), availableH / (span * TILE_H / 2 + 110)));
   }
@@ -3915,67 +3980,45 @@ export class WorldView {
     const bounds = insideB ? this.interiorBounds(insideB) : null;
     const indoors = !!(insideB && bounds);
 
-    // Enter / leave interior: suggest a room fit once, restore outdoor zoom on exit.
-    // Do NOT re-lock every frame — player can scroll-zoom indoors like outdoors.
-    if (indoors && !this.wasInside) {
-      this.outdoorZoomTarget = this.zoomTarget;
+    const w = this.app.screen.width;
+    const h = this.app.screen.height;
+    if (indoors && this.snapCamera) {
+      if (!this.wasInside) this.outdoorZoomTarget = this.zoomTarget;
       this.interiorZoomLocked = true;
-      this.zoomTarget = this.interiorFit(bounds!);
-      this.mapRedrawPending = true;
     } else if (!indoors && this.wasInside) {
       this.interiorZoomLocked = false;
-      this.zoomTarget = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, this.outdoorZoomTarget));
-      this.mapRedrawPending = true;
+      this.zoomTarget = this.outdoorZoomTarget;
     }
     this.wasInside = indoors;
 
-    // Indoors: soft-frame room center (player can still pan via follow blend)
-    if (indoors && bounds) {
-      const rcx = (bounds.x0 + bounds.x1 + 1) / 2;
-      const rcy = (bounds.y0 + bounds.y1 + 1) / 2;
-      this.followX = rcx * 0.72 + this.followX * 0.28;
-      this.followY = rcy * 0.72 + this.followY * 0.28;
-      // One-shot auto-fit only until the player zooms themselves
-      if (this.interiorZoomLocked) {
-        this.zoomTarget = this.interiorFit(bounds);
-        // Release after first settle so further frames don't fight the user
-        if (Math.abs(this.zoom - this.zoomTarget) < 0.02) {
-          this.interiorZoomLocked = false;
-        }
-      }
+    // The follow filter only sees the world point. Filtering a top-left
+    // corner couples scale to translation and makes the crew lurch sideways.
+    let x = this.followX, y = this.followY;
+    if (bounds) {
+      if (this.interiorZoomLocked) this.zoomTarget = this.interiorFit(bounds);
+      const weight = snap?.shootout ? 1 : .72;
+      x += ((bounds.x0 + bounds.x1 + 1) / 2 - x) * weight;
+      y += ((bounds.y0 + bounds.y1 + 1) / 2 - y) * weight;
     }
-
-    // Smooth zoom
-    this.zoom += (this.zoomTarget - this.zoom) * (1 - Math.exp(-14 * dt));
-    if (Math.abs(this.zoom - this.zoomTarget) < 0.001) this.zoom = this.zoomTarget;
-
-    const { sx, sy } = worldToScreen(this.followX, this.followY);
-    const w = this.app.screen.width;
-    const h = this.app.screen.height;
-    const k = 1 - Math.exp(-18 * dt);
-    // Desired top-left of world in screen space such that follow is centered under zoom
-    const targetX = sx - (w / 2 + (indoors && w > 700 ? 95 : 0)) / this.zoom;
-    const targetY = sy - h / (2 * this.zoom);
-    this.camX += (targetX - this.camX) * k;
-    this.camY += (targetY - this.camY) * k;
+    const { sx, sy } = worldToScreen(x, y);
+    const k = this.snapCamera ? 1 : 1 - Math.exp(-18 * dt);
+    this.focusX += (sx - this.focusX) * k;
+    this.focusY += (sy - this.focusY) * k;
+    this.zoom = this.snapCamera || this.pinchZoom
+      ? this.zoomTarget : easeZoom(this.zoom, this.zoomTarget, dt);
+    this.snapCamera = this.pinchZoom = false;
 
     // Screen shake from nearby gunfire / hits
     const sh = this.shake;
     const ox = sh > 0 ? (Math.random() - 0.5) * sh * 10 : 0;
     const oy = sh > 0 ? (Math.random() - 0.5) * sh * 10 : 0;
     this.root.scale.set(this.zoom);
-    this.root.x = -this.camX * this.zoom + ox;
-    this.root.y = -this.camY * this.zoom + oy;
+    this.root.x = w / 2 + (indoors && w > 900 ? 95 : 0) - this.focusX * this.zoom + ox;
+    const lift = snap?.shootout ? 48 * this.zoom - (w <= 900 ? 16 : 0) : 0;
+    this.root.y = h / 2 + lift - this.focusY * this.zoom + oy;
 
-    // Larger cells = fewer full map rebuilds while moving (was /4 and stuttered south)
-    const cellX = Math.floor(this.followX / 8);
-    const cellY = Math.floor(this.followY / 8);
-    // Coarser zoom buckets — avoid rebuild thrash mid-pinch that flashes seams
-    const zCell = Math.round(this.zoom * 4);
-    if (cellX !== this.mapCamCellX || cellY !== this.mapCamCellY || zCell !== this.mapZoomCell) {
-      this.mapCamCellX = cellX;
-      this.mapCamCellY = cellY;
-      this.mapZoomCell = zCell;
+    if (this.viewportW !== w || this.viewportH !== h ||
+        Math.abs(sx - this.viewportX) > 128 || Math.abs(sy - this.viewportY) > 128) {
       this.mapRedrawPending = true;
     }
   }
@@ -3991,6 +4034,28 @@ export class WorldView {
     const lx = (mx - this.root.x) / this.zoom;
     const ly = (my - this.root.y) / this.zoom;
     return isoScreenToWorld(lx, ly);
+  }
+
+  /** Aim at the visible body instead of the floor tile under the pointer.
+   * This matters when two rivals overlap along the projection axis. */
+  pickRival(clientX: number, clientY: number): string | null {
+    const s = this.lastSnap;
+    if (!s) return null;
+    const t = this.screenToWorld(clientX, clientY);
+    const p = worldToScreen(t.x, t.y);
+    let nearest = 1;
+    let id: string | null = null;
+    for (const u of s.units) {
+      if (!u.alive || u.incapacitated || u.kind === "npc" || u.posseId === s.you.posseId) continue;
+      const v = this.visuals.get(u.id) ?? u;
+      const {sx,sy} = worldToScreen(v.x,v.y);
+      const distance = Math.hypot((p.sx - sx) / Math.max(18, 15 / this.zoom), (p.sy - sy + 18) / 31);
+      if (distance < nearest) {
+        nearest = distance;
+        id = u.id;
+      }
+    }
+    return id;
   }
 
   pickUnit(clientX: number, clientY: number, radius = 1.35): string | null {
@@ -4018,6 +4083,7 @@ export class WorldView {
     if (!snap) return null;
     const w = this.screenToWorld(clientX, clientY);
 
+    if (snap.shootout) return null;
     // Indoors: click near EXIT door (generous — own-crew picks used to steal the click)
     if (snap.you.insideBuildingId) {
       const b = this.getInteriorBuilding(snap);
@@ -4057,6 +4123,12 @@ export class WorldView {
     return best;
   }
 
+  pickRex(clientX: number, clientY: number): boolean {
+    if (this.lastSnap?.you.insideBuildingId) return false;
+    const p = this.screenToWorld(clientX, clientY);
+    return this.storefronts.hitsRex(p.x,p.y);
+  }
+
   pickStoryStop(clientX: number, clientY: number): PropPublic | null {
     const snap = this.lastSnap;
     if (!snap?.you.wire || snap.you.insideBuildingId) return null;
@@ -4088,7 +4160,7 @@ export class WorldView {
   }
 
   /** Update hover target from pointer; returns cursor CSS hint. */
-  updateHover(clientX: number, clientY: number): string {
+  updateHover(clientX: number, clientY: number, offerRex = false): string {
     const snap = this.lastSnap;
     if (!snap) {
       this.hover = null;
@@ -4099,7 +4171,11 @@ export class WorldView {
       return "default";
     }
 
-    const unitId = this.pickUnit(clientX, clientY, 1.5);
+    if (offerRex && this.pickRex(clientX, clientY)) {
+      this.hover = null;
+      return "pointer";
+    }
+    const unitId = (snap.shootout && this.pickRival(clientX, clientY)) || this.pickUnit(clientX, clientY, 1.5);
     if (unitId) {
       const u = snap.units.find((x) => x.id === unitId);
       if (u) {
@@ -4117,7 +4193,7 @@ export class WorldView {
           kind: "unit",
           id: u.id,
           label: u.name,
-          action: inSafe ? "Rival (safe — no fire)" : "RMB Attack",
+          action: snap.shootout ? "Fire" : inSafe ? "Rival (safe — no fire)" : "RMB Attack",
         };
         return inSafe ? "help" : "crosshair";
       }

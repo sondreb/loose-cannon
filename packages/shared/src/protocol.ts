@@ -343,6 +343,24 @@ export interface CombatFxEvent {
   dmg?: number;
 }
 
+/** Double Feature at the Rex. Cash is the total take, not a cumulative bonus. */
+export const SHOOTOUT_WAVES = [
+  { title: "Late Fees", enemies: 1, cash: 100 },
+  { title: "The Usher Brothers", enemies: 2, cash: 350 },
+  { title: "Final Cut", enemies: 3, cash: 900 },
+] as const;
+
+export interface ShootoutState {
+  /** One-based index into SHOOTOUT_WAVES. */
+  wave: number;
+  /** The crew opens fire first, including after each intermission. */
+  phase: "ready" | "fight" | "choice";
+  remaining: number;
+  /** Current wave's take, payable only once cleared. */
+  pot: number;
+  nextPot: number | null;
+}
+
 export interface WorldSnapshot {
   tick: number;
   /**
@@ -413,6 +431,7 @@ export interface WorldSnapshot {
   jobBoard: JobBoardState | null;
   /** Active mission, if any */
   mission: MissionRuntime | null;
+  shootout: ShootoutState | null;
   missionDebrief: MissionDebrief | null;
   /** First-session tutorial coach (null if done/skipped) */
   tutorial: TutorialState | null;
@@ -466,6 +485,7 @@ export type ClientMessage =
   | { type: "jobBoard.accept"; missionId: string }
   | { type: "jobBoard.close" }
   | { type: "mission.abandon" }
+  | { type: "shootout"; action: "start" | "bank" | "push" | "quit" }
   | { type: "tutorial.skip" }
   /** Optional client-only request — server may ignore; reserved for map waypoint */
   | { type: "map.ping"; x: number; y: number }

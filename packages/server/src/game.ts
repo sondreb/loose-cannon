@@ -30,6 +30,7 @@ import {
   PARTY_MAX,
   memorialCause,
   MISSIONS,
+  SHOOTOUT_WAVES,
   realmLabel,
   AI_FLEE_HEALTH_FRAC,
   armorPierce,
@@ -91,6 +92,8 @@ import {
   type JobBoardState,
   type MemorialEntry,
   type MissionId,
+  type MissionInstanceDef,
+  type ShootoutState,
   type MissionRuntime,
   type MissionDebrief,
   type ContractRank,
@@ -135,6 +138,33 @@ interface PosseMission {
   extracted: boolean;
   /** Logged once when door unlocks after clear */
   extractAnnounced?: boolean;
+}
+
+const REX_TEMPLATE = "warehouse";
+const REX_LAYER = "mi_rex";
+
+/** Stage positions are relative to the middle of the room. */
+const REX_CAST: Array<Array<{
+  name: string; weapon: WeaponId; hp: number; x: number; y: number; gender: Gender;
+}>> = [
+  [{ name: "Past Due Lou", weapon: "pistol", hp: 88, x: 2, y: 0, gender: "male" }],
+  [
+    { name: "Biff Usher", weapon: "pistol", hp: 88, x: 2.5, y: -1, gender: "male" },
+    { name: "Cliff Usher", weapon: "switchblade", hp: 54, x: 1.5, y: 1.2, gender: "male" },
+  ],
+  [
+    { name: "The Director", weapon: "shotgun", hp: 96, x: 2.5, y: 0, gender: "female" },
+    { name: "Boom Mike", weapon: "pipe", hp: 54, x: 1, y: 1.5, gender: "male" },
+    { name: "Dolly Grip", weapon: "pistol", hp: 58, x: 1, y: -1.5, gender: "female" },
+  ],
+];
+
+interface Shootout {
+  layer: string;
+  enemyPosseId: string;
+  wave: number;
+  phase: ShootoutState["phase"];
+  returnSpots: Map<string, PathPoint>;
 }
 
 interface Unit {
@@ -281,6 +311,7 @@ interface Posse {
   stashOpen: boolean;
   jobBoard: JobBoardState | null;
   mission: PosseMission | null;
+  shootout?: Shootout;
   /** Finished this session: outdoor jobs retire; private raids reopen for cash-only reruns. */
   completedMissions: MissionId[];
   bestMissionRanks?: Partial<Record<MissionId, ContractRank>>;
@@ -450,8 +481,8 @@ export class GameWorld {
   mapRevision = 8;
   /** Prop interaction cooldowns: propId -> tick available */
   propReadyAt = new Map<string, number>();
-  /** Combat VFX queued this tick, attached to snapshots then cleared */
-  private combatFx: CombatFxEvent[] = [];
+  /** Rooms share coordinates. Keep gunfire, sounds and damage numbers in their own layer. */
+  private combatFx = new Map<string | null, CombatFxEvent[]>();
   /** Throttle district soft-kick messages: posseId -> tick */
   private districtWarnAt = new Map<string, number>();
   /** Throttle spammy combat-log lines: `${posseId}:${key}` -> tick */
@@ -462,10 +493,13 @@ export class GameWorld {
     this.seedWorld();
   }
 
-  private pushCombatFx(fx: CombatFxEvent): void {
-    this.combatFx.push(fx);
+  private pushCombatFx(source: Unit, fx: CombatFxEvent): void {
+    const layer = source.buildingId;
+    let batch = this.combatFx.get(layer);
+    if (!batch) this.combatFx.set(layer, batch = []);
+    batch.push(fx);
     // Hard cap so a firefight never balloons payloads
-    if (this.combatFx.length > 48) this.combatFx.shift();
+    if (batch.length > 48) batch.shift();
   }
 
   private nextId(prefix: string): string {
@@ -938,6 +972,7 @@ export class GameWorld {
       // Despawn private mission hostiles so they don't leak after disconnect
       // (shared party instances only despawn when no other party mate still uses them)
       this.cleanupMissionInstance(posse);
+      if (posse.shootout) this.despawnMissionEnemies(posse.shootout.enemyPosseId);
       posse.mission = null;
       for (const id of posse.memberIds) this.units.delete(id);
       this.posses.delete(s.posseId);
@@ -961,7 +996,15 @@ export class GameWorld {
     const posse = session ? this.posses.get(session.posseId) : null;
     if (!session || !posse) return;
 
+    if (posse.shootout && (msg.type === "intent.interact" || msg.type === "intent.exit" ||
+        msg.type === "party.invite" || msg.type === "party.accept")) {
+      this.logThrottled(session, "rex", "Private screening. Take the money between waves or quit the show.", 3);
+      return;
+    }
     switch (msg.type) {
+      case "shootout":
+        this.cmdShootout(session, posse, msg.action);
+        break;
       case "intent.move":
         this.cmdMove(posse, msg.x, msg.y, msg.unitIds, session);
         break;
@@ -1713,6 +1756,9 @@ export class GameWorld {
     if (real) return real;
     if (id.startsWith("mi_")) {
       for (const p of this.posses.values()) {
+        if (p.shootout?.layer === id) {
+          return this.map.buildings.find((b) => b.id === REX_TEMPLATE) ?? null;
+        }
         if (p.mission?.instanceLayerId === id && p.mission.templateBuildingId) {
           return this.map.buildings.find((b) => b.id === p.mission!.templateBuildingId) ?? null;
         }
@@ -1994,7 +2040,7 @@ export class GameWorld {
       return true;
     }
     this.propReadyAt.set(cdKey, this.tick + TICK_HZ * 5);
-    this.pushCombatFx({
+    this.pushCombatFx(shooter, {
       kind: "hydrant_spray",
       x0: best.x,
       y0: best.y,
@@ -2060,6 +2106,7 @@ export class GameWorld {
 
     let target: Unit | undefined;
     if (targetId) target = this.units.get(targetId);
+    if (target && target.buildingId !== posse.insideBuildingId) return;
     if (!target && x !== undefined && y !== undefined) {
       // nearest living enemy near point (generous pick radius for RMB)
       let best: Unit | undefined;
@@ -2104,6 +2151,7 @@ export class GameWorld {
 
     // Always commit attack-move: chase if needed, fire when in range
     if (!this.cmdAttackMove(posse, target)) return;
+    if (posse.shootout?.phase === "ready") posse.shootout.phase = "fight";
     // Rival bark (Kingpin energy) — throttle per target
     this.barkRivalTaunt(session, target);
     const w = WEAPONS[shooter.weapon];
@@ -2207,7 +2255,9 @@ export class GameWorld {
     }
 
     // Speed shortens fire cooldown (runners re-engage faster)
-    shooter.fireCd = w.fireCooldown * fireCooldownFactor(shooter.stats.speed);
+    // At the Rex, space out both sides' volleys so there's time to break for cover.
+    const cadence = shooter.buildingId?.startsWith(REX_LAYER) ? 2 : 1;
+    shooter.fireCd = w.fireCooldown * fireCooldownFactor(shooter.stats.speed) * cadence;
     shooter.facing = facingFromDelta(target.x - shooter.x, target.y - shooter.y);
 
     // True LoS: walls/void eat the round (melee only needs clear path when not adjacent)
@@ -2223,7 +2273,7 @@ export class GameWorld {
       if (!los.clear) {
         // Muzzle + tracer die on the façade
         if (!isMelee) {
-          this.pushCombatFx({
+          this.pushCombatFx(shooter, {
             kind: isFlame ? "flame" : "shot",
             x0: shooter.x,
             y0: shooter.y,
@@ -2232,7 +2282,7 @@ export class GameWorld {
             weapon,
           });
         } else {
-          this.pushCombatFx({
+          this.pushCombatFx(shooter, {
             kind: "melee",
             x0: shooter.x,
             y0: shooter.y,
@@ -2241,7 +2291,7 @@ export class GameWorld {
             weapon,
           });
         }
-        this.pushCombatFx({
+        this.pushCombatFx(shooter, {
           kind: "blocked",
           x0: shooter.x,
           y0: shooter.y,
@@ -2257,7 +2307,7 @@ export class GameWorld {
     }
 
     // Always emit attack VFX so shots/swings are visible even on miss
-    this.pushCombatFx({
+    this.pushCombatFx(shooter, {
       kind: isMelee ? "melee" : isFlame ? "flame" : "shot",
       x0: shooter.x,
       y0: shooter.y,
@@ -2282,7 +2332,7 @@ export class GameWorld {
     }
 
     if (Math.random() > hitChance) {
-      this.pushCombatFx({
+      this.pushCombatFx(shooter, {
         kind: "miss",
         x0: shooter.x,
         y0: shooter.y,
@@ -2334,7 +2384,7 @@ export class GameWorld {
       const def = this.posses.get(target.posseId);
       if (atk && def) this.aggroPossePair(atk, def, 24);
     }
-    this.pushCombatFx({
+    this.pushCombatFx(shooter, {
       kind: "hit",
       x0: shooter.x,
       y0: shooter.y,
@@ -2397,7 +2447,7 @@ export class GameWorld {
     posse.hostile = true;
     posse.combatUntil = this.tick + TICK_HZ * 20;
 
-    this.pushCombatFx({
+    this.pushCombatFx(target, {
       kind: "hit",
       x0: target.x,
       y0: target.y,
@@ -2418,7 +2468,9 @@ export class GameWorld {
         type: "notify",
         kind: "downed",
         title: "BOSS DOWNED",
-        body: "You're too hurt to fight. Your posse is covering you — stay alive!",
+        body: posse.shootout
+          ? "Your crew can get you back up if they clear the room. Quit to get out alive and lose the take."
+          : "You're too hurt to fight. Your posse is covering you — stay alive!",
       });
     }
     if (session && session.posseId !== posse.id) {
@@ -2437,7 +2489,7 @@ export class GameWorld {
     target.moveMode = "idle";
     target.dirX = 0;
     target.dirY = 0;
-    this.pushCombatFx({
+    this.pushCombatFx(target, {
       kind: "death",
       x0: target.x,
       y0: target.y,
@@ -2678,6 +2730,8 @@ export class GameWorld {
 
     // AI / NPC posses — wipe when nobody left standing
     if (!this.hasLivingMembers(posse) && !posse.isPlayer) {
+      // The Rex pays only at cash-out. No gear drops or realm-wide wipe spam.
+      if (posse.insideBuildingId?.startsWith(REX_LAYER)) return;
       this.pushChat(null, `${posse.name} got wiped off the map.`, true);
       this.tryWipeLoot(posse);
       // Mission instance hostiles do not respawn
@@ -5120,7 +5174,7 @@ export class GameWorld {
         }
       }
       this.enterBuilding(posse, layerId);
-      const enemyId = this.spawnMissionInstanceHostiles(posse, def);
+      const enemyId = this.spawnInstanceHostiles(layerId, def.instance);
       posse.mission!.enemyPosseId = enemyId;
       const enemies = this.posses.get(enemyId);
       if (enemies) {
@@ -5211,19 +5265,162 @@ export class GameWorld {
     this.tryCompleteMission(session, posse);
   }
 
-  /** Spawn a private AI posse inside the mission layer (warehouse / chop shop / etc.). */
-  private spawnMissionInstanceHostiles(playerPosse: Posse, def: (typeof MISSIONS)[MissionId]): string {
-    const m = playerPosse.mission!;
-    const layer = m.instanceLayerId!;
-    const tmpl = this.map.buildings.find((b) => b.id === m.templateBuildingId)!;
+  /** The projectionist has one rule. Nobody gets paid before the credits. */
+  private cmdShootout(
+    session: CharacterSession,
+    posse: Posse,
+    action: Extract<ClientMessage, { type: "shootout" }>["action"],
+  ): void {
+    const boss = this.leader(posse);
+    if (!boss?.alive) return;
+    const run = posse.shootout;
+    if (action === "start") {
+      if (run) return;
+      if (posse.insideBuildingId || posse.partyId || posse.mission || posse.dialogue ||
+          posse.shop || posse.jobBoard || posse.memorialOpen || posse.stashOpen ||
+          boss.incapacitated || (posse.hostile && posse.combatUntil > this.tick) ||
+          this.members(posse).some((u) => !this.unitInSafeZone(u))) {
+        this.logThrottled(session, "rex", "Double Feature needs a solo crew on safe streets. Finish jobs and shake off combat first.", 2);
+        return;
+      }
+      const layer = this.nextId(REX_LAYER);
+      const returnSpots = new Map(this.members(posse).map((u) => [u.id, { x: u.x, y: u.y }]));
+      posse.shootout = { layer, wave: 1, phase: "ready", returnSpots, enemyPosseId: "" };
+      this.enterBuilding(posse, layer);
+      this.stageShootout(session, posse, posse.shootout);
+      return;
+    }
+    if (!run || posse.insideBuildingId !== run.layer) return;
+    if (action === "quit") {
+      this.finishShootout(session, posse, run, false);
+      return;
+    }
+    if (run.phase !== "choice") return;
+    if (action === "bank") this.finishShootout(session, posse, run, true);
+    if (action === "push" && run.wave < SHOOTOUT_WAVES.length) {
+      run.wave++;
+      this.stageShootout(session, posse, run);
+    }
+  }
+
+  private stageShootout(session: CharacterSession, posse: Posse, run: Shootout): void {
+    const wave = SHOOTOUT_WAVES[run.wave - 1]!;
+    const room = this.resolveBuildingDef(run.layer)!;
+    const cx = (room.ix0 + room.ix1 + 1) / 2;
+    const cy = (room.iy0 + room.iy1 + 1) / 2;
+    run.phase = "ready";
+    run.enemyPosseId = this.spawnInstanceHostiles(run.layer, {
+      templateBuildingId: REX_TEMPLATE,
+      enemyCount: wave.enemies - 1,
+      enemyThreat: run.wave === 3 ? 2 : 1,
+      enemyLabel: wave.title,
+    }, run.wave);
+    const rivals = this.posses.get(run.enemyPosseId)!;
+    rivals.name = wave.title;
+    rivals.cash = 0;
+    this.members(rivals).forEach((u, i) => {
+      const actor = REX_CAST[run.wave - 1]![i]!;
+      u.name = actor.name;
+      u.gender = actor.gender;
+      u.weapon = actor.weapon;
+      u.ownedWeapons = new Set([actor.weapon]);
+      u.health = u.stats.maxHealth = actor.hp;
+      u.x = cx + actor.x;
+      u.y = cy + actor.y;
+      u.facing = facingFromDelta(-2 - actor.x, -actor.y);
+      this.parkUnit(u);
+    });
+    // Spread out so players can pick a target. No heals, resurrections or refills.
+    posse.attackTargetId = null;
+    posse.moveLabel = null;
+    this.members(posse).forEach((u, i) => {
+      u.x = cx - (i > 2 ? 3.2 : 2);
+      u.y = cy + [0, -1.4, 1.4, -0.65, 0.65][i]!;
+      u.facing = facingFromDelta(cx + 2 - u.x, cy - u.y);
+      this.parkUnit(u);
+    });
+    this.log(session, `REX · ${wave.title} · $${wave.cash}. You shoot first.`);
+  }
+
+  private shootoutPublic(run: Shootout): ShootoutState {
+    const enemies = this.posses.get(run.enemyPosseId);
+    return {
+      wave: run.wave,
+      phase: run.phase,
+      remaining: enemies ? this.members(enemies).filter((u) => !u.incapacitated).length : 0,
+      pot: SHOOTOUT_WAVES[run.wave - 1]!.cash,
+      nextPot: SHOOTOUT_WAVES[run.wave]?.cash ?? null,
+    };
+  }
+
+  private updateShootout(session: CharacterSession, posse: Posse, run: Shootout): void {
+    const boss = this.leader(posse);
+    if (!boss?.alive) {
+      this.finishShootout(session, posse, run, false);
+      return;
+    }
+    if (run.phase !== "fight") return;
+    const rivals = this.posses.get(run.enemyPosseId);
+    if (!rivals) {
+      this.finishShootout(session, posse, run, false);
+      return;
+    }
+    if (this.hasLivingMembers(rivals)) return;
+    if (boss.incapacitated) {
+      boss.incapacitated = false;
+      this.log(session, "Your crew hauled you to your feet. Get stitched up before the next show.");
+    }
+    if (run.wave === SHOOTOUT_WAVES.length) {
+      this.finishShootout(session, posse, run, true);
+      return;
+    }
+    this.despawnMissionEnemies(run.enemyPosseId);
+    run.phase = "choice";
+    this.log(session, "Intermission. Cash out or risk the whole damn take?");
+  }
+
+  private finishShootout(session: CharacterSession, posse: Posse, run: Shootout, paid: boolean): void {
+    this.despawnMissionEnemies(run.enemyPosseId);
+    delete posse.shootout;
+    posse.insideBuildingId = null;
+    posse.combatUntil = 0;
+    posse.hostile = false;
+    posse.attackTargetId = null;
+    posse.moveLabel = null;
+    for (const [id, pos] of run.returnSpots) {
+      const u = this.units.get(id);
+      if (!u) continue; // Goons killed in the cinema stay dead.
+      u.buildingId = null;
+      if (u.alive) u.incapacitated = false; // Survivors can walk to a doctor, no free HP.
+      u.x = pos.x;
+      u.y = pos.y;
+      this.parkUnit(u);
+    }
+    const cash = paid ? SHOOTOUT_WAVES[run.wave - 1]!.cash : 0;
+    posse.cash += cash;
+    const title = paid ? `REX · +$${cash}` : "REX · No refund";
+    const body = paid
+      ? run.wave === SHOOTOUT_WAVES.length
+        ? "You made the final cut. The director didn't."
+        : "The projectionist counts out your cut. You leave before the sequel."
+      : "No take. Management regrets the cost of cleaning the seats.";
+    this.log(session, `${title}. ${body}`);
+    if (this.leader(posse)?.alive) {
+      session.conn?.send({ type: "notify", kind: "mission", title, body, cash, outcome: paid ? "complete" : "failed" });
+    }
+  }
+
+  /** Spawn a private AI posse inside an instanced room. */
+  private spawnInstanceHostiles(layer: string, instance: MissionInstanceDef, wave?: number): string {
+    const tmpl = this.map.buildings.find((b) => b.id === instance.templateBuildingId)!;
     // Layer-keyed so party co-op shares one enemy posse
-    const enemyPosseId = `mi_enemy_${layer}`;
+    const enemyPosseId = `mi_enemy_${layer}${wave ? `_wave${wave}` : ""}`;
     // Clean leftover if re-accept after bug
     this.despawnMissionEnemies(enemyPosseId);
 
-    const threat = def.instance?.enemyThreat ?? 1;
-    const goonN = Math.max(1, def.instance?.enemyCount ?? 2);
-    const label = def.instance?.enemyLabel ?? "Bay";
+    const threat = instance.enemyThreat;
+    const goonN = instance.enemyCount;
+    const label = instance.enemyLabel ?? "Bay";
     const flavor = instanceGangFlavor(label);
     const cx = (tmpl.ix0 + tmpl.ix1) / 2;
     const cy = (tmpl.iy0 + tmpl.iy1) / 2;
@@ -5378,6 +5575,7 @@ export class GameWorld {
 
   private despawnMissionEnemies(enemyPosseId: string | null): void {
     if (!enemyPosseId) return;
+    this.rivalBarkAt.delete(enemyPosseId);
     const ep = this.posses.get(enemyPosseId);
     if (ep) {
       for (const id of ep.memberIds) this.units.delete(id);
@@ -6375,6 +6573,10 @@ export class GameWorld {
       this.log(session, "Can't invite that.");
       return;
     }
+    if (target.shootout) {
+      this.log(session, "They're at a private screening. Catch them after the credits.");
+      return;
+    }
     if (target.partyId && target.partyId === posse.partyId && posse.partyId) {
       this.log(session, "They're already in your party.");
       return;
@@ -6898,6 +7100,9 @@ export class GameWorld {
         }
       }
 
+      // Wait for the first shot. A slow-loading client must never cost a crew.
+      if (nearestPlayer?.shootout?.phase === "ready") continue;
+      if (nearestPlayer?.shootout?.phase === "fight") posse.combatUntil = now + TICK_HZ;
       if (posse.combatUntil < now) posse.hostile = false;
 
       const detectR = posse.detectRange || POSSE_DETECT_RANGE;
@@ -6942,7 +7147,10 @@ export class GameWorld {
           if (best) this.resolveShot(u, best);
         }
         // Player posse auto-return fire
-        if (!nearestPlayer.attackTargetId) {
+        // In the arena keep firing while strafing, without cancelling player movement.
+        const boss = this.leader(nearestPlayer);
+        const steering = nearestPlayer.shootout && !boss?.incapacitated && boss?.moveMode !== "idle";
+        if (!nearestPlayer.attackTargetId && !steering) {
           this.assignFrontFormation(nearestPlayer, commander.x, commander.y);
         }
         for (const id of nearestPlayer.memberIds) {
@@ -6974,6 +7182,11 @@ export class GameWorld {
           });
         }
       }
+    }
+
+    for (const session of this.sessions.values()) {
+      const posse = this.posses.get(session.posseId);
+      if (posse?.shootout) this.updateShootout(session, posse, posse.shootout);
     }
 
     // Player leader respawn → Crash Pad (safehouse interior)
@@ -7050,12 +7263,12 @@ export class GameWorld {
 
     // Broadcast snapshots (include this tick's combat FX, then clear)
     if (this.tick % 1 === 0) {
-      const fxBatch = this.combatFx.length ? [...this.combatFx] : undefined;
-      this.combatFx = [];
       for (const s of this.sessions.values()) {
         if (!s.conn) continue;
+        const fxBatch = this.combatFx.get(this.posses.get(s.posseId)!.insideBuildingId);
         s.conn.send({ type: "snapshot", data: this.buildSnapshot(s, fxBatch) });
       }
+      this.combatFx.clear();
     }
   }
 
@@ -7175,7 +7388,7 @@ export class GameWorld {
           if (posse.insideBuildingId) {
             if (posse.insideBuildingId.startsWith("mi_")) {
               districtId = "mission";
-              districtName = "Job Instance";
+              districtName = posse.shootout ? "REX · Double Feature" : "Job Instance";
             } else {
               const b = this.map.buildings.find((bb) => bb.id === posse.insideBuildingId);
               districtId = posse.insideBuildingId;
@@ -7218,10 +7431,15 @@ export class GameWorld {
       buildings: (() => {
         const list = this.map.buildings.map((b) => this.buildingPublicFromDef(b));
         // Private mission layer: clone warehouse (etc.) under mi_* id so client renders interior
-        if (posse.insideBuildingId?.startsWith("mi_") && posse.mission?.templateBuildingId) {
-          const tmpl = this.map.buildings.find((b) => b.id === posse.mission!.templateBuildingId);
+        if (posse.insideBuildingId?.startsWith("mi_")) {
+          const tmpl = this.resolveBuildingDef(posse.insideBuildingId);
           if (tmpl) {
-            list.push(this.buildingPublicFromDef(tmpl, posse.insideBuildingId));
+            const room = this.buildingPublicFromDef(tmpl, posse.insideBuildingId);
+            if (posse.shootout) {
+              room.name = "REX · Double Feature";
+              room.blurb = "Private screening. Phones off. Safeties off.";
+            }
+            list.push(room);
           }
         }
         return list;
@@ -7252,8 +7470,9 @@ export class GameWorld {
       stash: posse.stashOpen ? this.buildStashState(posse) : null,
       jobBoard: posse.jobBoard,
       mission: this.missionRuntime(posse),
+      shootout: posse.shootout ? this.shootoutPublic(posse.shootout) : null,
       missionDebrief: posse.missionDebrief ?? null,
-      tutorial: this.tutorialPublic(posse),
+      tutorial: posse.shootout ? null : this.tutorialPublic(posse),
       memorials: posse.memorials.slice(0, MAX_MEMORIALS),
       memorialOpen: posse.memorialOpen,
       party: this.partyPublic(posse),

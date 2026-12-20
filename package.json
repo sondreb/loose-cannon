@@ -21,6 +21,7 @@
     "art:check": "node scripts/art/verify-models.mjs",
     "test:contracts": "npm run test:contracts -w @loose-cannon/server",
     "test:presentation": "node scripts/playtest/presentation.mjs",
+    "test:rex": "node scripts/playtest/rex.mjs",
     "test:eastside": "node scripts/playtest/eastside.mjs",
     "test:audio": "node scripts/playtest/audio-lifecycle.cjs"
   },

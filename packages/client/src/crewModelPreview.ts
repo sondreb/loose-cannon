@@ -1,3 +1,4 @@
+import { easeZoom, wheelZoom } from "./zoom";
 import type { UnitPublic } from "@loose-cannon/shared";
 import type * as Three from "three";
 import { modelCrewSkin, type ModelCrewSkin } from "./modelSprites.js";
@@ -141,7 +142,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     let visible = false;
     let yaw = -.65;
     let pitch = .19;
-    let distance = 3.75;
+    let distance = 3.75, targetDistance = distance;
     let mixer: Three.AnimationMixer | undefined;
     let model: Three.Group | undefined;
     let activeAction: Three.AnimationAction | undefined;
@@ -158,6 +159,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
       if (!canDraw()) return;
       const delta = Math.min(.05, lastTime ? (time - lastTime) / 1000 : 0);
       lastTime = time;
+      distance = reduceMotion ? targetDistance : easeZoom(distance, targetDistance, delta);
       if (!reduceMotion || walking) mixer?.update(delta);
       draw();
       if (!reduceMotion || walking) frame = requestAnimationFrame(animate);
@@ -197,10 +199,13 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
       renderer.forceContextLoss();
     };
 
-    const zoom = (delta: number): void => { distance = Math.max(2.65, Math.min(6, distance + delta)); wake(); };
+    const zoom = (delta: number): void => {
+      targetDistance = Math.max(2.65, Math.min(6, targetDistance + delta));
+      wake();
+    };
     zoomIn.addEventListener("click", () => zoom(-.35), { signal: controller.signal });
     zoomOut.addEventListener("click", () => zoom(.35), { signal: controller.signal });
-    reset.addEventListener("click", () => { yaw = -.65; pitch = .19; distance = 3.75; wake(); }, { signal: controller.signal });
+    reset.addEventListener("click", () => { yaw = -.65; pitch = .19; targetDistance = 3.75; wake(); }, { signal: controller.signal });
     let pointer: { id: number; x: number; y: number } | undefined;
     viewport.addEventListener("pointerdown", event => {
       if (event.button !== 0) return;
@@ -220,7 +225,10 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     viewport.addEventListener("pointerup", release, { signal: controller.signal });
     viewport.addEventListener("pointercancel", release, { signal: controller.signal });
     viewport.addEventListener("lostpointercapture", release, { signal: controller.signal });
-    viewport.addEventListener("wheel", event => { event.preventDefault(); zoom(Math.sign(event.deltaY) * .15); }, { passive: false, signal: controller.signal });
+    viewport.addEventListener("wheel", event => {
+      event.preventDefault();
+      zoom(targetDistance * Math.expm1(-wheelZoom(event)));
+    }, { passive: false, signal: controller.signal });
     viewport.addEventListener("keydown", event => {
       if (event.key === "ArrowLeft") yaw -= .18;
       else if (event.key === "ArrowRight") yaw += .18;

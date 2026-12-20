@@ -72,7 +72,8 @@ export async function loadWorldTextures(): Promise<void> {
       }
       try {
         t.source.scaleMode = "linear";
-        t.source.autoGenerateMipmaps = false;
+        // Filter fine detail as the camera moves through fractional scales.
+        t.source.autoGenerateMipmaps = true;
       } catch {
         /* ignore */
       }

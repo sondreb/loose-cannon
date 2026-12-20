@@ -1,7 +1,8 @@
 import { Container, Graphics, Sprite, Texture } from "pixi.js";
-import type { LightingLook, WorldSnapshot } from "@loose-cannon/shared";
+import { CITY_BLOCKS, type LightingLook, type WorldSnapshot } from "@loose-cannon/shared";
 import { worldToScreen } from "./iso";
 import { buildingAccent, buildingHeight } from "./architecture";
+import { lampCone, reflection } from "./streetOptics";
 
 /** Sparse deterministic placement, shared between visible lamp geometry and light pools. */
 export function isStreetLamp(x: number, y: number, type: string): boolean {
@@ -18,11 +19,13 @@ export function drawStreetLamp(g: Graphics, x: number, y: number): void {
   g.ellipse(sx + 16, sy - 75, 6, 2).fill(0xffdf9b);
 }
 
-/** One generated radial texture, reused by a capped pool. These are code-native lights, not artwork. */
+/** Reuse the same three masks across a capped pool of light sources. */
 export class StreetLighting {
   readonly ground = new Container();
   readonly air = new Container();
   private texture: Texture;
+  private cone = lampCone();
+  private puddle = reflection();
   private pools: Sprite[] = [];
   private haze: Sprite[] = [];
   private used = 0;
@@ -48,19 +51,22 @@ export class StreetLighting {
     this.texture = Texture.from(canvas);
     this.ground.eventMode = this.air.eventMode = "none";
   }
-  private glow(x: number, y: number, w: number, h: number, color: number, alpha: number, air = false): void {
+  private glow(x: number, y: number, w: number, h: number, color: number, alpha: number,
+               air = false, texture = this.texture, rotation = 0): void {
     const pool = air ? this.haze : this.pools;
     const idx = air ? this.airUsed++ : this.used++;
-    if (idx >= 96) return;
+    if (idx >= (air ? 96 : 192)) return;
     let sprite = pool[idx];
     if (!sprite) {
-      sprite = new Sprite(this.texture);
+      sprite = new Sprite(texture);
       sprite.anchor.set(.5);
       sprite.blendMode = "add";
       (air ? this.air : this.ground).addChild(sprite);
       pool.push(sprite);
     }
     sprite.visible = true;
+    sprite.texture = texture;
+    sprite.rotation = rotation;
     sprite.position.set(x, y);
     sprite.width = w;
     sprite.height = h;
@@ -73,16 +79,46 @@ export class StreetLighting {
       this.floorSource = floors;
       this.lamps = (floors ?? []).filter(f => isStreetLamp(f.x, f.y, f.type));
     }
-    const near = (x: number, y: number) => Math.abs(x - center.x) < 26 && Math.abs(y - center.y) < 26;
-    const intensity = .35 + look.neon * .65;
+    const near = (x: number, y: number) => Math.abs(x - center.x) < 34 && Math.abs(y - center.y) < 34;
+    const intensity = .17 + look.neon * .83;
+    // Reserve the first slots for combat, even on crowded streets in heavy rain.
+    if (this.flashes.length) {
+      this.flashes = this.flashes.filter(f => f.until > time);
+      for (const f of this.flashes) {
+        const p = worldToScreen(f.x, f.y);
+        const alpha = Math.max(0, (f.until - time) / .12);
+        this.glow(p.sx, p.sy, f.heavy ? 180 : 110, f.heavy ? 90 : 55, 0xffbd65, alpha * .6);
+        this.glow(p.sx, p.sy - 20, 60, 50, 0xffdc96, alpha * .45, true);
+      }
+    }
     if (!snap.you.insideBuildingId) {
+      // Wash the foot of the facade along its projected face. Rain picks up
+      // the colors of individual marquee tubes and the vertical blade sign.
+      for (const b of CITY_BLOCKS) {
+        if (b.style === "cargo" || !near(b.x + b.w * .5, b.y + b.d)) continue;
+        const cinema = b.style === "cinema", motel = b.style === "motel";
+        const color = motel ? 0x31ffd9 : b.name === "REX" ? 0xff244e : 0xff9d42;
+        const corner = worldToScreen(b.x + b.w, b.y + b.d);
+        const mid = worldToScreen(b.x + b.w * .5, b.y + b.d + .45);
+        const power = intensity * (cinema ? .64 : motel ? .4 : .23);
+        this.glow(mid.sx, mid.sy, b.w * 54, 139, color, power, false, this.texture, Math.atan(.5));
+        if (!cinema && !motel) continue;
+        this.glow(corner.sx, corner.sy, 190, 100, 0xff4461, .38 * intensity);
+        if (look.rain > 0) {
+          this.glow(corner.sx, corner.sy + 82, 63, 209, 0xff455b, .67 * intensity * look.wet, false, this.puddle);
+          for (let i = 1; i < b.w; i += 2) {
+            this.glow(corner.sx - i * 32, corner.sy - i * 16 + 52, 84, 148,
+              cinema && i % 4 === 1 ? 0xffc681 : color, .87 * power * look.wet, false, this.puddle);
+          }
+        }
+      }
       for (const b of snap.buildings) {
         if (b.ex0 == null || !near(b.doorX, b.doorY)) continue;
         const p = worldToScreen(b.doorX + .5, b.doorY + .5), color = buildingAccent(b);
-        this.glow(p.sx, p.sy + 9, 170, 80, color, .35 * intensity);
+        this.glow(p.sx, p.sy + 9, 218, 106, color, .49 * intensity);
         this.glow(p.sx, p.sy - 45, 130, 100, color, .12 * intensity, true);
         if (look.wet > .2) {
-          this.glow(p.sx + 20, p.sy + 54, 64, 170, color, .26 * look.wet * intensity);
+          this.glow(p.sx, p.sy + 62, 87, 176, color, .6 * look.wet * intensity, false, this.puddle);
         }
         // Steam rising from rooftop vents, slow drifting translucent plumes.
         const vent = worldToScreen(b.ex0 + (b.ex1! - b.ex0 + 1) * .7, b.ey0! + (b.ey1! - b.ey0! + 1) * .28);
@@ -95,17 +131,16 @@ export class StreetLighting {
       for (const f of this.lamps) {
         if (!near(f.x, f.y)) continue;
         const p = worldToScreen(f.x + .5, f.y + .5);
-        this.glow(p.sx + 15, p.sy + 6, 205, 105, 0xffcf87, .3 * intensity);
-        this.glow(p.sx + 16, p.sy - 74, 54, 48, 0xffd493, .65 * intensity, true);
-        this.glow(p.sx + 15, p.sy - 29, 58, 115, 0xffd493, .055 * intensity, true);
+        const color = f.x % 3 === 0 ? 0xace2ff : 0xffb760;
+        // Keep all three behind facades and characters to avoid lighting roofs
+        // through solid buildings or washing out a crew walking under a lamp.
+        this.glow(p.sx + 15, p.sy + 6, 230, 113, color, .47 * intensity);
+        this.glow(p.sx + 16, p.sy - 74, 75, 65, color, .92 * intensity);
+        this.glow(p.sx + 16, p.sy - 33, 112, 96, color, (.26 + .1 * look.wet) * intensity, false, this.cone);
+        if (look.rain > 0) {
+          this.glow(p.sx + 16, p.sy + 62, 51, 146, color, .52 * look.wet * intensity, false, this.puddle);
+        }
       }
-    }
-    this.flashes = this.flashes.filter(f => f.until > time);
-    for (const f of this.flashes) {
-      const p = worldToScreen(f.x, f.y);
-      const alpha = Math.max(0, (f.until - time) / .12);
-      this.glow(p.sx, p.sy, f.heavy ? 180 : 110, f.heavy ? 90 : 55, 0xffbd65, alpha * .6);
-      this.glow(p.sx, p.sy - 20, 60, 50, 0xffdc96, alpha * .45, true);
     }
     for (let i = this.used; i < this.pools.length; i++) this.pools[i]!.visible = false;
     for (let i = this.airUsed; i < this.haze.length; i++) this.haze[i]!.visible = false;
