@@ -19,6 +19,10 @@ Newest entries at the top. Each autonomous or interactive overseer cycle should 
 
 ## Entries
 
+### 2026-12-20 — beta rollout
+- The Azure package build and local MP3 byte-range checks passed. The previous and current OneDeploy runs stopped at the server with HTTP 409. The old server was still serving a 110-tile map and Azure returned its welcome page for the client.
+- Switched the workflow to serialized async Kudu ZIP deployment using the existing site-specific publish profiles. Verified package layout and status handling locally with a simulated Kudu response. Verify the live client, WebSocket world, REX and both music cuts after the workflow runs.
+
 ### 2026-12-20 — camera and Double Feature
 - Fixed zoom drift, normalized input and cached streets. Added the REX solo shootout, original poster, street lights, harbor rendering and paired Second Mortgage score.
 - Live Edge desktop and emulated phone passed REX entry, $100 payday, replay, wave two, forfeit and zoom restoration. Desktop also cleared all three waves for $900 with the Tommy and tested 3D zoom. Mobile Dead Line mailbox ending passed. Measured stationary zoom drift dropped from 1.15 tiles to zero and terrain rebuilds from three to zero. Software rendering does not establish hardware frame rates.

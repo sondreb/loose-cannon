@@ -3,6 +3,10 @@
 Last updated: 2026-12-20 (camera, Double Feature and Second Mortgage)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
 
+## Beta deployment (2026-12-20)
+
+The GitHub Actions build passed on d76dfc8. OneDeploy returned HTTP 409 on the server step twice across consecutive releases. The next workflow uses [Kudu ZipDeploy](../.github/deploy-zip.ps1) with the same beta profiles and waits for accepted deployments to finish. Check the [latest workflow run](https://github.com/sondreb/loose-cannon/actions/workflows/deploy-azure.yml) and join the beta to verify a release. The old server could respond to health checks while serving the earlier 110-tile map.
+
 ## Camera and the REX (2026-12-20)
 
 - **Zoom** with the wheel, trackpad, +/− or a two-finger pinch. Home restores 1× outdoors or fits the room indoors. Outdoor range is 0.65–2×. The camera tracks the crew in world coordinates and applies zoom in one transform. Street geometry stays cached in 8×8 blocks through a zoom. The 3D crew viewer now smooths wheel and button input too.

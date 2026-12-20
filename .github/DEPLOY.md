@@ -7,6 +7,8 @@ Automated deploy runs on every push to **`main`** via [`.github/workflows/deploy
 | **Client** | https://loose-cannon-beta.azurewebsites.net | Vite SPA + static Node server |
 | **Server** | https://loose-cannon-beta-server.azurewebsites.net | In-memory WebSocket game backend |
 
+The workflow builds both packages, submits them to Kudu ZipDeploy and waits for each deployment to finish. The SCM host is pinned to the corresponding beta app in [deploy-zip.ps1](./deploy-zip.ps1). Pushes queue while a deployment is running.
+
 ## 1. GitHub secrets (publish profiles)
 
 Yes — download each Web App’s **publish profile** from Azure and store it as a repository secret.
