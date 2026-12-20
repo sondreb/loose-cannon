@@ -50,6 +50,8 @@ function healthPayload(): object {
   }
   return {
     ok: true,
+    app: "loose-cannon-server",
+    release: process.env.LC_RELEASE || "local",
     realms: Math.max(realms.size, 0),
     players,
     byRealm,
@@ -58,7 +60,7 @@ function healthPayload(): object {
 
 const httpServer = createServer((req, res) => {
   if (req.url === "/health") {
-    res.writeHead(200, { "Content-Type": "application/json" });
+    res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
     res.end(JSON.stringify(healthPayload()));
     return;
   }

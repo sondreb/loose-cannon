@@ -55,8 +55,8 @@ async function readMaybe(file) {
 
 const server = createServer(async (req, res) => {
   if (req.url === "/health") {
-    res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ ok: true, app: "loose-cannon-client" }));
+    res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+    res.end(JSON.stringify({ ok: true, app: "loose-cannon-client", release: process.env.LC_RELEASE || "local" }));
     return;
   }
 

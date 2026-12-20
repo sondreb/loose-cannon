@@ -19,6 +19,11 @@ Newest entries at the top. Each autonomous or interactive overseer cycle should 
 
 ## Entries
 
+### 2026-12-20 — restore the hosted beta
+- A previous client upload failed with no space left on the shared App Service plan. Freeing space resolved the server HTTP 409 and allowed both packages to deploy with the existing profiles.
+- On ee6614d the client became healthy after the previous 60-second check expired. Verified both live services in Edge, including the 176-tile map, WebSocket login, adaptive music, REX entry, exit and realm cleanup.
+- Added commit checks for both running apps and a comparison against the built login page. Local server type check, Azure packaging and a simulated rollout with an old server, 404, placeholder page and eventual success passed.
+
 ### 2026-12-20 — independent play-test build
 - The hosted beta reported a busy deployment lock on d852b6d. Added read-only timestamp diagnostics on conflict. No locks or settings changed.
 - Added an independent GitHub Actions play-test ZIP with both services on loopback. Tested the local package in Edge through login, music playback, REX entry, forfeit and realm cleanup. Server TypeScript build and mock Kudu conflict check passed.

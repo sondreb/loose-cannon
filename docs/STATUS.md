@@ -6,7 +6,8 @@ Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) 
 ## Beta deployment (2026-12-20)
 
 - **Download a play-test build** from the [latest workflow run](https://github.com/sondreb/loose-cannon/actions/workflows/deploy-azure.yml). The separate `playtest` job saves a ZIP for 14 days even if Azure fails. Extract it and run `Play.cmd` on Windows or `node play.mjs` with Node 20+ installed. No npm install is needed. Open http://127.0.0.1:8730. The included game server listens on loopback port 8731. Closing the process wipes that world. To build locally use `npm run build:playtest`.
-- **Hosted beta** builds passed on d76dfc8 and d852b6d. OneDeploy and [Kudu ZipDeploy](../.github/deploy-zip.ps1) both returned HTTP 409 on the game server. The workflow serializes deployments and reports deployment timestamps on conflict. Verify the actual game after a release. The old server responded to health checks while serving the earlier 110-tile map.
+- **[Play the hosted beta](https://loose-cannon-beta.azurewebsites.net/)**. Both apps deployed after space was freed on the shared App Service plan. Edge verified the 176-tile world, REX and both music tracks on ee6614d. The beta uses in-memory worlds. Deployments can disconnect players and wipe progress.
+- **Release verification**. [ZipDeploy](../.github/deploy-zip.ps1) can finish while the old processes still serve traffic. [The release check](../.github/verify-release.mjs) waits up to four minutes for both running apps to report the expected commit and compares the public game page with the built HTML. For repeated HTTP 409 responses, check shared file system storage and the deployment logs before changing credentials or locks.
 
 ## Camera and the REX (2026-12-20)
 

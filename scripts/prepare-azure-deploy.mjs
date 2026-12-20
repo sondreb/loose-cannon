@@ -20,6 +20,9 @@ const playtest = process.argv.includes("--playtest");
 const deployRoot = join(root, "deploy", playtest ? "playtest" : "");
 const serverOut = join(deployRoot, "server");
 const clientOut = join(deployRoot, "client");
+// Stamp the running processes. During a slot warm-up the old processes may
+// still answer /health even though the files on disk have already changed.
+const define = { "process.env.LC_RELEASE": JSON.stringify(process.env.GITHUB_SHA || "local") };
 
 const WS_URL = playtest
   ? "ws://127.0.0.1:8731"
@@ -43,6 +46,7 @@ async function prepareServer() {
   console.log("\n=== Bundle server (esbuild) ===");
   await build({
     entryPoints: [join(root, "packages/server/src/index.ts")],
+    define,
     bundle: true,
     platform: "node",
     format: "esm",
@@ -117,7 +121,14 @@ async function prepareClient() {
   });
 
   if (!playtest) await cp(join(root, "packages/client/dist"), dist, { recursive: true });
-  await cp(join(root, "packages/client/static-server.mjs"), join(clientOut, "static-server.mjs"));
+  await build({
+    entryPoints: [join(root, "packages/client/static-server.mjs")],
+    define,
+    platform: "node",
+    format: "esm",
+    target: "node20",
+    outfile: join(clientOut, "static-server.mjs"),
+  });
 
   const pkg = {
     name: "loose-cannon-client",

@@ -96,32 +96,5 @@ jobs:
           AZURE_PUBLISH_PROFILE: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE_CLIENT }}
         run: ./.github/deploy-zip.ps1 -Package client
 
-      - name: Smoke — server health
-        run: |
-          set -e
-          for i in 1 2 3 4 5 6 7 8 9 10; do
-            if curl -fsS "https://${{ env.SERVER_APP_NAME }}.azurewebsites.net/health"; then
-              echo
-              echo "Server healthy"
-              exit 0
-            fi
-            echo "Waiting for server... ($i)"
-            sleep 6
-          done
-          echo "Server health check failed"
-          exit 1
-
-      - name: Smoke — client health
-        run: |
-          set -e
-          for i in 1 2 3 4 5 6 7 8 9 10; do
-            if curl -fsS "https://${{ env.CLIENT_APP_NAME }}.azurewebsites.net/health"; then
-              echo
-              echo "Client healthy"
-              exit 0
-            fi
-            echo "Waiting for client... ($i)"
-            sleep 6
-          done
-          echo "Client health check failed"
-          exit 1
+      - name: Smoke — verify both live releases and the game page
+        run: node .github/verify-release.mjs
