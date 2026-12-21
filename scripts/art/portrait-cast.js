@@ -21,6 +21,10 @@ const cast = [
   ["goon-f-06",[88,47,115,41,108,89],"d79165","ba481b","curls","536579","9b2521",.97,"match"],
   ["goon-f-07",[92,48,114,45,110,83],"bd865b","211c1b","long","b42923","191720",.98,"race"],
   ["goon-f-08",[86,71,106,66,101,100],"e5ae94","f21b8d","hawk","28212f","1a141c",.93,"studs"],
+  ["goon-f-09",[87,73,116,71,104,117],"864327","1d1319","afro","f3a310","18171b",.98,"taxi"],
+  ["goon-f-10",[82,81,114,80,100,133],"ba714c","291818","rolls","066d6c","ebe2ce",1,"corner"],
+  ["goon-f-11",[81,72,115,68,102,124],"d79062","ae3814","braids","29252a","c34c1a",1.09,"electric"],
+  ["goon-f-12",[85,63,116,62,103,112],"c68260","beb5bc","pompadour","183cba","161620",.95,"pearls"],
   ["vince",[117,56,135,58,125,85],"af785d","423633","crop","c9ac80","e1c69c",1.15,"apron","bartender-male"],
   ["venus",[109,49,125,47,119,69],"ce877d","21152e","tail","191525","f43287",.91,"club","bartender-female"],
   ["kate",[105,46,122,46,114,66],"b57851","301719","tail","221b28","b85e35",.93,"bar","bartender-female-2"],
@@ -92,6 +96,7 @@ function head(g, profile, skin, image) {
     "goon-m-01":[78,138], "goon-m-02":[73,119], "goon-m-03":[80,132], "goon-m-04":[83,139],
     "goon-m-05":[81,124], "goon-m-08":[73,130], "goon-f-01":[82,119], "goon-f-02":[104,142],
     "goon-f-03":[88,126], "goon-f-04":[105,140], "goon-f-05":[105,141], "goon-f-08":[84,125],
+    "goon-f-09":[76,124], "goon-f-10":[74,123], "goon-f-11":[74,128], "goon-f-12":[75,129],
     vince:[105,140], venus:[106,135], kate:[96,125], rita:[100,138],
   }[profile.name];
   const rows=[[.003,.38,.07],[.055,.57,.056],[.19,.83,.028],[.34,.97,.009],[.55,1,0],[.72,.985,-.014],[.85,.89,-.019],[.93,.69,-.021],[.98,.4,-.018],[1,.01,-.018]];
@@ -131,7 +136,9 @@ function head(g, profile, skin, image) {
   features.name="portrait";features.castShadow=false;
   for (const s of sides) {
     ball(g,skin,s*radius*.984,-.014,-.009,.029,.05,.024);
-    if (profile.female || profile.cut==="knot" || profile.cut==="bald") {
+    if (profile.outfit==="pearls") {
+      ball(g,ivory,s*(radius+.015),-.057,.012,.022,.022,.022);
+    } else if (profile.female || profile.cut==="knot" || profile.cut==="bald") {
       part(g,geo.hoop,profile.cut==="hawk"?silver:gold,s*(radius+.014),-.08,.018,.024,.033,.021);
     }
   }
@@ -145,6 +152,63 @@ function hairdo(g,p,skin) {
     const lock=ball(g,mat,x,y,z,w,h,d); lock.rotation.z=tilt;
     return lock;
   };
+  if(cut==="afro" || cut==="rolls"){
+    const cab=cut==="afro";
+    const scarf=color(cab?"ffaf0f":"bf1821");
+    hairline(0,.089,-.076,.184,.161,.188);
+    if(cab){
+      for(const s of sides)hairline(s*.149,.046,-.01,.033,.082,.089);
+      hairline(0,.147,-.135,.312,.233,.232);
+      for(let j=0;j<24;j++){
+        const a=j*pi/12;
+        hairline(.263*Math.sin(a),.142+.181*Math.cos(a),-.109+Math.sin(j*4)*.047,
+          .079,.083,.099,0,j%7===1?color("382327"):hair);
+      }
+    }else{
+      hairline(0,.157,-.157,.188,.136,.137);
+      for(const s of sides){
+        hairline(.069*s,.184-s*.017,.12,.104,.072,.087,.56*s);
+        for(let j=0;j<3;j++){
+          hairline((.046+j*.023)*s,.17+j*.014-s*.017,.197,.046,.011,.009,.69*s,
+            color(j===1?"60372b":"432320"));
+        }
+        hairline(.159*s,.013,-.018,.031,.109,.067);
+      }
+    }
+    const h=cab?.113:.087;
+    band(g,scarf,0,h,-.016,.196,.2,.057).rotation.z=.055;
+    const y=cab?.147:.245, z=cab?.173:.098;
+    hairline(.022,y,z,.039,.039,.035,0,scarf);
+    for(const s of sides) hairline(.022+s*.063,y+.024,z,.072,.032,.028,s*.51,scarf);
+    if(!cab)for(let i=-4;i<=4;i++){
+      const a=i*.307;
+      ball(g,ivory,.193*Math.sin(a),h+.01*Math.sin(a),.202*Math.cos(a)-.016,.01,.01,.01);
+      ball(g,ivory,.022+i*.026,y+Math.abs(i)*.009,z+.027,.008,.008,.008);
+    }
+    return;
+  }
+  if(cut==="braids"){
+    const wool=color("f46210");
+    hairline(0,.021,-.111,.185,.189,.111);
+    hairline(0,.145,-.029,.206,.19,.203,-.085,wool);
+    band(g,wool,0,.113,-.016,.214,.209,.087).rotation.z=.06;
+    for(let i=0;i<22;i++){
+      const a=i*pi/11;
+      line(g,color("d54508"),[.213*Math.sin(a),.09,.207*Math.cos(a)-.016],
+        [.21*Math.sin(a),.148,.205*Math.cos(a)-.016],.005);
+    }
+    hairline(-.082,.073,.124,.042,.101,.038,-.72);
+    for(const s of sides){
+      for(let j=0;j<10;j++){
+        const zig=j%2?1:-1;
+        hairline(s*(.161+zig*.012),.033-j*.05,Math.min(.208,.015+.037*j),
+          .045,.061,.045,s*zig*.56,j%3===1?color("cf5218"):hair);
+      }
+      band(g,ink,.161*s,-.453,.201,.044,.044,.036);
+      hairline(.159*s,-.511,.206,.04,.063,.034);
+    }
+    return;
+  }
   if (cut==="bald") {
     for(const s of sides) hairline(s*.152,.058,-.037,.015,.045,.057,0,color("754636"));
     return;
@@ -233,10 +297,98 @@ function hairdo(g,p,skin) {
   if(cut==="waves"||cut==="long")hairline(.156,-.082,.078,.052,.21,.052,.15);
 }
 
+// Cut the top and neckline from a single curved front so the seams stay flush
+// as the torso turns. The lapels, chains and pins follow the same surface.
+function tailoredFront(g,p,coat,shirt,skin) {
+  const kind=p.outfit;
+  const scoop=["corner","denim","taxi","leopard","match","bar"].includes(kind);
+  const fabric=["chrome","studs","club","bar","brocade","leather"].includes(kind)?coat:shirt;
+  const drop=["leather","studs","race","club","fur","chrome"].includes(kind)?.027:0;
+  function depth(x,y){
+    const sternum=Math.exp(-((x/.027)**2));
+    const base=.74*(.18+.07*Math.min(1,Math.max(0,(y-1.14)/.22)));
+    const bust=Math.exp(-(((Math.abs(x)-.095)/.122)**2+((y-1.328)/.128)**2));
+    const taper=Math.min(1,Math.max(0,(1.55-y)/.128));
+    const shoulder=Math.min(1,Math.max(0,(1.563-y)/.089));
+    return Math.sqrt(Math.max(.002,base**2-(x*.7)**2))*(.5+.5*shoulder)+
+      (.16*bust-.026*sternum*bust)*taper+.018;
+  }
+  const at=(x,y,offset=0)=>[x,y,depth(x,y)+offset];
+  const neckline=x=>1.29-drop+.207*Math.min(1,(Math.abs(x)/.148)**(scoop?2:1.12));
+  const cloth=new T.PlaneGeometry(1,1,48,32);
+  const pos=cloth.attributes.position;
+  for(let j=0;j<=32;j++)for(let i=0;i<=48;i++){
+    const x=(i-24)*.01, edge=neckline(x);
+    const top=1.54-.022*Math.min(1,Math.abs(x)/.14);
+    const y=j<=12?top-(top-edge)*j/12:j===13?edge-.009:edge-.009-(edge-1.095)*(j-13)/19;
+    const z=depth(x,y);
+    // Blend the outside into the jacket at the armholes and waist.
+    const width=Math.min(.24,.151+Math.max(0,y-1.14)*.51,.16+Math.max(0,1.55-y)*1.18);
+    const edgeFade=Math.max(0,Math.min(1,(width-Math.abs(x))/.042));
+    pos.setXYZ(j*49+i,x,y,z*edgeFade*(1-Math.max(0,(y-1.511)*9)));
+  }
+  const bands=[[],[],[]];
+  for(let j=0;j<32;j++)for(let i=0;i<48;i++){
+    const start=(j*48+i)*6;
+    const m=j>12||i<10||i>=38?0:j===12?2:1;
+    bands[m].push(...cloth.index.array.subarray(start,start+6));
+  }
+  cloth.setIndex(bands.flat());
+  let start=0;
+  bands.forEach((indices,i)=>{
+    cloth.addGroup(start,indices.length,i);
+    start+=indices.length;
+  });
+  cloth.computeVertexNormals();
+  part(g,cloth,[fabric,skin,kind==="chrome"?silver:ink],0,0,0).name="neckline";
+  if(!["studs","chrome","bar","club","brocade"].includes(kind)){
+    for(const s of sides){
+      const panel = new T.PlaneGeometry(1,1,8,16);
+      const points=panel.attributes.position;
+      for(let i=0;i<points.count;i++){
+        const u=points.getX(i)+.5,t=points.getY(i)+.5;
+        const x=s*(.082+.073*t)+(u-.5)*.087,y=1.16+.336*t;
+        points.setXYZ(i,x,y,depth(x,y)+.014);
+      }
+      panel.computeVertexNormals();
+      part(g,panel,kind==="corner"?ivory:kind==="leopard"?ink:coat,0,0,0);
+    }
+  }
+  if(kind==="taxi"){
+    for(const s of sides)for(let j=0;j<5;j++)for(let row=0;row<2;row++){
+      const x=s*(.089+j*.024),y=1.304+row*.024;
+      box(g,(j+row)%2?ivory:ink,...at(x,y,.017),.03,.025,.018).rotation.y=s*(.13+j*.186);
+    }
+  }
+  if(kind==="pearls"){
+    for(let i=-6;i<=6;i++){
+      const a=i*pi/12;
+      ball(g,ivory,...at(.11*Math.sin(a),1.51-.072*Math.cos(a),.017),.018,.018,.018);
+    }
+  }else if(!["electric","brocade","bar"].includes(kind)){
+    const metal=["studs","chrome","match","corner"].includes(kind)?silver:gold;
+    for(const s of sides){
+      let prev=[s*.085,1.538,.063];
+      for(let j=1;j<=8;j++){
+        const a=j*pi/16, next=at(s*.085*Math.cos(a),1.531-.108*Math.sin(a),.019+.029*Math.sin(a)**6);
+        line(g,metal,prev,next,.006);
+        prev=next;
+      }
+    }
+    if(kind==="taxi"||kind==="denim"){
+      part(g,geo.hoop,gold,...at(0,1.414,.048),.017,.017,.017);
+      line(g,gold,at(0,1.396,.059),at(0,1.346,.091),.007);
+      line(g,gold,at(0,1.351,.088),at(.02,1.351,.064),.007);
+    }else if(kind!=="corner"){
+      ball(g,kind==="studs"?color("ff409e"):metal,...at(0,1.405,.039),.022,.026,.013);
+    }
+  }
+}
+
 function wardrobe(g,p,coat,shirt,skin) {
   const kind=p.outfit;
-  const open=["biker","pinstripe","patches","waistcoat","plaid","hoodie","silk","leather","leopard","match","denim","race","fur"].includes(kind);
-  const tank=["chrome","studs","bar","club"].includes(kind);
+  const open=["biker","pinstripe","patches","waistcoat","plaid","hoodie","silk","leather","leopard","match","denim","race","fur","taxi","corner","electric","pearls"].includes(kind);
+  if(p.female)tailoredFront(g,p,coat,shirt,skin);
   const waist=p.female?.169:.22;
   ball(g,coat,0,1.418,0,.314,.12,.168);
   ball(g,skin,0,1.562,0,.089,.115,.094);
@@ -246,9 +398,9 @@ function wardrobe(g,p,coat,shirt,skin) {
   box(g,kind==="studs"?silver:gold,0,.955,.181,.092,.062,.018);
   box(g,ink,.229,.905,-.012,.106,.179,.124);
   if(open){
-    shaped(g,shirt,[[0,1.001],[.103,1.001],[.089,1.148],[.12,1.373],[.143,1.477],[.069,1.51],[0,1.51]],.69).position.z=.115;
+    if(!p.female)shaped(g,shirt,[[0,1.001],[.103,1.001],[.089,1.148],[.12,1.373],[.143,1.477],[.069,1.51],[0,1.51]],.69).position.z=.115;
     for(const s of sides){
-      const collar=box(g,kind==="leopard"?ink:coat,s*.141,1.346,.159,.119,.332,.069);
+      const collar=box(g,kind==="leopard"?ink:kind==="corner"?ivory:coat,s*.141,1.346,.159,.119,.332,.069);
       collar.rotation.z=-s*.265;
       line(g,kind==="biker"||kind==="leather"?silver:ink,[s*.064,1.008,.161],[s*.1,1.226,.193],.009);
       line(g,piping,[s*.167,1.488,.178],[s*.099,1.22,.201],.005);
@@ -257,8 +409,17 @@ function wardrobe(g,p,coat,shirt,skin) {
       if(kind!=="silk")ball(g,silver,s*.157,1.419,.196,.015,.015,.011);
     }
   }
-  if (tank || ["pinstripe","silk","leather","fur","chrome"].includes(kind)) {
+  if (["pinstripe","silk"].includes(kind)) {
     ball(g,skin,0,1.466,.104,.113,.075,.091);
+  }
+  if(kind==="electric"){
+    const bolt=color("ffb600");
+    box(g,ink,0,1.313,-.164,.199,.349,.047);
+    for(const [x,y,z,k] of [[.163,1.342,.332,1],[0,1.313,-.193,1.71]]){
+      line(g,bolt,[x+.027*k,y+.071*k,z],[x-.017*k,y,z],.016*k);
+      line(g,bolt,[x-.033*k,y,z],[x+.034*k,y,z],.014*k);
+      line(g,bolt,[x+.017*k,y,z],[x-.03*k,y-.087*k,z],.014*k);
+    }
   }
   if(kind==="waistcoat"){
     box(g,ink,0,1.306,.214,.058,.355,.027);
@@ -311,18 +472,12 @@ function wardrobe(g,p,coat,shirt,skin) {
     for(let i=0;i<3;i++)box(g,gold,.098,1.326-i*.061,.167,.114,.015,.019);
   }
   if(kind==="club"||kind==="studs"||kind==="chrome")band(g,ink,0,1.563,0,.099,.099,.036);
-  if(!["vest","apron","brocade","hoodie","bar"].includes(kind)){
-    const metal=["studs","chrome","match"].includes(kind)?silver:gold;
+  if(!p.female && !["vest","apron","hoodie"].includes(kind)){
     for(const s of sides) {
-      line(g,metal,[s*.105,1.536,.051],[s*.081,1.475,.198],.011);
-      line(g,metal,[s*.081,1.475,.198],[0,1.359,.225],.011);
+      line(g,gold,[s*.105,1.536,.051],[s*.081,1.475,.198],.011);
+      line(g,gold,[s*.081,1.475,.198],[0,1.359,.225],.011);
     }
-    if(kind==="denim"){
-      box(g,gold,0,1.333,.222,.027,.125,.022);
-      box(g,gold,0,1.357,.222,.081,.022,.023);
-    }else{
-      ball(g,kind==="studs"?color("ff409e"):metal,0,1.334,.22,.038,.043,.015);
-    }
+    ball(g,gold,0,1.334,.22,.038,.043,.015);
   }
 }
 
@@ -350,6 +505,11 @@ function limbDetails(upper,lower,p,side,coat,skin) {
     }
   }
   if(outfit==="race")band(upper,ivory,0,-.153,0,.105,.111,.037);
+  if(outfit==="taxi" || outfit==="corner"){
+    const trim=outfit==="taxi"?ink:ivory;
+    for(const y of [-.142,-.193])band(upper,trim,0,y,0,.108*bulk,.112,.024);
+    box(upper,trim,0,.073,0,.116,.027,.042);
+  }
   if(outfit==="plaid"){
     for(const y of [-.023,-.087,-.175]){
       const r=y===-.023?.116:.103;

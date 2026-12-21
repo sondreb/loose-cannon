@@ -148,6 +148,12 @@ Full design: [realms.md](./realms.md). Friend groups on one beta/in-memory serve
 - [x] Share one crew identity across observers, equipment changes, the 3D viewer and memorials
 - [x] Provide close-up and full-body inspection and verify the actual street textures
 
+### M6/M7 extension — Named hires and auto-upgrade (2026-12-21)
+
+- [x] Offer four named women with original portraits, histories, starting kits and matching 3D and street art
+- [x] Tailor the adult cast’s outfits to the portraits and make dossiers accessible from the crew editor
+- [x] Let each crew automatically equip the best usable loot for its members, with a manual switch and a loot receipt
+
 ### M8 — Explicitly deferred (do not start unless user asks)
 
 - [ ] Postgres / durable accounts

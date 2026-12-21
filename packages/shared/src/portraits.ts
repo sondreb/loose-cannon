@@ -1,5 +1,7 @@
+import type { NamedPortrait } from "./recruits.js";
+
 /** Keep the portrait, 3D model and street sprite on the same identity across clients. */
-export type CrewPortrait = `goon-${"f" | "m"}-0${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`;
+export type CrewPortrait = NamedPortrait | `goon-${"f" | "m"}-0${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`;
 
 export function crewPortrait(key: string, female: boolean, used: readonly (CrewPortrait | undefined)[] = []): CrewPortrait {
   const sex = female ? "f" : "m";

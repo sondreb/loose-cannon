@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const output = path.join(root, 'packages/client/public/art');
 const bundle = await build({ entryPoints: [path.join(root, 'scripts/art/model-studio.js')], bundle: true, write: false, format: 'esm', target: 'es2022' });
 const server = createServer(async (req, res) => {
-  if (/^\/portraits\/(?:crew\/goon-[mf]-0[1-8]|bartender-male|bartender-female-?2?|club-female-2)\.jpg$/.test(req.url)) {
+  if (/^\/portraits\/(?:crew\/goon-(?:[mf]-0[1-8]|f-(?:09|1[0-2]))|bartender-male|bartender-female-?2?|club-female-2)\.jpg$/.test(req.url)) {
     res.setHeader('Content-Type','image/jpeg');
     res.end(await readFile(path.join(output,req.url.slice(11))));
     return;
@@ -36,7 +36,14 @@ try {
     const target = path.resolve(folder, name);
     if (!target.startsWith(path.resolve(folder) + path.sep)) throw new Error('Asset path escapes output');
     await mkdir(path.dirname(target), { recursive: true });
-    await writeFile(target, Buffer.from(base64, 'base64'));
+    // Leave unchanged models alone when rebuilding the lineup under a running Vite watcher.
+    const data = Buffer.from(base64, 'base64');
+    const previous = await readFile(target).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+      return null;
+    });
+    if (previous?.equals(data)) return;
+    await writeFile(target, data);
     console.log('Saved', name);
   });
   await page.goto(`http://127.0.0.1:${server.address().port}`);

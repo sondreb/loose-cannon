@@ -1,4 +1,5 @@
 import { TICK_HZ } from "./constants.js";
+import type { NamedPortrait } from "./recruits.js";
 
 /** A crew can cover all three trades. Extra hands share a cooldown. */
 export const TRADES = {
@@ -38,6 +39,8 @@ export function crewRank(wins: number) {
 export interface CrewOrders {
   canAssign: boolean;
   hire?: Trade;
+  canHire: boolean;
+  signed?: NamedPortrait[];
   /** Ready also includes the opening shot of a private fight. */
   engaged: boolean;
   canPatch: boolean;

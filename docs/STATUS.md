@@ -1,11 +1,19 @@
 # Implementation Status
 
-Last updated: 2026-12-21 (portrait-matched cast)
+Last updated: 2026-12-21 (named hires and auto-upgrade)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Named hires and auto-upgrade (2026-12-21)
+
+- Open **C → + Hire Crew** or **Edit Crew → + Hire Crew**. Sign Della Price ($450, gunner), Inez Vega ($400, medic), Mags Doyle ($550, heavy) or Zoya Moroz ($500, gunner) between jobs on a safe street. Each has a personal history, line, stats, outfit and starting gear. Click a face in the editor to reread the dossier.
+- The boss has four slots for hands. One starts occupied. Each named hand can sign once per crew, and a death moves her to the memorial. The four portraits stay out of the random hire pool.
+- **Auto-upgrade** starts on. The server compares each living member’s usable weapons by damage per second and range, and armor by damage reduction. Wipe loot checks the categories dropped, street finds check their recipient and party crews choose independently. Empty weapons are skipped. Toggle it back on to check all owned gear immediately. The loot receipt says how many people changed equipment. Preferences last for the in-memory crew.
+- Added four original paintings, matching models and street sheets. The adult women’s models now have fitted tops and individual necklines. The [lineup](../packages/client/public/art/models/cast-preview.webp) covers 20 crew and four staff. Run `npm run test:recruits` against a local game or set `PLAYTEST_URL` for a deployed build.
+- Next play-test check is how often players override the weapon choice, especially when conserving scarce ammo.
 
 ## Character art (2026-12-21)
 
-- Each of the 16 crew portraits has a corresponding articulated 3D model and eight-direction street animation. Vince, Venus, Rita and Kate have dedicated models too. [Compare the lineup](../packages/client/public/art/models/cast-preview.webp).
+- Each of the original 16 crew portraits has a corresponding articulated 3D model and eight-direction street animation. Vince, Venus, Rita and Kate have dedicated models too. [Compare the lineup](../packages/client/public/art/models/cast-preview.webp).
 - Press **C** or open **Edit Crew** to compare a close-up with the portrait. Drag to orbit, choose **Full** for the outfit, **Face** to return or **Walk** to see the gait. Pixi loads street sheets on first sight. The 3D viewer only opens on demand.
 - The server assigns distinct looks within each crew and retains each portrait through armor swaps, other players’ views and the memorial. Outfits are fixed. Equipment stats and combat are unchanged. The club dancers keep their stage-specific art.
 - [Regeneration and checks](../scripts/art/README.md) include `npm run art:cast`, `npm run art:check` and `npm run test:cast`. Next play-test check is recognizing different crew at normal zoom in a crowded room.

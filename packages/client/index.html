@@ -104,6 +104,10 @@
           <div id="gearEditor" class="hidden">
             <div class="sub-row">
               <div class="sub">FIELD LOADOUT</div>
+              <button id="fieldAutoUpgrade" type="button" class="auto-upgrade" role="switch" aria-checked="false"
+                aria-label="Auto-upgrade crew gear" title="Turn on to equip the crew’s best usable gear and apply upgrades from loot" hidden>
+                Auto-upgrade <span aria-hidden="true"></span>
+              </button>
               <button type="button" id="openFullEditor" class="tiny-btn">EDIT CREW</button>
             </div>
             <div id="statsView"></div>
@@ -142,6 +146,7 @@
           <div class="modal-card crew-editor-card">
             <div class="crew-editor-header">
               <h2>CREW LOADOUT</h2>
+              <button type="button" id="browseRecruits" class="tiny-btn" aria-haspopup="dialog">+ HIRE CREW</button>
               <button type="button" id="crewEditorClose" class="tiny-btn">CLOSE</button>
             </div>
             <div class="crew-editor-body">
@@ -151,6 +156,12 @@
               </div>
               <div class="crew-editor-main">
                 <div id="crewEditorProfile"></div>
+                <button id="crewAutoUpgrade" type="button" class="auto-upgrade" role="switch" aria-checked="false"
+                  aria-label="Auto-upgrade crew gear" aria-describedby="autoUpgradeHelp" hidden>
+                  <strong>Auto-upgrade crew gear</strong>
+                  <small id="autoUpgradeHelp">Turn on to equip everyone’s best usable weapons and armor. New loot upgrades matching gear.</small>
+                  <span aria-hidden="true"></span>
+                </button>
                 <div class="equip-section">
                   <div class="equip-label">WEAPON SELECT</div>
                   <div id="crewWeaponBar" class="icon-bar large"></div>

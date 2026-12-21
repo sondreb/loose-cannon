@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 const base=new URL('../../packages/client/public/art/',import.meta.url);
 const manifest=JSON.parse(await readFile(new URL('sprites/models/manifest.json',base),'utf8'));
 const cast=JSON.parse(await readFile(new URL('sprites/models/cast.json',base),'utf8'));
-assert.equal(Object.keys(cast).length,20);
+assert.equal(Object.keys(cast).length,24);
 for(const [name,spec]of Object.entries({...manifest.specs,...cast})) {
   const glb=await readFile(new URL(`models/${name}.glb`,base));
   assert.equal(glb.readUInt32LE(0),0x46546c67,`${name}: GLB magic`);
@@ -26,6 +26,10 @@ for(const [name,spec]of Object.entries({...manifest.specs,...cast})) {
   if(spec.portrait) {
     assert.ok((await readFile(new URL(spec.portrait,base))).length>0);
     assert.ok(model.nodes.some(node=>node.name==="portrait"));
+    if (name.startsWith("goon-f-") || ["venus","kate","rita"].includes(name)) {
+      const front=model.nodes.find(node=>node.name==="neckline");
+      assert.equal(model.meshes[front?.mesh]?.primitives.length,3,`${name}: fitted top, skin and trim`);
+    }
     assert.ok(model.images.some(image=>image.mimeType==="image/jpeg"));
     const sheet=await readFile(new URL(`sprites/models/${name}.webp`,base));
     assert.equal(sheet.toString("ascii",8,16),"WEBPVP8X");

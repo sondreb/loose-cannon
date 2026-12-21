@@ -7,6 +7,11 @@ const staff = {
   npc_gun: { skin: "kate", portrait: "bartender-female-2" },
 } as const;
 export type ModelCrewSkin = CrewPortrait | (typeof staff)[keyof typeof staff]["skin"];
+/** The static host caches models for a day. Bump when replacing existing cast art. */
+export function castAsset(skin: ModelCrewSkin, kind: "model" | "sprite") {
+  const path = kind === "model" ? `models/${skin}.glb` : `sprites/models/${skin}.webp`;
+  return `/art/${path}?cast=2`;
+}
 type Appearance = Pick<UnitPublic,"id" | "name" | "gender" | "portrait">;
 function staffArt(id: string) {
   return Object.hasOwn(staff,id) ? staff[id as keyof typeof staff] : undefined;

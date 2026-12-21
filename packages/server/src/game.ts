@@ -57,6 +57,8 @@ import {
   TRADES,
   CALL_HIRE_COST,
   crewPortrait,
+  RECRUITS,
+  type Recruit,
   activeTicks,
   TRADE_IDS,
   type Trade,
@@ -259,25 +261,40 @@ function canFireWeapon(unit: Unit, weaponId: WeaponId): boolean {
   return (unit.weaponAmmo.get(weaponId) ?? 0) >= def.ammoPerShot;
 }
 
-/**
- * If current gun is dry, equip best owned weapon that still has ammo
- * (or unlimited pistol/melee). Returns false only if nothing is fireable.
- */
+/** Preserve ties. AI guns don't use the player ammo inventory. */
+function bestWeapon(unit: Unit, ai = false): WeaponId | null {
+  let best = unit.ownedWeapons.has(unit.weapon) && (ai || canFireWeapon(unit, unit.weapon))
+    ? unit.weapon : null;
+  for (const id of unit.ownedWeapons) {
+    if (!ai && !canFireWeapon(unit, id)) continue;
+    if (!best || weaponScore(id) > weaponScore(best)) best = id;
+  }
+  return best;
+}
+
+/** Dry-fire fallback remains available even with manual loot equipment. */
 function ensureFireableWeapon(unit: Unit): boolean {
   if (canFireWeapon(unit, unit.weapon)) return true;
-  let best: WeaponId | null = null;
-  let bestScore = -1;
-  for (const id of unit.ownedWeapons) {
-    if (!canFireWeapon(unit, id)) continue;
-    const score = weaponScore(id);
-    if (score > bestScore) {
-      bestScore = score;
-      best = id;
-    }
-  }
+  const best = bestWeapon(unit);
   if (!best) return false;
   unit.weapon = best;
   return true;
+}
+
+function bestArmor(unit: Unit): ArmorId {
+  let best = unit.armor;
+  for (const id of unit.ownedArmors) {
+    if (armorScore(id) > armorScore(best)) best = id;
+  }
+  return best;
+}
+
+/** Review only the gear types awarded. An armor drop doesn't change a manual gun selection. */
+function upgradeLoadout(unit: Unit, opts: { weapons?: boolean; armors?: boolean; ai?: boolean } = {}): boolean {
+  const { weapon, armor } = unit;
+  if (opts.weapons !== false) unit.weapon = bestWeapon(unit, opts.ai) ?? weapon;
+  if (opts.armors !== false) unit.armor = bestArmor(unit);
+  return unit.weapon !== weapon || unit.armor !== armor;
 }
 
 function weaponScore(w: WeaponId): number {
@@ -293,6 +310,8 @@ function armorScore(a: ArmorId): number {
 const STARTER_WEAPONS: WeaponId[] = ["pipe", "pistol", "tommy"];
 
 interface Posse {
+  /** One contract per named recruit in this crew's lifetime, even after a wipe. */
+  signed?: Recruit["id"][];
   id: string;
   name: string;
   leaderId: string;
@@ -329,6 +348,7 @@ interface Posse {
   mission: PosseMission | null;
   shootout?: Shootout;
   orders?: Pick<CrewOrders, "readyAt" | "lockUntil" | "last">;
+  autoUpgrade?: boolean;
   hurtAt?: number;
   /** Finished this session: outdoor jobs retire; private raids reopen for cash-only reruns. */
   completedMissions: MissionId[];
@@ -479,6 +499,15 @@ function defaultStats(partial?: Partial<UnitStats>): UnitStats {
     speed: 5,
     maxHealth: DEFAULT_HEALTH,
     ...partial,
+  };
+}
+
+function rollStreetHire() {
+  const profile = randomRecruitProfile();
+  const arch = pickRecruitArchetype();
+  return {
+    ...profile, stats: rollRecruitStats(arch), weapon: arch.weaponHint ?? "pistol",
+    armor: "none" as const, occupation: arch.label, line: arch.hireLine,
   };
 }
 
@@ -865,6 +894,7 @@ export class GameWorld {
       memorialOpen: false,
       memberIds: [leaderId, goon1],
       orders: { readyAt: {}, lockUntil: 0 },
+      autoUpgrade: true,
       lastKillerPosseId: null,
       fallenWeapons: new Set(),
       fallenArmors: new Set(),
@@ -1046,6 +1076,17 @@ export class GameWorld {
       case "posse.order":
         this.callOrder(session, posse, msg.trade);
         break;
+      case "posse.sign": {
+        const recruit = RECRUITS.find(r => r.id === msg.recruit);
+        if (!recruit || !this.canHire(posse) || posse.signed?.includes(recruit.id) || posse.cash < recruit.fee) return;
+        this.cmdStop(posse);
+        const hired = this.hireGoon(session, posse, recruit);
+        posse.cash -= recruit.fee;
+        (posse.signed ??= []).push(recruit.id);
+        this.log(session, `${hired.name} joined for $${recruit.fee}. “${recruit.line}”`);
+        session.conn?.send({ type: "voice.play", lineId: pickCrewAckId(true) });
+        break;
+      }
       case "posse.hire": {
         const trade = this.hireOffer(posse);
         if (!trade || trade !== msg.trade || posse.cash < CALL_HIRE_COST) return;
@@ -1171,6 +1212,23 @@ export class GameWorld {
       case "posse.setArmor":
         this.cmdSetArmor(posse, msg.unitId, msg.armorId);
         break;
+      case "posse.autoUpgrade": {
+        if (typeof msg.enabled !== "boolean") return;
+        const changed = posse.autoUpgrade !== msg.enabled;
+        posse.autoUpgrade = msg.enabled;
+        if (msg.enabled) {
+          let equipped = 0;
+          for (const unit of this.members(posse)) {
+            if (upgradeLoadout(unit)) equipped++;
+          }
+          if (equipped || changed) this.log(session, equipped
+            ? `Auto-upgrade on. Updated ${equipped} crew loadout${equipped === 1 ? "" : "s"}.`
+            : "Auto-upgrade on. Everyone already has their best usable gear.");
+        } else if (changed) {
+          this.log(session, "Auto-upgrade off. Loot goes into your bags. You pick the gear.");
+        }
+        break;
+      }
       case "party.invite":
         this.cmdPartyInvite(session, posse, msg.targetName);
         break;
@@ -1209,9 +1267,13 @@ export class GameWorld {
     return TRADE_IDS.find(t => !hands.some(u => u.trade === t)) ?? "gunner";
   }
 
+  private canHire(p: Posse): boolean {
+    return !p.insideBuildingId && !p.dialogue && !p.mission && !p.jobBoard && !p.shop && !p.stashOpen &&
+      !p.memorialOpen && p.memberIds.length < MAX_ACTIVE_GOONS + 1 && this.canAssign(p);
+  }
+
   private hireOffer(p: Posse): Trade | undefined {
-    if (p.insideBuildingId || p.dialogue || p.mission || p.jobBoard || p.shop || p.stashOpen ||
-        p.memorialOpen || p.memberIds.length >= MAX_ACTIVE_GOONS + 1 || !this.canAssign(p)) return;
+    if (!this.canHire(p)) return;
     const hands = this.members(p);
     return TRADE_IDS.find(t => !hands.some(u => u.trade === t));
   }
@@ -2995,17 +3057,14 @@ export class GameWorld {
       }
       recipient.cash += cashShare;
 
-      // Snapshot best gear before grant (upgrade toast per recipient)
-      let prevBestWeaponScore = 0;
-      let prevBestArmorScore = 0;
-      for (const m of this.members(recipient)) {
-        for (const w of m.ownedWeapons) prevBestWeaponScore = Math.max(prevBestWeaponScore, weaponScore(w));
-        for (const a of m.ownedArmors) prevBestArmorScore = Math.max(prevBestArmorScore, armorScore(a));
-        prevBestWeaponScore = Math.max(prevBestWeaponScore, weaponScore(m.weapon));
-        prevBestArmorScore = Math.max(prevBestArmorScore, armorScore(m.armor));
-      }
-
       const living = this.members(recipient);
+      // The boss's dry minigun shouldn't hide a real upgrade for a new recruit.
+      const previous = living.map(u => {
+        const weapon = bestWeapon(u);
+        return { weapon: weapon ? weaponScore(weapon) : 0, armor: armorScore(bestArmor(u)) };
+      });
+      let autoEquipped = 0;
+      const dropped = { weapons: weapons.size > 0, armors: armors.size > 0 };
       for (const m of living) {
         for (const w of weapons) {
           const had = m.ownedWeapons.has(w);
@@ -3013,8 +3072,13 @@ export class GameWorld {
           if (!had) grantWeaponAmmo(m, w);
         }
         for (const a of armors) m.ownedArmors.add(a);
+        if (recipient.autoUpgrade && upgradeLoadout(m, dropped)) {
+          autoEquipped++;
+        } else if (!recipient.isPlayer && m.id === recipient.leaderId && !m.incapacitated) {
+          // Preserve the old rival boss behavior. AI weapons have unlimited ammo.
+          upgradeLoadout(m, { ai: true });
+        }
       }
-      this.equipBestOnLeader(recipient);
 
       const upgrades: Array<{
         kind: "weapon" | "armor";
@@ -3024,7 +3088,7 @@ export class GameWorld {
       }> = [];
       const otherItems: string[] = [];
       for (const w of weapons) {
-        const better = weaponScore(w) > prevBestWeaponScore + 0.01;
+        const better = living.some((u, i) => canFireWeapon(u, w) && weaponScore(w) > previous[i]!.weapon);
         const entry = {
           kind: "weapon" as const,
           id: w,
@@ -3035,7 +3099,7 @@ export class GameWorld {
         else otherItems.push(WEAPONS[w].name);
       }
       for (const a of armors) {
-        const better = armorScore(a) > prevBestArmorScore + 0.001;
+        const better = previous.some(before => armorScore(a) > before.armor);
         const entry = {
           kind: "armor" as const,
           id: a,
@@ -3067,7 +3131,7 @@ export class GameWorld {
               ? "PARTY LOOT"
               : "WIPE LOOT",
           subtitle: upgrades.length
-            ? `Better iron from ${victim.name}`
+            ? `Better gear from ${victim.name}`
             : shareCount > 1
               ? `Split spoils from ${victim.name}`
               : `Spoils from ${victim.name}`,
@@ -3075,6 +3139,7 @@ export class GameWorld {
           victimName: victim.name,
           upgrades,
           otherItems,
+          ...(recipient.autoUpgrade ? { autoEquipped } : {}),
         });
       }
     }
@@ -3116,30 +3181,13 @@ export class GameWorld {
     return out.length ? out : [killer];
   }
 
-  /** Equip the best owned weapon/armor on the living leader (post-loot). */
-  private equipBestOnLeader(posse: Posse): void {
-    const leader = this.leader(posse);
-    if (!leader || !leader.alive || leader.incapacitated) return;
-    let bestW: WeaponId = leader.weapon;
-    let bestScore = weaponScore(bestW);
-    for (const w of leader.ownedWeapons) {
-      const score = weaponScore(w);
-      if (score > bestScore) {
-        bestW = w;
-        bestScore = score;
-      }
+  /** A single street find belongs to its recipient, unlike a crew-wide wipe haul. */
+  private grantFoundWeapon(session: CharacterSession, posse: Posse, unit: Unit, id: WeaponId): void {
+    unit.ownedWeapons.add(id);
+    grantWeaponAmmo(unit, id);
+    if (posse.autoUpgrade && unit.alive && upgradeLoadout(unit, { armors: false })) {
+      this.log(session, `Auto-upgrade: ${unit.name} equipped ${WEAPONS[unit.weapon].name}.`);
     }
-    leader.weapon = bestW;
-    let bestA: ArmorId = "none";
-    let bestR = 0;
-    for (const a of leader.ownedArmors) {
-      const r = armorScore(a);
-      if (r > bestR) {
-        bestR = r;
-        bestA = a;
-      }
-    }
-    leader.armor = bestA;
   }
 
   /** Remove a unit from a posse; optionally delete the entity. */
@@ -3704,7 +3752,7 @@ export class GameWorld {
       d.text = `"Mis-shipped. For you." He kicks a crate. +$${cash}. The invoice says 'assorted regrets.'`;
       this.log(session, `Pallet Pete: leftover cash $${cash}.`);
     } else if (roll < 0.58 && unit && !unit.ownedWeapons.has("switchblade")) {
-      unit.ownedWeapons.add("switchblade");
+      this.grantFoundWeapon(session, posse, unit, "switchblade");
       d.text = "\"Box cutter with ambition. Keep it. OSHA can bill the corpse.\"";
       this.log(session, "Pallet Pete: sticky switchblade from a leftover crate.");
     } else if (roll < 0.78) {
@@ -3882,7 +3930,7 @@ export class GameWorld {
       } else if (roll < 0.7) {
         const unit = this.leader(posse);
         if (unit && !unit.ownedWeapons.has("switchblade")) {
-          unit.ownedWeapons.add("switchblade");
+          this.grantFoundWeapon(session, posse, unit, "switchblade");
           this.log(session, "A sticky switchblade. Free is free.");
         } else {
           posse.cash += 15;
@@ -3930,8 +3978,7 @@ export class GameWorld {
       this.setPropCooldown(propId, prop.kind);
       const unit = this.leader(posse);
       if (unit && Math.random() < 0.4 && !unit.ownedWeapons.has("uzi")) {
-        unit.ownedWeapons.add("uzi");
-        grantWeaponAmmo(unit, "uzi");
+        this.grantFoundWeapon(session, posse, unit, "uzi");
         posse.crateMarks += 1;
         this.log(
           session,
@@ -5066,8 +5113,7 @@ export class GameWorld {
         }
       }
       if (!topped) {
-        unit.ownedWeapons.add("uzi");
-        grantWeaponAmmo(unit, "uzi");
+        this.grantFoundWeapon(session, posse, unit, "uzi");
         const def = WEAPONS.uzi;
         if (def?.maxAmmo != null) {
           const cur = unit.weaponAmmo.get("uzi") ?? 0;
@@ -5098,7 +5144,7 @@ export class GameWorld {
       } else if (roll < 0.6) {
         const unit = this.leader(posse);
         if (unit && !unit.ownedWeapons.has("switchblade")) {
-          unit.ownedWeapons.add("switchblade");
+          this.grantFoundWeapon(session, posse, unit, "switchblade");
           d.text = "\"Switchblade. Sticky. Still sharp. You're welcome.\"";
           this.log(session, `Mystery bag: switchblade (−$${cost}).`);
         } else {
@@ -6362,19 +6408,13 @@ export class GameWorld {
   private hireGoon(
     session: CharacterSession,
     posse: Posse,
+    recruit?: Recruit,
   ): { name: string; archetypeLabel: string; hireLine: string } {
     const leader = this.leader(posse);
     if (!leader) return { name: "Nobody", archetypeLabel: "street meat", hireLine: "" };
     const id = this.nextId("unit");
-    const profile = randomRecruitProfile();
-    const arch = pickRecruitArchetype();
-    const stats = rollRecruitStats(arch);
-    const weapon =
-      arch.weaponHint === "pipe"
-        ? "pipe"
-        : arch.weaponHint === "switchblade"
-          ? "switchblade"
-          : "pistol";
+    const profile = recruit ? { ...recruit, gender: "female" as const } : rollStreetHire();
+    const { stats, weapon, armor } = profile;
     const ownedWeapons = new Set(STARTER_WEAPONS);
     ownedWeapons.add(weapon);
     const nextCount = this.goons(posse).length + 1;
@@ -6397,7 +6437,7 @@ export class GameWorld {
       health: stats.maxHealth,
       stats: defaultStats(stats),
       weapon,
-      armor: "none",
+      armor,
       facing: leader.facing,
       alive: true,
       fireCd: 0,
@@ -6405,19 +6445,20 @@ export class GameWorld {
       incapacitated: false,
       gender: profile.gender,
       ownedWeapons,
-      ownedArmors: new Set(["none"]),
+      ownedArmors: new Set(["none", armor]),
       weaponAmmo: ammoMapForWeapons(ownedWeapons),
       aiWanderT: 0,
       buildingId: posse.insideBuildingId,
       lastHitByPosseId: null,
     };
     this.units.set(id, goon);
-    goon.trade = this.nextTrade(posse);
-    goon.portrait = crewPortrait(id + goon.name, goon.gender === "female", this.members(posse).map(u => u.portrait));
+    goon.trade = recruit?.trade ?? this.nextTrade(posse);
+    goon.portrait = recruit?.id ?? crewPortrait(id + goon.name, goon.gender === "female", this.members(posse).map(u => u.portrait));
     posse.memberIds.push(id);
+    if (recruit) posse.selectedUnitId = id;
     // Re-space full circle so the boss stays centered
     this.assignCircleFormation(posse, leader.x, leader.y, { moveBoss: false });
-    return { name: profile.name, archetypeLabel: arch.label, hireLine: arch.hireLine };
+    return { name: profile.name, archetypeLabel: profile.occupation, hireLine: profile.line };
   }
 
   /**
@@ -7649,10 +7690,13 @@ export class GameWorld {
         characterId: session.characterId,
         posseId: session.posseId,
         wire: session.wire,
+        autoUpgrade: !!posse.autoUpgrade,
         orders: posse.orders && {
           ...posse.orders,
           canAssign: this.canAssign(posse),
           hire: this.hireOffer(posse),
+          canHire: this.canHire(posse),
+          signed: posse.signed?.slice(),
           engaged: this.canOrder(posse),
           canPatch: posse.hurtAt != null && this.tick - posse.hurtAt <= 6 * TICK_HZ &&
             posse.shootout?.phase !== "ready" && this.members(posse).some(u => u.health < u.stats.maxHealth),

@@ -1,6 +1,7 @@
 import type { DayPhase, WeatherKind } from "./lighting.js";
 import type { CrewOrders, Trade } from "./crew.js";
 import type { CrewPortrait } from "./portraits.js";
+import type { NamedPortrait } from "./recruits.js";
 import type { ContractRank } from "./missions.js";
 import type { WireStage } from "./wire.js";
 import type { ArmorId, UpgradeId, WeaponId } from "./weapons.js";
@@ -411,6 +412,8 @@ export interface WorldSnapshot {
     /** Street heat 0–100 (wanted-style pressure) */
     heat: number;
     selectedUnitId: string;
+    /** Per-crew loot preference, independent of other posses in the party. */
+    autoUpgrade: boolean;
     orders?: CrewOrders;
     insideBuildingId: string | null;
     /** Seconds remaining until respawn; null if alive */
@@ -491,6 +494,7 @@ export type ClientMessage =
   | { type: "intent.select"; unitId: string }
   | { type: "posse.trade"; unitId: string; trade: Trade }
   | { type: "posse.hire"; trade: Trade }
+  | { type: "posse.sign"; recruit: NamedPortrait }
   | { type: "posse.order"; trade: Trade }
   | { type: "jobBoard.call" }
   /** Optional targetUnitId: talk to that NPC when in range (click-to-talk). */
@@ -528,6 +532,7 @@ export type ClientMessage =
   | { type: "memorial.close" }
   | { type: "posse.setWeapon"; unitId: string; weaponId: WeaponId }
   | { type: "posse.setArmor"; unitId: string; armorId: ArmorId }
+  | { type: "posse.autoUpgrade"; enabled: boolean }
   /** Invite another player by display name (same realm) */
   | { type: "party.invite"; targetName: string }
   | { type: "party.accept" }
@@ -544,7 +549,7 @@ export interface NotifyLootUpgrade {
   kind: "weapon" | "armor";
   id: string;
   name: string;
-  /** true = strictly better than anything the crew had before the wipe */
+  /** Strictly better than at least one recipient's best usable gear before the wipe. */
   upgrade: boolean;
 }
 
@@ -566,6 +571,8 @@ export type ServerMessage =
       victimName: string;
       upgrades: NotifyLootUpgrade[];
       otherItems: string[];
+      /** People whose gear changed this wipe. Omitted for manual loadouts. */
+      autoEquipped?: number;
     }
   | { type: "notify"; kind: "killed"; title: string; body: string }
   | { type: "notify"; kind: "downed"; title: string; body: string }

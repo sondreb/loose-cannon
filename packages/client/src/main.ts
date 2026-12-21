@@ -1,5 +1,6 @@
 import {
   ARMORS,
+  RECRUITS,
   TRADES,
   crewRank,
   combatPreviewLine,
@@ -33,8 +34,10 @@ import {
 } from "@loose-cannon/shared";
 import { music, sfx, type SoundOptions } from "./audio.js";
 import { goonBackstory } from "./backstory.js";
+import { createRecruitBook } from "./recruits";
 import { voice } from "./voice.js";
 import { statBonus, upgradeTier } from "./avatar.js";
+import "./auto-upgrade.css";
 import { unitFaceUrl } from "./crewPortraits.js";
 import {
   ARMOR_BAR_ORDER,
@@ -108,6 +111,7 @@ const canvas = $("canvas") as HTMLCanvasElement;
 const posseList = $("posseList");
 const cashRep = $("cashRep");
 const gearEditor = $("gearEditor");
+const autoUpgradeButtons = [$<HTMLButtonElement>("fieldAutoUpgrade"), $<HTMLButtonElement>("crewAutoUpgrade")];
 const statsView = $("statsView");
 const weaponBar = $("weaponBar");
 const armorBar = $("armorBar");
@@ -119,6 +123,12 @@ const crewEditorClose = $("crewEditorClose");
 const crewEditorRoster = $("crewEditorRoster");
 const crewEditorProfile = $("crewEditorProfile");
 const crewEditorModel = $("crewEditorModel");
+const recruits = createRecruitBook(() => snap, id => {
+  pendingInteract = null;
+  keys.up = keys.down = keys.left = keys.right = false;
+  clearSteer();
+  socket.send({ type: "posse.sign", recruit: id });
+});
 const crewWeaponBar = $("crewWeaponBar");
 const crewArmorBar = $("crewArmorBar");
 const crewWeaponDetail = $("crewWeaponDetail");
@@ -809,6 +819,14 @@ function showNotify(msg: Extract<ServerMessage, { type: "notify" }>): void {
       ${upgradeHtml ? `<div class="nt-upgrades">${upgradeHtml}</div>` : ""}
       ${other}
     `;
+    if ((hasUpgrade || msg.otherItems.length) && (msg.autoEquipped != null || snap?.you.autoUpgrade === false)) {
+      const result = document.createElement("p");
+      result.className = "nt-equipped";
+      if (msg.autoEquipped == null) result.textContent = "Auto-upgrade off · Choose gear in Edit Crew.";
+      else if (!msg.autoEquipped) result.textContent = "Auto-upgrade on · No gear changed.";
+      else result.textContent = `Auto-equipped better gear for ${msg.autoEquipped} crew member${msg.autoEquipped === 1 ? "" : "s"}.`;
+      el.append(result);
+    }
   } else if (msg.kind === "killed") {
     el.classList.add("killed");
     sfx.play("playerDeath", { force: true });
@@ -1359,6 +1377,12 @@ let goonProfileUnitId: string | null = null;
 
 function renderGear(): void {
   if (!snap) return;
+  // Both switches reflect the authoritative crew preference, even when gear hasn't changed.
+  const enabled = snap.you.autoUpgrade;
+  for (const button of autoUpgradeButtons) {
+    if (button.hidden !== (enabled == null)) button.hidden = enabled == null;
+    if (enabled != null && button.ariaChecked !== String(enabled)) button.ariaChecked = String(enabled);
+  }
   const u = selectedUnit();
   if (!u) {
     gearEditor.classList.add("hidden");
@@ -1446,7 +1470,8 @@ function renderGoonProfile(): void {
   const isMelee = u.weapon === "pipe" || u.weapon === "switchblade";
   const preview = combatPreviewLine(u.stats, isMelee);
   const portrait = unitFaceUrl(u);
-  const story = goonBackstory({
+  const recruit = RECRUITS.find(r => r.id === u.portrait);
+  const story = recruit?.story ?? goonBackstory({
     id: u.id,
     name: u.name,
     gender: u.gender,
@@ -1477,7 +1502,9 @@ function renderGoonProfile(): void {
 
     <div class="goon-profile-section">
       <h4>Backstory</h4>
+      ${recruit ? `<p class="muted tiny">${escapeHtml(recruit.occupation)} · Age ${recruit.age}</p>` : ""}
       <p class="goon-profile-backstory">${escapeHtml(story)}</p>
+      ${recruit ? `<p class="recruit-quote">“${escapeHtml(recruit.line)}”</p>` : ""}
     </div>
 
     <div class="goon-profile-section">
@@ -1594,6 +1621,7 @@ function openCrewEditor(): void {
 }
 
 function closeCrewEditor(): void {
+  recruits.close();
   syncCrewModelPreview(crewEditorModel, null, false);
   crewEditorOpen = false;
   crewEditorModal.classList.add("hidden");
@@ -2468,6 +2496,7 @@ function onSnapshot(s: WorldSnapshot): void {
   renderContractStatus(snap);
   rex.sync(s);
   crewOrders.sync(s);
+  recruits.sync(s);
   renderTutorialHud();
   renderPartyHud();
   updateActionBanner(s);
@@ -3105,7 +3134,8 @@ function bindInput(): void {
 
   window.addEventListener("keydown", (e) => {
     // How-to-play guide owns arrows / Esc / Space while open
-    if (isOnboardOpen() || rex.open) return;
+    if (isOnboardOpen() || rex.open || recruits.open || goonProfileUnitId) return;
+    if (e.key === "Enter" && e.target instanceof HTMLButtonElement && crewEditorOpen) return;
     if (chatFocused) {
       if (e.key === "Escape") {
         chatInput.blur();
@@ -3123,7 +3153,7 @@ function bindInput(): void {
     if (typingInField || (settingsOpen && e.key !== "Escape")) {
       return;
     }
-    if (!e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat && !goonProfileUnitId &&
+    if (!e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat &&
         !snap?.dialogue && !snap?.shop && !snap?.stash && !snap?.jobBoard &&
         districtMapModal.classList.contains("hidden") && memorialModal.classList.contains("hidden") &&
         confirmModal.classList.contains("hidden")) {
@@ -3444,6 +3474,17 @@ function bindInput(): void {
   armorBar.addEventListener("click", onEquipBarClick);
   crewWeaponBar.addEventListener("click", onEquipBarClick);
   crewArmorBar.addEventListener("click", onEquipBarClick);
+  for (const button of autoUpgradeButtons) {
+    button.addEventListener("keydown", event => {
+      // Let the focused switch handle Enter before the chat shortcut.
+      if (event.key === "Enter") event.stopPropagation();
+    });
+    button.addEventListener("click", () => {
+      if (snap?.you.autoUpgrade == null) return;
+      socket.send({ type: "posse.autoUpgrade", enabled: !snap.you.autoUpgrade });
+      sfx.play("ui");
+    });
+  }
 
   openFullEditor.addEventListener("click", (e) => {
     e.preventDefault();

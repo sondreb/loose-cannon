@@ -367,8 +367,8 @@ async function generateCast(proof) {
   renderer.shadowMap.enabled=false;
   renderer.toneMappingExposure=1.24;
   ground.visible=false;
-  const board=document.createElement('canvas');board.width=1440;board.height=1610;
-  const ctx=board.getContext('2d');ctx.fillStyle='#151b24';ctx.fillRect(0,0,1440,1610);
+  const board=document.createElement('canvas');board.width=1440;board.height=Math.ceil(profiles.length/4)*322;
+  const ctx=board.getContext('2d');ctx.fillStyle='#151b24';ctx.fillRect(0,0,board.width,board.height);
   const portraits={};
   for(const [i,profile] of profiles.entries()) {
     const name=profile.name;

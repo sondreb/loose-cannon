@@ -20,6 +20,7 @@
     "start:client:prod": "node packages/client/static-server.mjs",
     "art:build": "node scripts/art/generate-models.mjs",
     "art:cast": "node scripts/art/generate-models.mjs --cast",
+    "test:recruits": "node --import tsx scripts/playtest/recruits.mjs",
     "test:cast": "node scripts/art/test-cast.mjs",
     "art:check": "node scripts/art/verify-models.mjs",
     "test:contracts": "npm run test:contracts -w @loose-cannon/server",

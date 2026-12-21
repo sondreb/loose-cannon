@@ -1,7 +1,7 @@
 import { easeZoom, wheelZoom } from "./zoom";
 import type { UnitPublic } from "@loose-cannon/shared";
 import type * as Three from "three";
-import { modelCrewSkin, type ModelCrewSkin } from "./crewPortraits.js";
+import { castAsset, modelCrewSkin, type ModelCrewSkin } from "./crewPortraits.js";
 import "./crew-model-preview.css";
 
 type Preview = { panel: HTMLElement; skin: ModelCrewSkin; name: HTMLElement; dispose: () => void };
@@ -245,7 +245,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
       event.stopPropagation();
       wake();
     }, { signal: controller.signal });
-    const gltf = await new GLTFLoader().loadAsync(`/art/models/${skin}.glb`);
+    const gltf = await new GLTFLoader().loadAsync(castAsset(skin, "model"));
     if (disposed) { disposeObject(gltf.scene); return; }
     model = gltf.scene;
     model.traverse(object => {
@@ -284,7 +284,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     console.warn("[crew preview] 3D unavailable; showing crew sprite", error);
     const fallback = document.createElement("div");
     fallback.className = "crew-model-preview__fallback";
-    fallback.style.backgroundImage = `url(/art/sprites/models/${skin}.webp)`;
+    fallback.style.backgroundImage = `url(${castAsset(skin, "sprite")})`;
     viewport.prepend(fallback);
     status.textContent = "Crew portrait · 3D preview unavailable";
     status.classList.add("is-fallback");

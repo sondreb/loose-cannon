@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { GameWorld } from "../src/game.ts";
-import { TICK_HZ, TRADES, crewRank } from "@loose-cannon/shared";
+import { RECRUITS, SAFE_Y_MAX, TICK_HZ, TRADES, crewRank } from "@loose-cannon/shared";
 
 function fixture(world = new GameWorld("orders"), name = "Lou") {
   const joined = world.join(name, { characterId: null, send() {} });
@@ -18,6 +18,113 @@ function fixture(world = new GameWorld("orders"), name = "Lou") {
   };
   return { world, p, boss, hand, send, snapshot, order, start };
 }
+
+function lootFeed({ world, p }) {
+  const receipts = [];
+  world.sessionForPosse(p.id).conn.send = msg => {
+    if (msg.type === "notify" && msg.kind === "loot") receipts.push(msg);
+  };
+  return receipts;
+}
+
+/** Resolve a real gang wipe with a predictable street loadout. */
+function haul({ world, p }, weapons, armors, gangId = "ai_dogs") {
+  const gang = world.posses.get(gangId);
+  for (const u of world.members(gang)) {
+    u.ownedWeapons = new Set(["pipe", ...weapons]);
+    u.ownedArmors = new Set(["none", ...armors]);
+    world.killUnit(u, p.id);
+  }
+}
+
+test("auto-upgrade validates the toggle and immediately checks each living hand's own gear and ammo", () => {
+  const { world, p, boss, hand, send, snapshot } = fixture();
+  const other = fixture(world, "Mickey");
+  assert.equal(snapshot().you.autoUpgrade, true);
+  send({ type: "posse.autoUpgrade", enabled: "false" });
+  assert.equal(snapshot().you.autoUpgrade, true);
+  send({ type: "posse.autoUpgrade", enabled: false, posseId: other.p.id });
+  assert.equal(snapshot().you.autoUpgrade, false);
+  assert.equal(other.snapshot().you.autoUpgrade, true);
+  boss.ownedArmors.add("kevlar");
+  hand.ownedArmors.add("leather");
+  hand.weaponAmmo.set("tommy", 0);
+  send({ type: "posse.autoUpgrade", enabled: true, weaponId: "minigun", armorId: "plate" });
+  assert.deepEqual([boss.weapon, boss.armor], ["tommy", "kevlar"]);
+  assert.deepEqual([hand.weapon, hand.armor], ["pistol", "leather"]);
+  assert.equal(hand.weaponAmmo.get("tommy"), 0);
+  assert.equal(other.boss.weapon, "pistol");
+  assert.ok(!boss.ownedWeapons.has("minigun"));
+  assert.equal(snapshot().you.autoUpgrade, true);
+});
+
+test("party loot honors independent preferences, equips the entire crew and counts each person once", () => {
+  const a = fixture();
+  const b = fixture(a.world, "Mickey");
+  const first = lootFeed(a);
+  const second = lootFeed(b);
+  a.send({ type: "party.invite", targetName: "Mickey" });
+  b.send({ type: "party.accept" });
+  b.send({ type: "posse.autoUpgrade", enabled: false });
+  b.send({ type: "posse.setWeapon", unitId: b.hand.id, weaponId: "pipe" });
+  a.world.tryIncapacitateBoss(a.boss, "ai_dogs");
+  haul(a, ["minigun", "switchblade"], ["plate", "leather"]);
+  assert.ok(a.boss.incapacitated, "loot cannot restore health or revive a downed boss");
+  for (const u of [a.boss, a.hand]) {
+    assert.deepEqual([u.weapon, u.armor], ["minigun", "plate"]);
+    assert.ok(u.weaponAmmo.get("minigun") > 0);
+  }
+  assert.equal(first[0].autoEquipped, 2);
+  assert.equal(second[0].autoEquipped, undefined);
+  assert.deepEqual([b.boss.weapon, b.hand.weapon, b.hand.armor], ["pistol", "pipe", "none"]);
+  assert.ok(b.hand.ownedWeapons.has("minigun") && b.boss.ownedArmors.has("plate"));
+  b.send({ type: "posse.setArmor", unitId: b.hand.id, armorId: "leather" });
+  assert.equal(b.hand.armor, "leather");
+  b.send({ type: "posse.autoUpgrade", enabled: true });
+  assert.deepEqual([b.boss.weapon, b.hand.weapon, b.hand.armor], ["minigun", "minigun", "plate"]);
+});
+
+test("upgrade feedback spots a recruit's gains even if the boss already has better gear", () => {
+  const crew = fixture();
+  const { boss, hand } = crew;
+  const receipts = lootFeed(crew);
+  boss.weapon = "tommy";
+  boss.ownedArmors.add("plate");
+  boss.armor = "plate";
+  hand.weaponAmmo.set("tommy", 0);
+  haul(crew, ["uzi", "tommy"], ["leather"]);
+  assert.deepEqual([boss.weapon, boss.armor], ["tommy", "plate"]);
+  assert.deepEqual([hand.weapon, hand.armor], ["uzi", "leather"]);
+  assert.equal(hand.weaponAmmo.get("tommy"), 0, "duplicates cannot refill an empty gun");
+  assert.equal(receipts[0].autoEquipped, 1);
+  assert.deepEqual(receipts[0].upgrades.map(u => u.id), ["uzi", "leather"]);
+  boss.weapon = "pistol";
+  haul(crew, [], ["leather"], "ai_neon");
+  assert.equal(receipts[1].autoEquipped, 0);
+  assert.equal(boss.weapon, "pistol", "an armor-only haul leaves manual weapon choice intact");
+});
+
+test("a crate find upgrades only its recipient, with manual mode and dry-fire fallback independent", t => {
+  const a = fixture();
+  const b = fixture();
+  b.send({ type: "posse.autoUpgrade", enabled: false });
+  t.mock.method(Math, "random", () => .25);
+  for (const { boss, hand, send } of [a, b]) {
+    boss.weaponAmmo.set("tommy", 0);
+    Object.assign(boss, { x: 44, y: 28 });
+    send({ type: "intent.interact" });
+    assert.ok(boss.ownedWeapons.has("uzi"));
+    assert.ok(!hand.ownedWeapons.has("uzi"));
+    assert.equal(hand.weapon, "pistol");
+  }
+  assert.equal(a.boss.weapon, "uzi");
+  assert.equal(b.boss.weapon, "pistol");
+  b.send({ type: "posse.setWeapon", unitId: b.boss.id, weaponId: "tommy" });
+  const target = b.start();
+  b.world.resolveShot(b.boss, target);
+  assert.equal(b.boss.weapon, "uzi");
+  assert.equal(b.snapshot().you.autoUpgrade, false);
+});
 
 test("only one's own living crew can switch jobs and order in a fight", () => {
   const { world, p, boss, hand, send, snapshot, order, start } = fixture();
@@ -176,4 +283,58 @@ test("one portrait follows a hand across observers, changed armor, recruitment a
   world.killUnit(hand, null);
   assert.equal(p.memorials[0].portrait, first);
   assert.equal(portrait(visitor.snapshot, crew[2].id), crew[2].portrait);
+});
+
+test("each named recruit signs once with her own portrait, stats, initial gear and trade", () => {
+  for (const r of RECRUITS) {
+    const { world, p, snapshot, send } = fixture();
+    const cash = p.cash;
+    const sign = () => send({ type:"posse.sign", recruit:r.id, fee:1, weapon:"minigun", armor:"plate" });
+    assert.equal(snapshot().you.orders.canHire, true);
+    sign();
+    sign();
+    const hired = world.units.get(p.selectedUnitId);
+    assert.equal(p.memberIds.length, 3);
+    assert.equal(p.cash, cash - r.fee);
+    assert.deepEqual([hired.name, hired.portrait, hired.trade, hired.gender], [r.name, r.id, r.trade, "female"]);
+    assert.deepEqual(hired.stats, r.stats);
+    assert.equal(hired.health, r.stats.maxHealth);
+    assert.deepEqual([hired.weapon, hired.armor], [r.weapon, r.armor]);
+    assert.ok(hired.ownedWeapons.has(r.weapon) && hired.ownedArmors.has(r.armor));
+    if (r.weapon !== "pistol") assert.ok(hired.weaponAmmo.get(r.weapon) > 0);
+    assert.deepEqual(snapshot().you.orders.signed, [r.id]);
+    world.killUnit(hired, null);
+    world.purgeDeadGoons(p);
+    sign();
+    assert.equal(p.memorials[0].portrait, r.id);
+    assert.equal(p.memberIds.length, 2);
+    assert.equal(p.cash, cash - r.fee);
+  }
+});
+
+test("the server enforces available cash, valid identity, safe timing and crew capacity", () => {
+  const { p, send, snapshot, hand } = fixture();
+  const sign = r => send({ type:"posse.sign", recruit:r.id });
+  const cash = p.cash;
+  sign({ id:"goon-f-01" });
+  sign({ id:"__proto__" });
+  assert.equal(p.cash, cash);
+  p.cash = RECRUITS[0].fee - 1;
+  sign(RECRUITS[0]);
+  assert.equal(p.cash, RECRUITS[0].fee - 1);
+  p.cash = cash;
+  send({ type:"jobBoard.call" });
+  sign(RECRUITS[0]);
+  send({ type:"jobBoard.close" });
+  const y = hand.y;
+  hand.y = SAFE_Y_MAX;
+  assert.equal(snapshot().you.orders.canHire, false);
+  sign(RECRUITS[0]);
+  hand.y = y;
+  assert.equal(p.cash, cash);
+  for (const r of RECRUITS) sign(r);
+  assert.equal(p.memberIds.length, 5);
+  assert.equal(snapshot().you.orders.canHire, false);
+  assert.deepEqual(snapshot().you.orders.signed, RECRUITS.slice(0,3).map(r => r.id));
+  assert.equal(p.cash, cash - RECRUITS.slice(0,3).reduce((sum,r) => sum + r.fee,0));
 });

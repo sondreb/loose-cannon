@@ -143,6 +143,42 @@
     "frames": 12,
     "portrait": "crew/goon-f-08.jpg"
   },
+  "goon-f-09": {
+    "w": 96,
+    "h": 128,
+    "view": 2.7,
+    "anchor": 0.86,
+    "display": 78,
+    "frames": 12,
+    "portrait": "crew/goon-f-09.jpg"
+  },
+  "goon-f-10": {
+    "w": 96,
+    "h": 128,
+    "view": 2.7,
+    "anchor": 0.86,
+    "display": 78,
+    "frames": 12,
+    "portrait": "crew/goon-f-10.jpg"
+  },
+  "goon-f-11": {
+    "w": 96,
+    "h": 128,
+    "view": 2.7,
+    "anchor": 0.86,
+    "display": 78,
+    "frames": 12,
+    "portrait": "crew/goon-f-11.jpg"
+  },
+  "goon-f-12": {
+    "w": 96,
+    "h": 128,
+    "view": 2.7,
+    "anchor": 0.86,
+    "display": 78,
+    "frames": 12,
+    "portrait": "crew/goon-f-12.jpg"
+  },
   "vince": {
     "w": 96,
     "h": 128,

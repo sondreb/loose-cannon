@@ -19,6 +19,11 @@ Newest entries at the top. Each autonomous or interactive overseer cycle should 
 
 ## Entries
 
+### 2026-12-21 — four named hires and crew auto-upgrade
+- Added Della, Inez, Mags and Zoya to the crew editor. Gave them personal histories, kit, portraits and matching animated models. Updated the adult women’s outfits and fixed dossiers opening under the editor.
+- Added server-side equipment selection per living crew member. Players can switch it off in the field or in the editor. Loot feedback shows the number of changed loadouts.
+- Verified the production build, 53 gameplay tests, four scheduler tests, smoke, cast assets, desktop and emulated touch hires, full crews and the on/off loot paths. Watch player weapon preferences in the next session.
+
 ### 2026-12-21 — portrait-matched cast
 - Built 20 animated models and 1,920 street frames from the existing portraits. Added server-assigned portrait IDs, eight-way street art and close-up inspection alongside the roster.
 - Verified production build, 47 server tests, full smoke, model validation, editor lifecycle, live street texture matching after hiring and the touch robbery flow. Check readability in crowds during play-testing.

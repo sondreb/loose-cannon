@@ -3,7 +3,7 @@
  * Frames have true alpha, four idle poses and eight walking poses per direction.
  */
 import { Assets, Rectangle, Texture } from "pixi.js";
-import type { ModelCrewSkin } from "./crewPortraits";
+import { castAsset, type ModelCrewSkin } from "./crewPortraits";
 
 export const MODEL_UNIT_SPRITE_H = 78;
 export const MODEL_UNIT_ANCHOR_Y = 0.86;
@@ -64,7 +64,7 @@ const requested = new Set<ModelCrewSkin>();
 export function warmActor(skin: ModelCrewSkin) {
   if (requested.has(skin)) return;
   requested.add(skin);
-  void Assets.load<Texture>(`/art/sprites/models/${skin}.webp`).then(atlas => {
+  void Assets.load<Texture>(castAsset(skin, "sprite")).then(atlas => {
     atlas.source.scaleMode = "linear";
     frames.set(skin, sliceAtlas(atlas, 96, 128, 12));
   }).catch(error => console.warn("Unable to load character", skin, error));
