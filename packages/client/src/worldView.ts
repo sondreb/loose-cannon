@@ -34,7 +34,9 @@ import { RaidEffects } from "./raidEffects";
 import { VaultView } from "./vaultView";
 import { drawRex, loadRex } from "./rexRoom";
 import { Storefronts } from "./storefronts";
-import { StreetMotion, drawRoadPaint, drawPier } from "./streetMotion";
+import { Crossfire, CROSSING_WIDTH, WetFooting, warmCrossfire } from "./crossfire";
+import { Junctions } from "./junctions";
+import { StreetMotion, drawPier } from "./streetMotion";
 import { loadModelSprites, warmActor, modelUnitTexture, modelPropTexture, modelPropStyle, MODEL_UNIT_ANCHOR_Y, MODEL_UNIT_SPRITE_H } from "./modelSprites";
 import { modelCrewSkin } from "./crewPortraits";
 import { StreetLighting, drawStreetLamp, isStreetLamp } from "./streetLighting";
@@ -227,7 +229,10 @@ export class WorldView {
   private frame = 0;
   private terrain = new Container();
   private terrainKey = "";
-  private roadPaint = new Graphics();
+  private junctions = new Junctions();
+  private crossing = new Crossfire();
+  private wetFooting = new WetFooting();
+  private contact = new Graphics();
   private blocks = new Map<string, { gfx: Graphics; sx: number; sy: number }>();
   private viewportX = NaN;
   private viewportY = NaN;
@@ -270,6 +275,8 @@ export class WorldView {
       loadGameSprites().catch(() => undefined),
       loadWorldTextures().catch(() => undefined),
     ]);
+    // Decode in the background before the board opens on a cold cache.
+    void warmCrossfire();
     // Rain + atmosphere are screen-space siblings of root (never under camera zoom)
     this.rainGfx.eventMode = "none";
     this.atmosphereGfx.eventMode = "none";
@@ -278,6 +285,7 @@ export class WorldView {
       this.mapLayer,
       this.streetLights.ground,
       this.street.traffic,
+      this.junctions.lights,
       this.propGfx,
       this.buildingLayer,
       this.storefronts.layer,
@@ -287,11 +295,13 @@ export class WorldView {
       this.street.markers,
       this.overlayLayer,
     );
-    this.mapLayer.addChild(this.tileGfx, this.terrain, this.roadPaint, this.street.wake);
-    this.buildingLayer.addChild(this.buildingGfx, this.raidRoom.layer);
+    this.mapLayer.addChild(this.tileGfx, this.terrain, this.junctions.floor, this.street.wake);
+    this.buildingLayer.addChild(this.buildingGfx, this.raidRoom.layer, this.crossing.layer);
     this.unitSpriteLayer.sortableChildren = true;
     this.entityLayer.addChild(
       this.vault.layer,
+      this.wetFooting.layer,
+      this.contact,
       this.raidEffects.floor,
       this.combat.ground,
       this.unitSpriteLayer,
@@ -331,12 +341,15 @@ export class WorldView {
       if (this.lastSnap) {
         this.storefronts.layer.visible = !this.lastSnap.you.insideBuildingId;
         if (this.storefronts.layer.visible) this.storefronts.update(this.followX, this.followY, this.look, dt);
+        this.junctions.update(!!this.lastSnap.you.insideBuildingId, this.look, this.time);
         this.street.update(this.lastSnap, this.followX, this.followY, this.time, this.look);
         this.updateBuildingCutaway(this.lastSnap, dt);
         this.streetLights.update(this.lastSnap, this.look, this.time, { x: this.followX, y: this.followY }, this.cachedFloors);
         this.vault.update(this.lastSnap.mission?.vault, this.time, this.zoom, this.combat.reduced);
+        this.crossing.update(this.time, this.combat.reduced);
         this.raidRoom.update(this.time, this.combat.reduced);
         this.raidEffects.draw(this.lastSnap, followDt, this.combat.reduced);
+        if(!this.entityGfx.visible && !this.lastSnap.mission?.flash) this.raidEffects.floor.visible=false;
         this.drawEntities(this.lastSnap);
         this.combat.draw(followDt,this.zoom,this.app.screen.width <= 700,this.labelPool,this.weaponSprites);
         this.drawHoverOverlay(this.lastSnap);
@@ -386,6 +399,13 @@ export class WorldView {
   }
 
   /** Full-screen color wash (screen space, above world). */
+  /** Hold for a clean action shot. Input, combat and world time keep running. */
+  setCleanView(active:boolean) {
+    for(const layer of [this.labels,this.entityGfx,this.hoverGfx,this.overlayLayer]) layer.visible=!active;
+    this.street.markers.renderable=!active;
+    this.combat.hideCaptions=active;
+  }
+
   private drawAtmosphere(): void {
     const g = this.atmosphereGfx;
     g.clear();
@@ -888,8 +908,7 @@ export class WorldView {
       for (const block of this.blocks.values()) block.gfx.destroy();
       this.blocks.clear();
       this.terrainKey = key;
-      this.roadPaint.clear();
-      if (!insideB) drawRoadPaint(this.roadPaint, 0, 0, Infinity);
+
     }
 
     // ——— Indoor: full-room view, outdoors completely hidden ———
@@ -1081,7 +1100,7 @@ export class WorldView {
     if (type === "road") {
       // Expand ~2px past tile edge so neighbors blend; no stroke ever
       const pad = 2.2;
-      this.fillIsoDiamond(g, sx, sy, hw, hh, texKey ? 0 : pad, texKey ? shade(0x72798a, bright) : color, texKey);
+      this.fillIsoDiamond(g, sx, sy, hw, hh, texKey ? 0 : pad, texKey ? shade(wet > .2 ? 0x9795c7 : 0x88879c, bright) : color, texKey);
 
       // Continuous grit: world-noise speckles (same field across tile boundaries)
       const grit = asphaltGrit(wx, wy);
@@ -1096,21 +1115,17 @@ export class WorldView {
         g.fill({ color: 0x323240, alpha: 0.08 });
       }
 
-      // Wet sheet + neon puddles (concept-art reflections) — only when raining
-      if (wet > 0.2) {
-        // Broad cool sheen across the continuous surface
-        const sheenA = 0.035 + wet * 0.04;
-        g.ellipse(cx, cy - 1, 16, 6);
-        g.fill({ color: 0x4a6a98, alpha: sheenA });
-        // Sparse neon puddles from world noise (not seed % N checker)
-        if (asphaltNoise(wx * 0.55, wy * 0.55) > 0.72) {
-          const neon = asphaltGrit(wx, wy) > 0.5 ? 0xe050c0 : 0x40d8f0;
-          const pr = 6 + asphaltNoise(wx + 1, wy) * 8;
-          g.ellipse(cx + (asphaltNoise(wx, wy + 3) - 0.5) * 10, cy + 1, pr, pr * 0.34);
-          g.fill({ color: neon, alpha: 0.1 * wet * neonBoost });
-          g.ellipse(cx, cy, pr * 0.4, pr * 0.12);
-          g.fill({ color: 0xffffff, alpha: 0.05 * wet });
-        }
+      // A broken rim and short reflected glints keep standing water from
+      // forming a regular dotted grid when seen from a distance.
+      if (wet > .2 && grit > .72 && asphaltNoise(wx*.55,wy*.55) > .47) {
+        const r=7+asphaltNoise(wy,wx)*12;
+        const x0=cx+(grit-.82)*20, y0=cy+asphaltNoise(wx,wy)*5-2;
+        const neon=grit>.84?0x63d7ff:0xf349ae;
+        g.poly([x0-r,y0,x0-r*.4,y0-r*.31,x0+r*.25,y0-r*.24,x0+r*.46,y0-r*.3,
+          x0+r,y0,x0+r*.78,y0+r*.17,x0+r*.26,y0+r*.11,x0-r*.18,y0+r*.35,x0-r*.84,y0+r*.22])
+          .fill({color:0x315789,alpha:wet*.48}).stroke({color:0x869dd6,width:.74,alpha:wet*.47});
+        g.moveTo(x0-r*.84,y0+.6).lineTo(x0-r*.27,y0+.4).moveTo(x0-2,y0-2).lineTo(x0+r*.41,y0-2)
+          .stroke({width:.96,color:neon,alpha:wet*neonBoost*.62});
       }
 
       // Cracks — sparse, world-noise driven (branching hairlines)
@@ -1127,41 +1142,6 @@ export class WorldView {
         }
       }
 
-      const roadN = this.tileType(x, y - 1) === "road";
-      const roadS = this.tileType(x, y + 1) === "road";
-      const roadE = this.tileType(x + 1, y) === "road";
-      const roadW = this.tileType(x - 1, y) === "road";
-
-      // Yellow dashed center lines — combat-scene style (ONE strip per avenue, not a grid)
-      // True H-avenue center: both N+S road, and row above is NOT the deep middle
-      // (for 4-wide 18–21, only y where y-2 is not road → northern middle row)
-      const yellow = war > 0.4 ? 0xb87820 : 0xe0b820;
-      const hCenter =
-        roadN && roadS && this.tileType(x, y - 2) !== "road" && (roadE || roadW);
-      const vCenter =
-        roadE && roadW && this.tileType(x - 2, y) !== "road" && (roadN || roadS);
-
-      // Dashed: every other tile along the center line
-      if (hCenter && x % 2 === 0) {
-        // Along +X world → screen diagonal down-right
-        g.moveTo(cx - 11, cy - 5.5);
-        g.lineTo(cx + 11, cy + 5.5);
-        g.stroke({ color: yellow, width: 2.2, alpha: 0.78 });
-        g.moveTo(cx - 10, cy - 6.2);
-        g.lineTo(cx + 10, cy + 4.8);
-        g.stroke({ color: 0xfff0a8, width: 0.7, alpha: 0.22 });
-      }
-      if (vCenter && y % 2 === 0) {
-        // Along +Y world → screen diagonal down-left
-        g.moveTo(cx + 11, cy - 5.5);
-        g.lineTo(cx - 11, cy + 5.5);
-        g.stroke({ color: yellow, width: 2.2, alpha: 0.78 });
-        g.moveTo(cx + 10, cy - 6.2);
-        g.lineTo(cx - 10, cy + 4.8);
-        g.stroke({ color: 0xfff0a8, width: 0.7, alpha: 0.22 });
-      }
-      // At true intersection hub, both lines can meet → concept-art yellow X (no white stripes)
-
       // Oil stain — rare
       if (asphaltNoise(wx * 1.4, wy * 1.4) > 0.88) {
         g.ellipse(cx - 2, cy + 2, 9, 3.5);
@@ -1176,20 +1156,14 @@ export class WorldView {
         g.ellipse(cx + 3, cy, 5.5, 2.4);
         g.fill({ color: 0x6a1820, alpha: 0.45 });
       }
-      // Soft curb shade into sidewalk (no hard tile edge)
-      if (this.tileType(x, y - 1) === "sidewalk") {
-        g.moveTo(sx, sy + 1);
-        g.lineTo(sx + hw - 2, sy + hh);
-        g.lineTo(sx - hw + 2, sy + hh);
-        g.closePath();
-        g.fill({ color: 0x000000, alpha: 0.16 });
-      }
-      if (this.tileType(x, y + 1) === "sidewalk") {
-        g.moveTo(sx, sy + TILE_H - 1);
-        g.lineTo(sx + hw - 2, sy + hh);
-        g.lineTo(sx - hw + 2, sy + hh);
-        g.closePath();
-        g.fill({ color: 0x000000, alpha: 0.12 });
+      // Continuous edge and a dark gutter against each raised sidewalk.
+      for (const sign of [-1,1]) for (const side of [-1,1]) {
+        const t=this.tileType(x+(side===1?sign:0),y+(side===-1?sign:0));
+        if(t!=="sidewalk") continue;
+        const ex=sx+hw*side*sign, ey=cy+hh*sign;
+        g.moveTo(sx,ey).lineTo(ex,cy).stroke({color:0x060913,width:5,alpha:.68});
+        g.moveTo(sx,ey+sign*1.5).lineTo(ex,cy+sign*1.5)
+          .stroke({color:0xb6a7af,width:1.6,alpha:.56});
       }
       return;
     }
@@ -1203,35 +1177,9 @@ export class WorldView {
     this.fillIsoDiamond(g, sx, sy, hw, hh, floorTex ? 0 : pad, floorTex ? shade(type === "grass" ? 0x64665b : 0x9b9da9, bright) : color, floorTex);
 
     if (type === "sidewalk") {
-      // Very soft slab joints (not a hard grid)
-      if ((x + y) % 2 === 0) {
-        g.poly([
-          sx,
-          sy + 3,
-          sx + hw - 3,
-          sy + hh,
-          sx,
-          sy + TILE_H - 3,
-          sx - hw + 3,
-          sy + hh,
-        ]);
-        g.stroke({ color: 0x2a2834, width: 0.7, alpha: 0.1 });
-      }
-      const nearRoad =
-        this.tileType(x + 1, y) === "road" ||
-        this.tileType(x - 1, y) === "road" ||
-        this.tileType(x, y + 1) === "road" ||
-        this.tileType(x, y - 1) === "road";
-      if (nearRoad) {
-        g.moveTo(sx - hw + 6, sy + hh);
-        g.lineTo(sx, sy + TILE_H - 3);
-        g.lineTo(sx + hw - 6, sy + hh);
-        g.stroke({ color: 0x1a1824, width: 2.2, alpha: 0.5 });
-        g.moveTo(sx - hw + 8, sy + hh - 1);
-        g.lineTo(sx, sy + 5);
-        g.lineTo(sx + hw - 8, sy + hh - 1);
-        g.stroke({ color: 0x7a7890, width: 1.2, alpha: 0.35 });
-      }
+      // Shallow joints across slabs with no inset diamond on each tile.
+      if (x%2===0) g.moveTo(sx,sy).lineTo(sx-hw,cy).stroke({color:0x141420,width:1,alpha:.44});
+      if (y%2===0) g.moveTo(sx,sy).lineTo(sx+hw,cy).stroke({color:0x141420,width:1,alpha:.44});
       if (asphaltNoise(wx, wy) > 0.8) {
         const graf = [0xff40aa, 0x40e0ff, 0xa0ff40, 0xffc040, 0xc060ff][seed % 5]!;
         g.ellipse(cx - 1, cy - 1, 6, 2.8);
@@ -1287,7 +1235,7 @@ export class WorldView {
     const seed = (x * 73 + y * 149) >>> 0;
     const { sx, sy } = worldToScreen(x + 0.5, y + 0.5);
     const war = warFactor(y);
-    const neonBoost = Math.max(0.35, this.look.neon);
+
 
     // Manhole covers on roads (combat-scene circular lids) — sparse
     if (type === "road" && seed % 41 === 0) {
@@ -1367,38 +1315,6 @@ export class WorldView {
 
     // Fire hydrants: map props only (1–2 per block) — no sidewalk seed spam
     // (seed % N hydrants stacked into vertical columns along iso sidewalks)
-
-    // Traffic light post (sidewalk corners near roads)
-    if (type === "sidewalk" && seed % 29 === 7) {
-      const nearRoad =
-        this.tileType(x + 1, y) === "road" ||
-        this.tileType(x - 1, y) === "road" ||
-        this.tileType(x, y + 1) === "road" ||
-        this.tileType(x, y - 1) === "road";
-      if (nearRoad) {
-        g.rect(sx - 1.5, sy - 28, 3, 30);
-        g.fill({ color: 0x1a1a22 });
-        g.roundRect(sx - 5, sy - 36, 10, 14, 1);
-        g.fill({ color: 0x121018 });
-        const lit = seed % 3;
-        g.circle(sx, sy - 32, 2.5);
-        g.fill({ color: lit === 0 ? 0xff3030 : 0x4a1010, alpha: lit === 0 ? 0.95 : 0.5 });
-        g.circle(sx, sy - 27, 2.5);
-        g.fill({ color: lit === 1 ? 0xffc030 : 0x4a3810, alpha: lit === 1 ? 0.95 : 0.5 });
-        g.circle(sx, sy - 22, 2.5);
-        g.fill({ color: lit === 2 ? 0x40e060 : 0x104a18, alpha: lit === 2 ? 0.95 : 0.5 });
-        if (lit === 0) {
-          g.circle(sx, sy - 32, 7);
-          g.fill({ color: 0xff3030, alpha: 0.14 });
-          // Red light bounce on wet ground
-          g.ellipse(sx, sy + 2, 10, 3);
-          g.fill({ color: 0xff3030, alpha: 0.08 * neonBoost });
-        } else if (lit === 2) {
-          g.ellipse(sx, sy + 2, 10, 3);
-          g.fill({ color: 0x40e060, alpha: 0.06 * neonBoost });
-        }
-      }
-    }
 
     // War-zone debris / shell casings pile
     if (war > 0.3 && type === "road" && seed % 11 === 2) {
@@ -1508,9 +1424,10 @@ export class WorldView {
     g.position.set(0, 0);
     g.scale.set(1);
     g.rotation = 0;
-    if (snap.you.insideBuildingId) return;
+    const crossing=snap.mission?.id==="neon_crossfire";
+    if ((snap.you.insideBuildingId && !crossing) || this.combat.reduced) return;
 
-    const rainScale = this.look.rain;
+    const rainScale = crossing ? 1 : this.look.rain;
     if (rainScale < 0.05) return;
 
     const canvas = this.app.canvas as HTMLCanvasElement;
@@ -1524,7 +1441,7 @@ export class WorldView {
     );
     const t = this.time;
     const storm = rainScale > 1;
-    const neonScale = Math.max(0.2, this.look.neon) * (0.5 + rainScale * 0.5);
+
     const alphaMul = Math.min(1.15, rainScale);
 
     type LayerOpts = {
@@ -1556,14 +1473,14 @@ export class WorldView {
         for (let r = 0; r < opts.rows; r++) {
           const i = c * 31 + r * 17 + opts.seed;
           const h1 = ((i * 1103515245 + 12345) >>> 0) / 0xffffffff;
-          const h2 = ((i * 1664525 + 1013904223) >>> 0) / 0xffffffff;
+          const h2 = (Math.imul(i ^ (i >>> 3), 0x9e3779b1) >>> 0) / 0xffffffff;
           // Independent vertical phase per streak
           const fall = ((t * opts.fallSpeed + h1 * span + opts.phaseOff + r * (span / opts.rows)) %
             span) -
             40;
           // Wind + slow lateral sway (layers differ in sign/hz so they don't lock step)
           const windX = t * opts.wind + Math.sin(t * opts.swayHz + h2 * 6.28) * opts.sway;
-          const baseX = ((c * opts.colStep + h2 * opts.colStep + windX) % (w + 40)) - 20;
+          const baseX = ((c * opts.colStep + h2 * opts.colStep + windX) % (w + 40) + w + 40) % (w + 40) - 20;
           const len = opts.lenMin + h1 * (opts.lenMax - opts.lenMin);
           // Slant follows wind direction slightly
           const slant = opts.slant + (opts.wind > 0 ? 2 : -2) * h2;
@@ -1585,32 +1502,32 @@ export class WorldView {
       rows: storm ? 5 : 4,
       fallSpeed: storm ? 180 : 120,
       wind: storm ? -28 : -18,
-      slant: storm ? 4 : 2.5,
+      slant: storm ? -3 : -2,
       sway: 6,
       swayHz: 0.7,
       lenMin: storm ? 10 : 8,
       lenMax: storm ? 18 : 14,
       width: 0.95,
-      alpha: 0.09,
-      color: 0xa8b8d0,
+      alpha: 0.16,
+      color: 0x7898d4,
       seed: 17,
       phaseOff: 55,
     });
 
     // ——— Layer B: near streaks — LONG, faster, steeper, drift RIGHT ———
     drawLayer({
-      colStep: storm ? 14 : 18,
-      rows: storm ? 4 : 3,
-      fallSpeed: storm ? 520 : 360,
-      wind: storm ? 55 : 38,
-      slant: storm ? 14 : 11,
-      sway: 14,
+      colStep: storm ? 11 : 15,
+      rows: storm ? 6 : 5,
+      fallSpeed: storm ? 480 : 350,
+      wind: storm ? -80 : -55,
+      slant: storm ? -5 : -3,
+      sway: 7,
       swayHz: 1.35,
-      lenMin: storm ? 36 : 28,
-      lenMax: storm ? 72 : 56,
-      width: storm ? 1.55 : 1.35,
-      alpha: 0.16,
-      color: 0xe0f0ff,
+      lenMin: storm ? 16 : 8,
+      lenMax: storm ? 38 : 24,
+      width: storm ? 1.32 : 1.1,
+      alpha: 0.23,
+      color: 0x9ebefa,
       seed: 91,
       phaseOff: 0,
     });
@@ -1623,11 +1540,11 @@ export class WorldView {
         const h2 = ((i * 2246822519) >>> 0) / 0xffffffff;
         const span = h + 120;
         const fall = ((t * (storm ? 480 : 340) + h1 * span + 20) % span) - 30;
-        const windX = t * (storm ? 48 : 32) + Math.sin(t * 0.9 + i) * 10;
-        const px = ((h2 * w + windX) % (w + 60)) - 30;
+        const windX = -t * (storm ? 48 : 32) + Math.sin(t * 0.9 + i) * 10;
+        const px = ((h2 * w + windX) % (w + 60) + w + 60) % (w + 60) - 30;
         const len = 48 + h1 * 40;
         g.moveTo(px, fall);
-        g.lineTo(px + 16 + h2 * 6, fall + len);
+        g.lineTo(px - 8 - h2 * 6, fall + len);
         g.stroke({
           color: 0xf0f8ff,
           width: 1.1,
@@ -1636,25 +1553,11 @@ export class WorldView {
       }
     }
 
-    // Wet neon glints across full screen
-    const glints = Math.round(28 * neonScale);
-    for (let i = 0; i < glints; i++) {
-      const h1 = ((i * 2654435761) >>> 0) / 0xffffffff;
-      const h2 = ((i * 2246822519) >>> 0) / 0xffffffff;
-      const gx = h1 * w;
-      const gy = h2 * h;
-      const pulse = (0.03 + Math.sin(t * 2.6 + i) * 0.018) * neonScale;
-      const rw = 12 + (i % 8) * 2;
-      g.ellipse(gx, gy, rw, rw * 0.28);
-      g.fill({
-        color: i % 3 === 0 ? 0xff50c8 : i % 3 === 1 ? 0x50e8ff : 0xa070ff,
-        alpha: pulse,
-      });
-    }
   }
 
   private drawBuildings(snap: WorldSnapshot): void {
     this.raidRoom.clear();
+    this.crossing.clear();
     const g = this.buildingGfx;
     g.clear();
     for (const t of this.buildingLabelPool) t.destroy();
@@ -1694,6 +1597,21 @@ export class WorldView {
    * Interior floor chrome only. Building *title* is a fixed HTML HUD (#interiorPlace)
    * — world-space titles cluttered the room and drifted with the camera.
    */
+  private drawIsoFloorWashForCrossing(bounds:{x0:number;y0:number;x1:number;y1:number}) {
+    const p=worldToScreen((bounds.x0+bounds.x1+1)/2,(bounds.y0+bounds.y1+1)/2);
+    const g=this.buildingGfx;
+    for(const side of [-1,1]){
+      g.poly([-414,-181,-336,-181,414,94,414,181,336,181,-414,-94].map((v,i)=>i%2?p.sy+v*side:p.sx+v))
+        .fill(0x27263c);
+      for (const shift of [-2,2]){
+        for (const end of [-1,1]){
+          g.moveTo(p.sx+end*152,p.sy+side*end*76+shift)
+            .lineTo(p.sx+end*414,p.sy+side*end*207+shift).stroke({color:0xab8049,width:1.8});
+        }
+      }
+    }
+  }
+
   private drawInteriorChrome(snap: WorldSnapshot): void {
     const b = this.getInteriorBuilding(snap);
     if (!b) return;
@@ -1704,6 +1622,11 @@ export class WorldView {
     const kind = b.kind ?? "";
     const isTwister = b.id === "club_neon" || kind === "club" || /titty|twister/i.test(b.name);
     if (snap.mission?.vault) this.vault.setRoom(bounds.x0,bounds.y0,snap.mission.vault);
+    else if (snap.mission?.id==="neon_crossfire") {
+      // An untextured crossing remains playable on a missing or slow asset.
+      this.drawIsoFloorWashForCrossing(bounds);
+      this.crossing.show(bounds);
+    }
     else if (snap.mission?.instanced) this.raidRoom.show(snap.mission.id, bounds);
     else if (isTwister) this.drawClubInteriorDecor(bounds);
     else if (kind === "bar" || /nail|bar/i.test(b.name)) this.drawBarInteriorDecor(bounds);
@@ -2721,6 +2644,8 @@ export class WorldView {
   }
 
   private drawEntities(snap: WorldSnapshot): void {
+    this.wetFooting.reset();
+    this.contact.clear();
     if (!snap.you.insideBuildingId) {
       for (const p of snap.props) {
         const sprite = this.propSprites.get(p.id);
@@ -2977,14 +2902,15 @@ export class WorldView {
     const { sx, sy: baseSy } = worldToScreen(vis.x, vis.y);
     const sy = baseSy + bob;
 
-    // Soft contact shadow (wet ground) — squash on foot plant
-    g.ellipse(
+    // Contact shadows stay visible when the player hides the HUD.
+    const shadow=this.contact;
+    shadow.ellipse(
       sx + sway * 0.15,
       baseSy + 6,
       (11 + bulk) * walk.shadowW,
       4.2 * walk.shadowH,
     );
-    g.fill({ color: 0x000000, alpha: 0.48 + (1 - walk.shadowH) * 0.12 });
+    shadow.fill({ color: 0x000000, alpha: 0.48 + (1 - walk.shadowH) * 0.12 });
 
     if (!u.alive) {
       // Hide sprite if any
@@ -3143,7 +3069,7 @@ export class WorldView {
       }
       if (spr.texture !== tex) spr.texture = tex;
       spr.anchor.set(0.5, modelTex ? MODEL_UNIT_ANCHOR_Y : 0.98);
-      const targetH = modelTex ? (snap.shootout ? 94 : MODEL_UNIT_SPRITE_H) : isDancer ? DANCER_SPRITE_H : UNIT_SPRITE_H;
+      const targetH = modelTex ? (snap.shootout || this.crossing.layer.visible ? 94 : MODEL_UNIT_SPRITE_H) : isDancer ? DANCER_SPRITE_H : UNIT_SPRITE_H;
       const scale = targetH / Math.max(1, tex.height);
       // Dancers: slight idle sway / hip roll (keep feet planted — no walk bob)
       const danceSway = isDancer ? Math.sin(this.time * 2.8 + u.x) * 2.2 : 0;
@@ -3165,6 +3091,7 @@ export class WorldView {
       else if (posse?.hostile) spr.tint = mulTint(0xffd0d0, lightTint);
       else spr.tint = mulTint(0xffffff, lightTint);
       this.combat.react(spr, u.id);
+      if(modelTex)this.wetFooting.reflect(spr, this.crossing.layer.visible ? 1 : this.look.wet);
       if (u.incapacitated) spr.tint = 0x99767b;
       // The baked model contains transparent headroom. Anchor the gauges to the figure.
       bh = targetH * (modelTex ? .5 : .85);
@@ -3306,7 +3233,7 @@ export class WorldView {
 
     // Indoors: hide own-posse name tags — small rooms get unreadable with 4 labels
     const hideOwnNameIndoors = mine && !!snap.you.insideBuildingId && !u.incapacitated;
-    const name = u.incapacitated ? "✚ DOWN" : snap.shootout ? u.name : u.name.split(" ")[0] ?? u.name;
+    const name = u.incapacitated ? "✚ DOWN" : snap.shootout ? u.name : u.name.replace(/^The /, "").split(" ")[0] ?? u.name;
     let lab = this.labelPool.get(u.id);
     if (!lab) {
       lab = new Text({
@@ -3514,6 +3441,11 @@ export class WorldView {
   private interiorFit(bounds: { x0: number; y0: number; x1: number; y1: number }): number {
     const span = bounds.x1 - bounds.x0 + bounds.y1 - bounds.y0 + 2;
     const mobile = this.app.screen.width <= 900;
+    if(this.lastSnap?.mission?.id==="neon_crossfire") {
+      const {width,height}=this.app.screen;
+      const fit=Math.max(width/CROSSING_WIDTH, height/(CROSSING_WIDTH*.5));
+      return Math.max(MIN_ZOOM,Math.min(MAX_INTERIOR_ZOOM,fit,width/458,(height-120)/272));
+    }
     const availableW = this.app.screen.width - (mobile ? 32 : 330);
     if (this.lastSnap?.shootout || this.lastSnap?.mission?.instanced) {
       const roomW = span * TILE_W / 2;
@@ -3560,8 +3492,9 @@ export class WorldView {
     this.snapCamera = this.pinchZoom = false;
 
     this.root.scale.set(this.zoom);
-    this.root.x = w / 2 + (indoors && w > 900 ? 95 : 0) - this.focusX * this.zoom;
-    const lift = snap?.shootout ? 48 * this.zoom - (w <= 900 ? 16 : 0) : snap?.mission?.instanced ? (snap.mission.vault ? 39 : 51)*this.zoom + (w <= 500 && h >= 720 ? 20 : 0) : 0;
+    const crossing = snap?.mission?.id==="neon_crossfire";
+    this.root.x = w / 2 + (indoors && w > 900 && !crossing ? 95 : 0) - this.focusX * this.zoom;
+    const lift = crossing ? 9*this.zoom : snap?.shootout ? 48 * this.zoom - (w <= 900 ? 16 : 0) : snap?.mission?.instanced ? (snap.mission.vault ? 39 : 51)*this.zoom + (w <= 500 && h >= 720 ? 20 : 0) : 0;
     this.root.y = h / 2 + lift - this.focusY * this.zoom;
 
     if (this.viewportW !== w || this.viewportH !== h ||

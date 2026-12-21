@@ -686,6 +686,29 @@ test("Rex entry cannot escape a war zone, combat, interior, party or existing co
   assert.equal(p.posse.mission.defId, "smash_stash");
 });
 
+test("Neon Crossfire keeps the pawn shop private and pays after extracting", () => {
+  const p=player(), w=p.world;
+  accept(p,"neon_crossfire");
+  const m=p.posse.mission, room=w.map.buildings.find(b=>b.id===m.templateBuildingId);
+  assert.equal(room.id,"shop_pawn");
+  const sharks=w.posses.get(m.enemyPosseId);
+  assert.equal(sharks.name,"Loan Sharks");
+  assert.equal(w.members(sharks).length,3);
+  assert.equal(new Set(w.members(sharks).map(u=>u.portrait)).size,3);
+  for (const u of [...w.members(p.posse),...w.members(sharks)]) {
+    assert.equal(u.buildingId,m.instanceLayerId);
+    assert.ok(u.x>=room.ix0 && u.x<room.ix1+1 && u.y>=room.iy0 && u.y<room.iy1+1);
+  }
+  assert.equal(runtime(p).flashAim.count,3);
+  clearRaid(p);
+  assert.equal(runtime(p).phase,"extract");
+  const cash=p.posse.cash;
+  extractRaid(p);
+  assert.equal(p.posse.missionDebrief.missionId,"neon_crossfire");
+  assert.equal(p.posse.cash,cash+p.posse.missionDebrief.totalCash);
+  assert.equal(p.posse.insideBuildingId,null);
+});
+
 test("one flash per party raid, actual blast positions, stun expiry and isolation", () => {
   const a = player();
   const b = player(a.world, "Other Hand");

@@ -160,6 +160,11 @@ Full design: [realms.md](./realms.md). Friend groups on one beta/in-memory serve
 - [x] Share one server-resolved flashbang per raid, including the vault. Preview the target area, show the stun and pay an optional extraction bonus.
 - [x] Match equipped weapons to eight animated street attachments and the crew viewer. Check desktop and touch controls and reduced motion.
 
+### M6/M7 extension — Neon Crossfire (2026-12-21)
+
+- [x] Bring the wet neon street prototype into a playable encounter with solo and party extraction.
+- [x] Extend street markings, signal lighting, reflections and inked characters to free roam. Check the view with and without the HUD.
+
 ### M8 — Explicitly deferred (do not start unless user asks)
 
 - [ ] Postgres / durable accounts

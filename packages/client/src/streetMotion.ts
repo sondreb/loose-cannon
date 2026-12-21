@@ -1,4 +1,4 @@
-import { AVENUES, STREETS, QUAY_X, wireStops, type LightingLook, type WorldSnapshot } from "@loose-cannon/shared";
+import { STREETS, QUAY_X, wireStops, type LightingLook, type WorldSnapshot } from "@loose-cannon/shared";
 import { Container, Graphics, Sprite, Text } from "pixi.js";
 import { worldToScreen } from "./iso";
 import { modelPropTexture } from "./modelSprites";
@@ -8,19 +8,6 @@ import { vehicleOptics, reflection } from "./streetOptics";
 function surface(g: Graphics, x: number, y: number, w: number, d: number, color: number, alpha = 1): void {
   const {sx:a, sy:b} = worldToScreen(x,y);
   g.poly([a,b,a+w*32,b+w*16,a+(w-d)*32,b+(w+d)*16,a-d*32,b+d*16]).fill({color,alpha});
-}
-
-export function drawRoadPaint(g: Graphics, cx: number, cy: number, radius: number): void {
-  for (const x of AVENUES) for (const y of STREETS) {
-    if (Math.abs(cx-x)>radius || Math.abs(cy-y)>radius) continue;
-    for (const offset of [-1.1,4.25]) {
-      for (let i=0;i<9;i++) {
-        const t = .3+i*.4;
-        surface(g,x+t,y+offset,.21,.82,0xfff2cb,.52);
-        if (x+offset<156) surface(g,x+offset,y+t,.82,.21,0xfff2cb,.52);
-      }
-    }
-  }
 }
 
 export function drawPier(g: Graphics, x: number, y: number, look: LightingLook): void {

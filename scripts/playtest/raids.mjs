@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 const edge="C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const mobile=process.argv.includes("--mobile");
 const venues=process.argv.slice(2).filter(a=>!a.startsWith("--"));
-if(!venues.length) venues.push("warehouse_raid","chapel_cleanse","cold_storage","temple_sweat","chop_shop_raid");
+if(!venues.length) venues.push("neon_crossfire","warehouse_raid","chapel_cleanse","cold_storage","temple_sweat","chop_shop_raid");
 mkdirSync("playtest-out",{recursive:true});
 const browser=await chromium.launch({executablePath:existsSync(edge)?edge:undefined,
   args:["--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
@@ -56,6 +56,19 @@ try {
     await click('[data-mission-id="'+id+'"]');
     const button=page.locator('[data-order="flash"]:enabled');
     await button.waitFor();
+    if(id==="neon_crossfire"){
+      await page.waitForFunction(()=>performance.getEntriesByType("resource").some(e=>e.name.endsWith("/neon-crossfire.webp")&&e.responseEnd));
+      if(!mobile) {
+        await click("#crossCrew");
+        await page.locator("#openFullEditor").waitFor();
+        await click("#crossCrew");
+        await page.keyboard.down("h");
+        await button.waitFor({state:"hidden"});
+        await shot(id+"-clean");
+        await page.keyboard.up("h");
+        await button.waitFor();
+      }
+    }
     await shot(id);
     if(mobile) await button.tap();
     else await page.keyboard.press("g");

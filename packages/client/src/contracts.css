@@ -49,6 +49,13 @@
   background: linear-gradient(130deg, #252b25, #181d1a);
   border: 1px solid #88846b54;
 }
+#jobBoardOffers .crossfire:not([hidden]) {
+  border-color: #ac588f;
+  background: linear-gradient(115deg,#160f22e8,#181831a6 76%,#150d20c9),
+    url("/art/neon-crossfire.webp") center / cover;
+  text-shadow: 0 1px 3px #000;
+}
+#jobBoardOffers .crossfire .job-type { color: #81ffef; }
 #jobBoardOffers .widows-cut:not([hidden]) {
   order: -1;
   grid-column: 1/-1;
@@ -131,6 +138,29 @@
 .contract-receipt small { display: block; color: #bba98a; font-size: 0.7rem; line-height: 1.6; }
 
 #missionHud { border-color: #c5a3718f; background: #111813f5; }
+#game.clean-view :is(#possePanel,#missionHud,#realmHud,#minimap,#chatBox,#topStatusBar,#help,#settingsBtnDesktop,#crewOrders) {
+  visibility:hidden;
+  pointer-events:none;
+}
+#crossCrew { display: none; }
+#game.crossfire #missionHud { background:#120e20ed; border-color:#bd629a; }
+#game.crossfire #missionHud.extract { border-color:#60f1c3; }
+@media (min-width: 901px) {
+  #game.crossfire #crossCrew { display:block; width:100%; padding:6px 2px; margin-bottom:5px; color:#96ffef; }
+  #game.crossfire:not(.show-cross-crew) #possePanel {
+    width:76px; padding:6px; background:#120f1edd;
+    border-color:#ad598e; scrollbar-gutter:auto;
+  }
+  #game.crossfire:not(.show-cross-crew) #possePanel :is(.posse-panel-head,.card-main,.hp-label,#gearEditor) { display:none; }
+  #game.crossfire:not(.show-cross-crew) #possePanel .posse-card { padding:5px; margin-bottom:4px; }
+  #game.crossfire:not(.show-cross-crew) #possePanel .hp { margin-top:4px; height:5px; }
+  #game.crossfire #interiorPlace, #game.crossfire #actionBanner { display:none; }
+  #game.crossfire #topStatusBar { left:100px; right:auto; max-width:32vw; }
+  #game.crossfire #objective { width:auto; flex:none; }
+}
+@media (min-width: 1190px) and (min-height: 650px) {
+  #game.crossfire #missionHud { top:auto; right:12px; bottom:56px; width: min(326px,30vw); }
+}
 #missionHud.extract { border-color: #7cce9b; }
 #missionHud .mission-hud-kicker { color: #e9c887; font: 800 11px/1 monospace; }
 #missionHudTitle { font-size: 14px; line-height: 1.12; }
@@ -204,7 +234,14 @@ body:has(#missionHud:not(.hidden)) #notifyToasts .mission-brief { display: none;
 }
 @media (max-width: 690px) {
   #jobBoardOffers { grid-template-columns: minmax(0, 1fr); }
-  #jobBoardOffers .widows-cut:not([hidden]) {
+  #jobBoardOffers .crossfire:not([hidden]) {
+  border-color: #ac588f;
+  background: linear-gradient(115deg,#160f22e8,#181831a6 76%,#150d20c9),
+    url("/art/neon-crossfire.webp") center / cover;
+  text-shadow: 0 1px 3px #000;
+}
+#jobBoardOffers .crossfire .job-type { color: #81ffef; }
+#jobBoardOffers .widows-cut:not([hidden]) {
     background:
       linear-gradient(0deg, #221c1d 0%, #221c1d 63%, transparent 100%),
       linear-gradient(90deg, #221c1d 0%, #221c1df5 43%, transparent 73%),

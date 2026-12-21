@@ -5,6 +5,7 @@ import {
   DEFAULT_CASH,
   DEFAULT_HEALTH,
   FIGHT_CHANCE,
+  LOAN_SHARKS,
   FLASH,
   type RaidFlash,
   INTERACT_RANGE,
@@ -5412,7 +5413,7 @@ export class GameWorld {
       this.notifyMissionStart(
         session,
         def,
-        coOp ? "Party co-op — same bay, same freeloaders." : undefined,
+        coOp ? "Party co-op — your crews share the fight." : undefined,
       );
 
       for (const mate of mates) {
@@ -5443,7 +5444,7 @@ export class GameWorld {
           this.notifyMissionStart(mateSess, def, `Co-op with ${session.name}.`);
         }
       }
-      if (!vault && enemies) this.stageRaid(enemies, [posse, ...mates], templateId);
+      if (!vault && enemies) this.stageRaid(enemies, [posse, ...mates], templateId, def.id);
       if (vault) {
         // Fan out across the projected floor so health bars and orders are readable.
         // Keep each party's row inside the garage, away from the safe and the exit.
@@ -5500,7 +5501,7 @@ export class GameWorld {
   }
 
   /** Start on opposite sides of the bay. Breaking the standoff early is a player choice. */
-  private stageRaid(enemies: Posse, crews: Posse[], template: string): void {
+  private stageRaid(enemies: Posse, crews: Posse[], template: string, mission: MissionId): void {
     const room = this.map.buildings.find(b => b.id === template)!;
     const height = room.iy1 - room.iy0 + 1;
     const place = (u: Unit, x: number, y: number) => {
@@ -5508,6 +5509,29 @@ export class GameWorld {
       u.y = room.iy0 + Math.max(.42, Math.min(height - .42, y));
       this.parkUnit(u);
     };
+    // Across the intersection from the taxi. Leave time to read the street
+    // on a cold load. Firing or a flash ends the opening pause immediately.
+    if (mission === "neon_crossfire") {
+      enemies.raidStandbyUntil = this.tick + 6 * TICK_HZ;
+      const sharks = [[5.28,.52],[7.4,.51],[6.19,2.55]] as const;
+      this.members(enemies).forEach((u,i) => {
+        Object.assign(u, LOAN_SHARKS[i]);
+        const [x,y]=sharks[i]!;
+        place(u,x,y);
+        u.facing=facingFromDelta(3.4-x,4.34-y);
+      });
+      // Leave clear firing lanes in projection. Use a tighter formation
+      // when another posse is sharing the same patch of pavement.
+      const wedge = [[3.56,4.53],[1.53,4.37],[2.55,2.59],[.8,2.58],[4.9,4.46]] as const;
+      crews.forEach((team,row) => this.members(team).forEach((u,i) => {
+        const [x,y] = crews.length===1 && wedge[i] ? wedge[i] : [
+          3.12 + ([0,-1,1,-2,2][i] ?? 0)*1.04 - row*.22, 4.48-row*.94,
+        ];
+        place(u,x,y);
+        u.facing=facingFromDelta(5.28-x,.52-y);
+      }));
+      return;
+    }
     enemies.raidStandbyUntil = this.tick + 3 * TICK_HZ;
     this.members(enemies).forEach((u, i) => {
       const spread = [0, -1, 1][i] ?? 0;
@@ -5807,7 +5831,7 @@ export class GameWorld {
     const memberIds = [bossId];
     this.posses.set(enemyPosseId, {
       id: enemyPosseId,
-      name: `${label} Freeloaders`,
+      name: label === "Shark" ? "Loan Sharks" : `${label} Freeloaders`,
       leaderId: bossId,
       isPlayer: false,
       hostile: true,

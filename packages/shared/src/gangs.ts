@@ -242,6 +242,13 @@ export const GANG_PROFILES: Record<string, GangProfile> = {
 };
 
 /** Instance freeloader flavors (warehouse / garage / coldstore / church / gym) */
+/** Fixed crew so the client can preload the three opposing silhouettes. */
+export const LOAN_SHARKS = [
+  { name:"The Auditor", gender:"male", portrait:"goon-m-08" },
+  { name:"Vera Late Fee", gender:"female", portrait:"goon-f-06" },
+  { name:"Mort Kneecaps", gender:"male", portrait:"goon-m-02" },
+] as const;
+
 export const INSTANCE_GANG_FLAVORS: Record<
   string,
   Pick<
@@ -258,6 +265,18 @@ export const INSTANCE_GANG_FLAVORS: Record<
     | "aggression"
   >
 > = {
+  Shark: {
+    blurb: "collecting compound interest at gunpoint",
+    roleBias: "hold",
+    bossTitle: "The Auditor",
+    goonEpithets: ["Vig", "Kneecaps", "Fine Print", "Late Fee"],
+    firstNamesM: ["Vince", "Lou", "Mort", "Stan"],
+    firstNamesF: ["Vera", "Sue", "Bea", "Jackie"],
+    preferredWeapons: { shooter: ["pistol"], rusher: ["uzi"], coward: ["pistol"] },
+    preferredArmor: { boss: "leather", goon: "none" },
+    statBias: { aim: -1 },
+    aggression: .78,
+  },
   Bay: {
     blurb: "sealed-bay freeloaders",
     roleBias: "mixed",

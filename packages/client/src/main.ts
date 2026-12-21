@@ -1762,8 +1762,21 @@ function renderJobBoard(): void {
   resetContractFilters(jobBoardOffers);
 }
 
+const crossCrew = $("crossCrew");
+crossCrew.addEventListener("click", () => {
+  const expanded = gameEl.classList.toggle("show-cross-crew");
+  crossCrew.setAttribute("aria-expanded", String(expanded));
+  crossCrew.textContent = expanded ? "Fold crew" : "Crew";
+});
 let missionObjectiveKey = "";
 function renderMissionHud(): void {
+  const crossing = snap?.mission?.id === "neon_crossfire";
+  if (!crossing && gameEl.classList.contains("crossfire")) {
+    gameEl.classList.remove("show-cross-crew");
+    crossCrew.setAttribute("aria-expanded","false");
+    crossCrew.textContent="Crew";
+  }
+  gameEl.classList.toggle("crossfire",crossing);
   if (!snap?.mission || snap.mission.phase === "complete" || snap.mission.phase === "failed") {
     missionHud.classList.add("hidden");
     return;
@@ -3165,6 +3178,11 @@ function bindInput(): void {
         !snap?.dialogue && !snap?.shop && !snap?.stash && !snap?.jobBoard &&
         districtMapModal.classList.contains("hidden") && memorialModal.classList.contains("hidden") &&
         confirmModal.classList.contains("hidden")) {
+      if (e.code === "KeyH" && !crewEditorOpen && view) {
+        gameEl.classList.add("clean-view");
+        view.setCleanView(true);
+        return;
+      }
       if (e.code === "KeyC") {
         crewEditorOpen ? closeCrewEditor() : openCrewEditor();
         return;
@@ -3264,6 +3282,13 @@ function bindInput(): void {
     }
   });
 
+  const restoreHud = () => {
+    if(!gameEl.classList.contains("clean-view")) return;
+    gameEl.classList.remove("clean-view");
+    view?.setCleanView(false);
+  };
+  window.addEventListener("keyup", (e) => { if(e.code==="KeyH") restoreHud(); },true);
+  window.addEventListener("blur",restoreHud);
   window.addEventListener("keyup", (e) => {
     if (setKeyFromCode(e.code, false)) {
       e.preventDefault();

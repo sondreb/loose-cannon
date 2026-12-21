@@ -1,5 +1,6 @@
 import { FLASH, TICK_HZ, MISSIONS, SAFE_Y_MAX, type MissionId, type MissionOffer, type MissionRuntime, type WorldSnapshot } from "@loose-cannon/shared";
 import "./contracts.css";
+import { warmCrossfire } from "./crossfire";
 
 function duration(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
@@ -13,6 +14,11 @@ export function decorateContractOffer(card: HTMLElement, offer: MissionOffer): v
   card.dataset.kind = raid ? "raid" : "street";
   card.querySelector(".job-type")!.textContent = raid ? "Private raid" : risk ? "Street · PvP" : "Street · Safe";
   if (risk) card.classList.add("danger");
+  if (def?.id === "neon_crossfire") {
+    card.classList.add("crossfire");
+    card.querySelector(".job-type")!.textContent = "Midnight · Private shootout";
+    void warmCrossfire();
+  }
   if (offer.vaultCash) {
     card.classList.add("widows-cut");
     card.querySelector(".job-type")!.textContent = "Rita’s pick · Private raid";

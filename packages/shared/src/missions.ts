@@ -10,6 +10,7 @@ export type MissionId =
   | "protection_corner"
   | "smash_stash"
   | "collect_debt"
+  | "neon_crossfire"
   | "warehouse_raid"
   | "widows_cut"
   | "still_not_guns"
@@ -132,6 +133,24 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     objectives: [
       { id: "brothers", label: "Drop the Doyle boys", kind: "clear_hostiles" },
       { id: "extract", label: "Extract at the exit door", kind: "extract" },
+    ],
+  },
+  neon_crossfire: {
+    id: "neon_crossfire",
+    title: "Neon Crossfire",
+    blurb: "Midnight at the pawn shop. Three loan sharks have Rita’s cab pinned down. Clear the intersection and get out before the meter costs more than the job.",
+    difficulty: 2,
+    rewardCash: 500,
+    rewardRep: 5,
+    instance: {
+      templateBuildingId: "shop_pawn",
+      enemyCount: 2,
+      enemyThreat: 2,
+      enemyLabel: "Shark",
+    },
+    objectives: [
+      { id: "crossroads", label: "Take out the loan sharks", kind: "clear_hostiles" },
+      { id: "extract", label: "Get off the corner", kind: "extract" },
     ],
   },
   warehouse_raid: {
@@ -547,6 +566,7 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
 
 export const MISSION_ORDER: MissionId[] = [
   "smash_stash",
+  "neon_crossfire",
   "widows_cut",
   "warehouse_raid",
   "protection_corner",

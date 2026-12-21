@@ -28,4 +28,6 @@ All models use meters, Y-up, positive Z forward. The camera elevation is 30 degr
 
 The exported GLB uses the named `sidearm` node as a hand socket, with a default pistol for standalone viewers. The editor replaces its children with the selected weapon from `weaponModels.ts`. Street sprites use a separate synchronized sheet per weapon. The baker hides the default pistol, then renders each weapon against a depth-only reference body. This keeps rear views occluded and avoids baking eight copies of each character. Grip alignment is approximate on broader or slimmer builds. Armor preserves each character’s signature outfit.
 
+Street sheets render at twice the target resolution before downsampling and applying the ink pass. Ready poses stagger both feet, bend the knees and bring the support arm under the weapon. The same pose is applied to the depth mask. The crew editor keeps the relaxed studio pose. See [Neon Crossfire](neon-crossfire.md) for the intersection art and prompt.
+
 Run `npm run art:cast` after changing the pose or weapon recipes. Keep the barrel offsets in `combatEffects.ts` aligned with that rig. Run `npm run art:check` and, against a running local client and server, `npm run test:cast` to verify the viewer and street sprites.

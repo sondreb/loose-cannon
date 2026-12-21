@@ -337,6 +337,33 @@ const specs={
   hydrant:{w:96,h:128,view:1.6,anchor:.82,display:52,frames:1},
   cone:{w:96,h:96,view:1.25,anchor:.81,display:36,frames:1},
 };
+// Ink once at export. A dark keyline survives the small sprite scale, and
+// local contrast brings out jacket folds and hair without any live filter.
+function inkCast(ctx, attachment) {
+  const {width:w,height:h}=ctx.canvas;
+  const image=ctx.getImageData(0,0,w,h), dst=image.data, src=dst.slice();
+  const radius=attachment?1:2;
+  for(let y=2;y<h-2;y++) for(let x=2;x<w-2;x++){
+    const n=(y*w+x)*4, a=src[n+3];
+    const left=n-4,right=n+4,up=n-w*4,down=n+w*4;
+    const edge=Math.max(src[left+3],src[right+3],src[up+3],src[down+3]);
+    if(a<245){
+      const outer=radius===1?0:Math.max(src[n-8+3],src[n+8+3],src[n-8*w+3],src[n+8*w+3]);
+      const alpha=Math.max(outer*.36,edge*.97);
+      if(!a&&!alpha)continue;
+      const composite=a+alpha*(1-a/255), share=a/composite;
+      for(let k=0;k<3;k++)dst[n+k]=src[n+k]*share+(k===2?25:10)*(1-share);
+      dst[n+3]=composite;
+    } else {
+      for(let k=0;k<3;k++){
+        const v=src[n+k];
+        const mean=(src[left+k]+src[right+k]+src[up+k]+src[down+k])*.25;
+        dst[n+k]=v+.45*(v-mean)+.065*(v-64);
+      }
+    }
+  }
+  ctx.putImageData(image,0,0);
+}
 async function bake(name,asset,cast=false,attachment=false) {
   const spec=specs[name],{root}=asset;root.rotation.y=0;
   root.userData={author:'Loose Cannon',license:'Original project asset',units:'meters',...root.userData};
@@ -347,7 +374,11 @@ async function bake(name,asset,cast=false,attachment=false) {
   const grip=root.getObjectByName("sidearm");
   if (grip) grip.visible=attachment;
   const sheet=document.createElement('canvas');sheet.width=spec.w*spec.frames;sheet.height=spec.h*8;const ctx=sheet.getContext('2d');
-  renderer.setSize(spec.w,spec.h);scene.add(root);
+  const scale=cast?2:1;
+  renderer.setSize(spec.w*scale,spec.h*scale);scene.add(root);
+  const support=grip && root.getObjectByName("armL");
+  const elbow=grip && root.getObjectByName("elbowL");
+  const stance=grip && ["legL","legR","kneeL","kneeR","body"].map(n=>root.getObjectByName(n));
   const aspect=spec.w/spec.h,half=spec.view/2;
   camera.left=-half*aspect;camera.right=half*aspect;camera.top=half;camera.bottom=-half;
   // True 2:1 dimetric projection, the same plane as shared worldToScreen.
@@ -358,12 +389,29 @@ async function bake(name,asset,cast=false,attachment=false) {
     const a=direction*P/4-P;root.rotation.y=P/2-a;
     for(let frame=0;frame<spec.frames;frame++) {
       if(asset.pose)asset.pose(frame<4?frame/4*2*P:(frame-4)/8*2*P,frame>=4);
+      if(support && elbow){
+        // Bring the free hand in under the grip when aiming. Leave the
+        // authored arm swing intact during locomotion.
+        if(frame<4) {
+          support.rotation.set(-.66,.59,.17);
+          // Stagger the feet and bend the knees. From the side the boots
+          // would otherwise project onto the same point when standing still.
+          const [front,back,left,right,body]=stance;
+          front.rotation.x=-.49;
+          back.rotation.x=.14;
+          left.rotation.x=.31;
+          right.rotation.x=.26;
+          body.position.y-=.082;
+        }
+        elbow.rotation.x=frame<4?-.94:-.53;
+      }
       renderer.render(scene,camera);
       ctx.drawImage(renderer.domElement,frame*spec.w,direction*spec.h,spec.w,spec.h);
     }
   }
   scene.remove(root);
   if(grip)grip.visible=true;
+  if(cast) inkCast(ctx,attachment);
   const ext=cast?'webp':'png';
   await window.saveAsset(`sprites/models/${name}.${ext}`,sheet.toDataURL('image/'+ext,.96).split(',')[1]);
   root.rotation.y=-P/12;if(asset.pose)asset.pose(0,false);

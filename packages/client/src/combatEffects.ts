@@ -41,7 +41,8 @@ function barrelTip(sprite: Sprite, weapon: WeaponId) {
   const angle = (sprite.texture.frame.y / sprite.texture.frame.height - 3) * Math.PI/4;
   const c = Math.cos(angle), s = Math.sin(angle), scale = sprite.height / 2.7;
   const x = (reach*c + side*s) * scale;
-  const y = ((reach*s - side*c)*.5 - (short ? 1.28 : 1.23)*Math.sqrt(.75)) * scale;
+  const crouch = sprite.texture.frame.x < sprite.texture.frame.width*4 ? .082 : 0;
+  const y = ((reach*s - side*c)*.5 - ((short ? 1.28 : 1.23)-crouch)*Math.sqrt(.75)) * scale;
   const cos = Math.cos(sprite.rotation), sin = Math.sin(sprite.rotation);
   return {x:sprite.x + x*cos - y*sin, y:sprite.y + x*sin + y*cos};
 }
@@ -79,6 +80,7 @@ export class CombatEffects {
   private actors = new Map<string, Reaction>();
   private motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   private narrow = false;
+  hideCaptions = false;
 
   constructor() {
     this.ground.eventMode = this.layer.eventMode = "none";
@@ -376,7 +378,8 @@ export class CombatEffects {
       else this.impact(f);
     }
     for (let i=this.active;i<this.lights.length;i++) this.lights[i]!.visible = false;
-    this.captions(zoom,tags);
+    if(this.hideCaptions) { for(const l of this.labels) l.visible=false; }
+    else this.captions(zoom,tags);
     this.calls = this.calls.filter(c => (c.age += dt) < c.life);
     this.bursts = this.bursts.filter(f => (f.age += dt) < f.life);
   }

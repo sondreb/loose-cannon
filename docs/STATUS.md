@@ -1,7 +1,14 @@
 # Implementation Status
 
-Last updated: 2026-12-21 (Lights Out, raid interiors and weapons)
+Last updated: 2026-12-21 (Neon Crossfire and city streets)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Neon Crossfire and city streets (2026-12-21)
+
+- **J → Neon Crossfire** starts a private night shootout outside Pawn-O-Matic. Face the Auditor, Vera and Mort alone or with a party. The six-second opening ends early if you fire or flash them. The game uses the existing pawn shop instance for movement, line of sight and extraction. Parked vehicles and street furniture are part of the illustration and provide no cover.
+- The scene uses an [original painted intersection](../scripts/art/neon-crossfire.md), animated neon spill, raindrop rings and crew reflections. On desktop, **Crew** opens the full panel. Hold **H** for a clean camera view in the field or a fight. Release it to restore the HUD. Combat keeps running.
+- Free-roam junctions have raised corners, stop lines, double yellow paint, phased signals, irregular pools of reflected light and shorter rain streaks. Signals are decorative. The city and raids share inked character and weapon sheets with a wider stance. Reduced motion stops the rain and pulsing light in the shootout.
+- Play-test with `npm run test:raids -- neon_crossfire` and `npm run test:raids -- --mobile --reduced neon_crossfire`. Next check readability with four full crews on the corner.
 
 ## Lights Out, raid interiors and weapons (2026-12-21)
 
