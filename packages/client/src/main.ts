@@ -2468,6 +2468,14 @@ function onSnapshot(s: WorldSnapshot): void {
   lastInsideBuildingId = s.you.insideBuildingId;
 
   if (snap && snap.you.wire !== s.you.wire) sfx.play("wire");
+  if (s.mission?.instanced && s.you.insideBuildingId !== snap?.you.insideBuildingId) {
+    // A previous payday can obscure the far side of a newly entered raid.
+    notifyToasts.querySelectorAll(".loot,.loot-upgrade,.mission-complete").forEach(el => el.remove());
+  }
+  const flash = s.mission?.flash;
+  if (flash && !snap?.mission?.flash) sfx.play("pin");
+  if (flash?.stunned && !snap?.mission?.flash?.stunned) sfx.play("flashbang");
+  if (flash?.earned && !snap?.mission?.flash?.earned) sfx.play("wire");
   snap = s;
   view.applySnapshot(s);
   sfx.syncFromWorld(s);
@@ -3383,6 +3391,10 @@ function bindInput(): void {
     if (!button || !m || !snap || snap.you.respawnIn || !socket) return;
     const order = button.dataset.order;
     const vault = m.vault;
+    if (order === "flash" && m.flashAim) {
+      socket.send({ type: "mission.flash", targetId: m.flashAim.targetId });
+      return;
+    }
     if (order === "digit" && vault?.stage === "choice" && vault.near) {
       socket.send({ type: "mission.vault", digit: Number(button.dataset.digit), index: vault.entered });
       sfx.play("ui");

@@ -1,5 +1,5 @@
 import type { DayPhase, WeatherKind } from "./lighting.js";
-import type { CrewOrders, Trade } from "./crew.js";
+import type { CrewOrders, RaidFlash, Trade } from "./crew.js";
 import type { CrewPortrait } from "./portraits.js";
 import type { NamedPortrait } from "./recruits.js";
 import type { ContractRank } from "./missions.js";
@@ -244,6 +244,8 @@ export interface MissionDebrief {
   bonusCash: number;
   /** Already included in bonusCash. Absent if the crew skipped the safe. */
   vaultCash?: number;
+  /** Lights Out is included in bonusCash, independent of the job rank. */
+  flashCash?: number;
   totalCash: number;
   rewardRep: number;
   replay: boolean;
@@ -348,8 +350,13 @@ export interface MissionRuntime {
   /** Current target for attack orders, resolved on the server. */
   targetUnitId?: string;
   vault?: MissionVault;
+  flash?: RaidFlash;
+  /** Suggested grenade target and current number of enemies in range. */
+  flashAim?: { targetId: string; count: number };
   /** True when running inside a private mission layer (warehouse etc.) */
   instanced?: boolean;
+  /** Extraction leads straight back into an outdoor PvP district. */
+  exitHot?: boolean;
   bonuses: ContractBonusPublic[];
   elapsedSeconds: number;
   replay: boolean;
@@ -523,6 +530,7 @@ export type ClientMessage =
   | { type: "jobBoard.close" }
   | { type: "mission.abandon" }
   /** Echo the current entered count so simultaneous co-op taps count once. */
+  | { type: "mission.flash"; targetId: string }
   | { type: "mission.vault"; digit: number; index: number }
   | { type: "shootout"; action: "start" | "bank" | "push" | "quit" }
   | { type: "tutorial.skip" }

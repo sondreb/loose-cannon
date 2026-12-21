@@ -5,6 +5,8 @@ import {
   DEFAULT_CASH,
   DEFAULT_HEALTH,
   FIGHT_CHANCE,
+  FLASH,
+  type RaidFlash,
   INTERACT_RANGE,
   isSafeWorldPos,
   DISTRICTS,
@@ -150,6 +152,7 @@ interface PosseMission {
   /** Logged once when door unlocks after clear */
   extractAnnounced?: boolean;
   /** One shared keypad for this room, independent of subsequent party changes. */
+  flash?: RaidFlash;
   vault?: Pick<MissionVault, "code" | "entered" | "loud"> & { opened: boolean };
 }
 
@@ -205,6 +208,7 @@ interface Unit {
   facing: number;
   alive: boolean;
   fireCd: number;
+  stunnedUntil?: number;
   isPlayerLeader: boolean;
   /** Boss is too hurt to fight; stays alive until the rest of the posse falls */
   incapacitated: boolean;
@@ -338,6 +342,7 @@ interface Posse {
   combatUntil: number;
   /** Keep both sides from auto-firing before the vault raid loads. */
   vaultStandbyUntil?: number;
+  raidStandbyUntil?: number;
   selectedUnitId: string;
   insideBuildingId: string | null;
   dialogue: DialogueState | null;
@@ -1186,6 +1191,9 @@ export class GameWorld {
         break;
       case "mission.abandon":
         this.cmdMissionAbandon(session, posse);
+        break;
+      case "mission.flash":
+        this.throwFlash(posse, msg.targetId);
         break;
       case "mission.vault":
         this.cmdMissionVault(session, posse, msg.digit, msg.index);
@@ -2393,7 +2401,7 @@ export class GameWorld {
   }
 
   private resolveShot(shooter: Unit, target: Unit, session?: CharacterSession): void {
-    if (shooter.fireCd > 0 || !shooter.alive || !target.alive) return;
+    if (shooter.fireCd > 0 || !shooter.alive || !target.alive || (shooter.stunnedUntil ?? 0) > this.tick) return;
     // Bodyguards protect a downed boss until the last one falls. The final death
     // is handled by finishIncapacitatedBossIfAlone, never by a second bullet.
     if (shooter.incapacitated || target.incapacitated) return;
@@ -2447,7 +2455,11 @@ export class GameWorld {
     // Speed shortens fire cooldown (runners re-engage faster)
     // In the small arenas, space out both sides' volleys to leave time for orders.
     const vault = attacker?.vaultStandbyUntil != null || victim?.vaultStandbyUntil != null;
-    const cadence = vault ? 2.5 : shooter.buildingId?.startsWith(REX_LAYER) ? 2 : 1;
+    if (victim?.raidStandbyUntil && victim.raidStandbyUntil > this.tick) {
+      victim.raidStandbyUntil = this.tick;
+    }
+    const raid = attacker?.raidStandbyUntil != null || victim?.raidStandbyUntil != null;
+    const cadence = vault ? 2.5 : raid ? 2.15 : shooter.buildingId?.startsWith(REX_LAYER) ? 2 : 1;
     const rate = (blitz ? 1.5 : 1) * (shooter.trade === "medic" ? 1.1 : 1);
     shooter.fireCd = w.fireCooldown * fireCooldownFactor(shooter.stats.speed) * cadence / rate;
     shooter.facing = facingFromDelta(target.x - shooter.x, target.y - shooter.y);
@@ -2605,6 +2617,9 @@ export class GameWorld {
     if (target.health <= 0) {
       // A boss going down counts once. Finishing a helpless boss awards nothing.
       if (attacker?.isPlayer && (target.kind === "ai_boss" || target.kind === "ai_goon")) {
+        const flash = attacker.mission?.flash;
+        if (flash?.stunned && flash.stunned.length >= 2 && flash.stunned.includes(target.id) &&
+            (target.stunnedUntil ?? 0) > this.tick) flash.earned = true;
         const before = crewRank(shooter.takedowns ?? 0);
         shooter.takedowns = (shooter.takedowns ?? 0) + 1;
         const rank = crewRank(shooter.takedowns);
@@ -5428,6 +5443,7 @@ export class GameWorld {
           this.notifyMissionStart(mateSess, def, `Co-op with ${session.name}.`);
         }
       }
+      if (!vault && enemies) this.stageRaid(enemies, [posse, ...mates], templateId);
       if (vault) {
         // Fan out across the projected floor so health bars and orders are readable.
         // Keep each party's row inside the garage, away from the safe and the exit.
@@ -5481,6 +5497,74 @@ export class GameWorld {
 
     this.advanceTutorial(session, posse, "take_job");
     this.tryCompleteMission(session, posse);
+  }
+
+  /** Start on opposite sides of the bay. Breaking the standoff early is a player choice. */
+  private stageRaid(enemies: Posse, crews: Posse[], template: string): void {
+    const room = this.map.buildings.find(b => b.id === template)!;
+    const height = room.iy1 - room.iy0 + 1;
+    const place = (u: Unit, x: number, y: number) => {
+      u.x = room.ix0 + x;
+      u.y = room.iy0 + Math.max(.42, Math.min(height - .42, y));
+      this.parkUnit(u);
+    };
+    enemies.raidStandbyUntil = this.tick + 3 * TICK_HZ;
+    this.members(enemies).forEach((u, i) => {
+      const spread = [0, -1, 1][i] ?? 0;
+      place(u, 6.6 + spread * 1.2, height * .37 - spread * .86);
+      u.facing = 7;
+    });
+    crews.forEach((crew, row) => {
+      const depth = row - (crews.length - 1) / 2;
+      this.members(crew).forEach((u, i) => {
+        const spread = [0, -1, 1, -2, 2][i] ?? 0;
+        place(u, 2.36 + spread * .73 + depth * .53, height * .61 - spread * .71 + depth * .62);
+        u.facing = 3;
+      });
+    });
+  }
+
+  private throwFlash(p: Posse, id: string): void {
+    const m = p.mission;
+    if (!m?.instanceLayerId || m.instanceLayerId !== p.insideBuildingId || m.phase !== "active" ||
+        m.flash || !m.enemyPosseId || !this.canOrder(p)) return;
+    const mark = this.units.get(id);
+    const thrower = this.members(p).find(u => !u.incapacitated && u.buildingId === m.instanceLayerId);
+    if (!thrower || !mark?.alive || mark.incapacitated || mark.posseId !== m.enemyPosseId ||
+        mark.buildingId !== m.instanceLayerId) return;
+    // Lock the landing point now. A moving target can leave the blast area.
+    const flash: RaidFlash = { fromX: thrower.x, fromY: thrower.y, x: mark.x, y: mark.y,
+      burstAt: this.tick + FLASH.fuse };
+    for (const team of this.posses.values()) {
+      if (team.mission?.instanceLayerId === m.instanceLayerId) team.mission.flash = flash;
+    }
+  }
+
+  private resolveFlash(m: PosseMission): void {
+    const f = m.flash;
+    if (!f || f.stunned || this.tick < f.burstAt || !m.enemyPosseId) return;
+    f.stunned = [];
+    const rivals = this.posses.get(m.enemyPosseId);
+    if (!rivals || rivals.insideBuildingId !== m.instanceLayerId) return;
+    for (const u of this.members(rivals)) {
+      if (u.incapacitated || dist(u.x,u.y,f.x,f.y) > FLASH.radius) continue;
+      u.stunnedUntil = f.burstAt + FLASH.duration;
+      f.stunned.push(u.id);
+      this.parkUnit(u);
+    }
+    // The blast starts the fight, including automatic return fire.
+    if (rivals.raidStandbyUntil) rivals.raidStandbyUntil = this.tick;
+    if (rivals.vaultStandbyUntil) rivals.vaultStandbyUntil = this.tick;
+  }
+
+  private flashAim(enemy: Posse): MissionRuntime["flashAim"] {
+    const alive = this.members(enemy).filter(u => !u.incapacitated);
+    let aim: MissionRuntime["flashAim"];
+    for (const u of alive) {
+      const count = alive.filter(other => dist(u.x,u.y,other.x,other.y) <= FLASH.radius).length;
+      if (!aim || count > aim.count) aim = { targetId: u.id, count };
+    }
+    return aim;
   }
 
   private stageVaultGuards(guards: Posse, alarm: boolean): void {
@@ -5544,6 +5628,7 @@ export class GameWorld {
     for (const mate of this.posses.values()) {
       const job = mate.mission;
       if (job?.vault !== vault) continue;
+      if (job.flash && !job.flash.stunned) job.flash.stunned = [];
       job.enemyPosseId = enemyId;
       job.phase = "active";
       job.extractAnnounced = false;
@@ -6161,8 +6246,11 @@ export class GameWorld {
       hintX: target?.x ?? prop?.x ?? def.hintX ?? (tmpl ? tmpl.exitX + 0.5 : undefined),
       hintY: target?.y ?? prop?.y ?? def.hintY ?? (tmpl ? tmpl.exitY + 0.5 : undefined),
       targetUnitId: target?.id,
+      flash: m.flash,
+      flashAim: !m.flash && enemy && phase === "active" ? this.flashAim(enemy) : undefined,
       vault,
       instanced: !!m.instanceLayerId,
+      exitHot: tmpl ? !isSafeWorldPos(tmpl.exteriorSpawnX, tmpl.exteriorSpawnY, null) : undefined,
     };
   }
 
@@ -6183,7 +6271,8 @@ export class GameWorld {
     const terms = contractTerms(def, m.replay);
     const bonuses = this.contractBonuses(posse);
     const vaultCash = runtime.vault?.stage === "secured" ? runtime.vault.cash : 0;
-    const bonusCash = bonuses.reduce((cash, b) => cash + (b.eligible ? b.cash : 0), vaultCash);
+    const flashCash = m.flash?.earned ? FLASH.bonus : 0;
+    const bonusCash = bonuses.reduce((cash, b) => cash + (b.eligible ? b.cash : 0), vaultCash + flashCash);
     const totalCash = terms.rewardCash + bonusCash;
     const count = bonuses.filter((b) => b.eligible).length;
     const rank: ContractRank = count === 2 ? "S" : count === 1 ? "A" : "B";
@@ -6196,6 +6285,7 @@ export class GameWorld {
       baseCash: terms.rewardCash,
       bonusCash,
       ...(vaultCash ? { vaultCash } : {}),
+      ...(flashCash ? { flashCash } : {}),
       totalCash,
       rewardRep: terms.rewardRep,
       replay: m.replay,
@@ -6341,7 +6431,8 @@ export class GameWorld {
       // Keep instance hostiles aggro'd on player
       if (posse.mission.enemyPosseId) {
         const ep = this.posses.get(posse.mission.enemyPosseId);
-        if (ep && (ep.vaultStandbyUntil ?? 0) <= this.tick && !this.hostilesCleared(posse.mission)) {
+        this.resolveFlash(posse.mission);
+        if (ep && (ep.vaultStandbyUntil ?? ep.raidStandbyUntil ?? 0) <= this.tick && !this.hostilesCleared(posse.mission)) {
           ep.hostile = true;
           ep.combatUntil = Math.max(ep.combatUntil, this.tick + TICK_HZ * 5);
           ep.attackTargetId = leader.id;
@@ -7192,6 +7283,7 @@ export class GameWorld {
     for (const u of this.units.values()) {
       if (!u.alive) continue;
       if (u.fireCd > 0) u.fireCd = Math.max(0, u.fireCd - dt);
+      if ((u.stunnedUntil ?? 0) > now) continue;
 
       // Downed boss: crawl slowly if forced to move with formation, no free sprint
       // Speed stat drives move rate (shared formula)
@@ -7433,7 +7525,7 @@ export class GameWorld {
 
       // Wait for the first shot. A slow-loading client must never cost a crew.
       if (nearestPlayer?.shootout?.phase === "ready") continue;
-      if ((posse.vaultStandbyUntil ?? 0) > now) continue;
+      if ((posse.vaultStandbyUntil ?? posse.raidStandbyUntil ?? 0) > now) continue;
       if (nearestPlayer?.shootout?.phase === "fight") posse.combatUntil = now + TICK_HZ;
       if (posse.combatUntil < now) posse.hostile = false;
 

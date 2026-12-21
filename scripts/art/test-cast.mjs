@@ -50,6 +50,9 @@ try {
   await page.keyboard.press("c");
   await page.waitForSelector('.crew-model-preview [aria-label="Show full outfit"]:enabled');
   await shot("editor");
+  await page.locator('#crewWeaponBar [data-item-id="tommy"]').click();
+  await page.waitForSelector('.crew-model-preview[data-weapon="tommy"]');
+  await shot("armed");
   await page.locator(".vince-hire").click();
   await page.locator(".crew-roster-card").nth(2).waitFor();
   const cast=await page.evaluate(()=>window.frame.units.filter(u=>u.posseId===window.frame.you.posseId).map(u=>u.portrait));
@@ -77,7 +80,9 @@ try {
     const matches=await page.evaluate(()=>{
       return window.frame.units.filter(u=>u.posseId===window.frame.you.posseId).map(u=>{
         const sprite=window.testView.unitSprites.get(u.id),source=window.actorTexture(u.portrait,0)?.source;
-        return !!source&&sprite?.visible&&sprite.texture.source===source;
+        const gun=window.testView.weaponSprites.get(u.id),weaponSource=window.actorTexture("weapon-"+u.weapon,0)?.source;
+        return !!source&&sprite?.visible&&sprite.texture.source===source&&
+          !!weaponSource&&gun?.visible&&gun.texture.source===weaponSource;
       });
     });
     assert.deepEqual(matches,[true,true,true]);

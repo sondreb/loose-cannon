@@ -1,7 +1,14 @@
 # Implementation Status
 
-Last updated: 2026-12-21 (named hires and auto-upgrade)
+Last updated: 2026-12-21 (Lights Out, raid interiors and weapons)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Lights Out, raid interiors and weapons (2026-12-21)
+
+- Open **J → Warehouse Wipe** for a quick fight at Pier 09. Warehouse, chapel, cold storage, boxing gym and chop shop raids each have their own lighting, props and room art. Crews and guards start across the room from each other. A short opening pause and slower firing cadence give the player time to call orders. The exit warns when the street outside is a war zone.
+- **G** or **Flash** throws the party's one flashbang at the indicated cluster. The server locks the landing point at throw time. Catch two or more rivals and drop one of them during the 2.4-second stun for **Lights Out** (+$100 per participating crew at extraction). Try **Q** for Blitz. The Widows’ Cut also supports this, with just one charge across both waves. No bonus is required for mission rank.
+- All eight weapons now have matching models in the editor and on the street. Synchronized sheets track the grip and recoil while the 3D preview swaps weapons as equipment changes. The shared street rig approximates different body widths. Armor still preserves signature outfits.
+- Check with `npm run test:raids`, `npm run test:raids -- --mobile --reduced`, `npm run test:orders`, `npm run test:cast` and `npm run art:check`. Next play-test focus is the opening window for two-person crews and whether saving the flash for the vault alarm feels worthwhile.
 
 ## Named hires and auto-upgrade (2026-12-21)
 

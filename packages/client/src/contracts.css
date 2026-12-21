@@ -222,3 +222,16 @@ body:has(#missionHud:not(.hidden)) #notifyToasts .mission-brief { display: none;
   #missionHudTitle, #missionOrders button { font-size: 12px; }
   .contract-bonus { font-size: 11px; }
 }
+
+#missionOrders [data-order="flash"] {
+  color: #cdf8ff; background: #18323e; border-color: #56a6c2;
+}
+#missionOrders .flash-info {
+  flex-basis: 100%; font: 650 12px/1.2 system-ui,sans-serif; color:#a7d4e9;
+}
+#missionOrders .flash-info.paid { color:#91e9ad; }
+#missionOrders[data-stage="choice"] .flash-info { display:none; }
+#missionOrders:has([data-order="flash"]) button { flex:1 1 calc(50% - 4px); }
+#missionOrders:has([data-order="flash"]) [data-order="fire"] {
+  white-space:nowrap; text-overflow:ellipsis; min-width:0; overflow:hidden;
+}

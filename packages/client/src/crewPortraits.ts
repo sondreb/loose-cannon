@@ -1,4 +1,4 @@
-import { crewPortrait, type CrewPortrait, type UnitPublic } from "@loose-cannon/shared";
+import { crewPortrait, type WeaponId, type CrewPortrait, type UnitPublic } from "@loose-cannon/shared";
 
 const staff = {
   npc_bartender: { skin: "vince", portrait: "bartender-male" },
@@ -8,9 +8,10 @@ const staff = {
 } as const;
 export type ModelCrewSkin = CrewPortrait | (typeof staff)[keyof typeof staff]["skin"];
 /** The static host caches models for a day. Bump when replacing existing cast art. */
-export function castAsset(skin: ModelCrewSkin, kind: "model" | "sprite") {
+export type CastSheet = ModelCrewSkin | `weapon-${WeaponId}`;
+export function castAsset(skin: CastSheet, kind: "model" | "sprite") {
   const path = kind === "model" ? `models/${skin}.glb` : `sprites/models/${skin}.webp`;
-  return `/art/${path}?cast=2`;
+  return `/art/${path}?cast=3`;
 }
 type Appearance = Pick<UnitPublic,"id" | "name" | "gender" | "portrait">;
 function staffArt(id: string) {

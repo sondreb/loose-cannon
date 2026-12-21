@@ -154,6 +154,12 @@ Full design: [realms.md](./realms.md). Friend groups on one beta/in-memory serve
 - [x] Tailor the adult cast’s outfits to the portraits and make dossiers accessible from the crew editor
 - [x] Let each crew automatically equip the best usable loot for its members, with a manual switch and a loot receipt
 
+### M6/M7 extension — Lights Out and raid rooms (2026-12-21)
+
+- [x] Stage five private venue fights in distinctive rooms with an opening for player orders and a warning for dangerous exits.
+- [x] Share one server-resolved flashbang per raid, including the vault. Preview the target area, show the stun and pay an optional extraction bonus.
+- [x] Match equipped weapons to eight animated street attachments and the crew viewer. Check desktop and touch controls and reduced motion.
+
 ### M8 — Explicitly deferred (do not start unless user asks)
 
 - [ ] Postgres / durable accounts

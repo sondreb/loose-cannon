@@ -1,6 +1,22 @@
 import { TICK_HZ } from "./constants.js";
 import type { NamedPortrait } from "./recruits.js";
 
+/** One shared charge in a private raid, including any extra waves. */
+export const FLASH = {
+  fuse: Math.round(.55 * TICK_HZ), duration: Math.round(2.4 * TICK_HZ), radius: 2.65, bonus: 100,
+} as const;
+
+export interface RaidFlash {
+  fromX: number;
+  fromY: number;
+  x: number;
+  y: number;
+  burstAt: number;
+  /** Undefined in flight, empty if everyone escaped. */
+  stunned?: string[];
+  earned?: boolean;
+}
+
 /** A crew can cover all three trades. Extra hands share a cooldown. */
 export const TRADES = {
   gunner: {

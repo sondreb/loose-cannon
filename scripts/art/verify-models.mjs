@@ -44,4 +44,11 @@ for(const [name,spec]of Object.entries({...manifest.specs,...cast})) {
   }
   console.log(`${name}: valid GLB, ${model.meshes.length} meshes, ${model.animations?.length??0} clips, ${spec.frames*8} RGBA frames`);
 }
+for (const id of ["pistol","uzi","tommy","pipe","switchblade","shotgun","minigun","flamethrower"]) {
+  const sheet=await readFile(new URL(`sprites/models/weapon-${id}.webp`,base));
+  assert.equal(sheet.toString("ascii",8,16),"WEBPVP8X");
+  assert.ok(sheet[20]&16,`${id}: transparent overlay`);
+  assert.equal(sheet.readUIntLE(24,3)+1,96*12,`${id}: atlas columns`);
+  assert.equal(sheet.readUIntLE(27,3)+1,128*8,`${id}: atlas directions`);
+}
 console.log('MODEL_ASSETS_OK');

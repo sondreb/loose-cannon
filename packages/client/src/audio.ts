@@ -30,6 +30,7 @@ const PAIR_FADE_MS = 270;
 const ACTION_HOLD_MS = 14_000;
 
 export type Sfx =
+  | "pin" | "flashbang"
   | "gun"
   | "pistol"
   | "shotgun"
@@ -200,6 +201,15 @@ export class SfxBus {
     }, 1200);
 
     switch (name) {
+      case "pin":
+        this.tone(ctx, out, t, 1700, .05, "triangle", .14);
+        this.noiseBurst(ctx, out, t + .07, .09, .22, 4500);
+        break;
+      case "flashbang":
+        this.gunshot(ctx, out, t, { bass: 52, body: .21, crack: .96, noise: .54 });
+        this.noiseBurst(ctx, out, t + .04, .38, .28, 1900);
+        this.tone(ctx, out, t + .095, 1450, .46, "sine", .037);
+        break;
       case "pistol":
       case "gun":
         this.gunshot(ctx, out, t, { bass: 140, body: 0.07, crack: 0.9, noise: 0.32 });

@@ -83,6 +83,11 @@ export function createOrders(send: (msg: ClientMessage) => void, cue: () => void
     hotkey(code: string) {
       if (code === "KeyJ" && !call.hidden) { call.click(); return true; }
       if (strip.hidden) return false;
+      if (code === "KeyG") {
+        const flash = document.querySelector<HTMLButtonElement>('#missionOrders [data-order="flash"]');
+        flash?.click();
+        return !!flash;
+      }
       const cmd = buttons.find(b => code === "Key" + b.def.key);
       cmd?.button.click();
       return !!cmd;

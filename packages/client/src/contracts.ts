@@ -1,4 +1,4 @@
-import { MISSIONS, SAFE_Y_MAX, type MissionId, type MissionOffer, type MissionRuntime, type WorldSnapshot } from "@loose-cannon/shared";
+import { FLASH, TICK_HZ, MISSIONS, SAFE_Y_MAX, type MissionId, type MissionOffer, type MissionRuntime, type WorldSnapshot } from "@loose-cannon/shared";
 import "./contracts.css";
 
 function duration(seconds: number): string {
@@ -66,7 +66,7 @@ export function missionStage(m: MissionRuntime): string {
 /** Current payout estimate. Only the server awards a payday on completion. */
 export function missionTake(m: MissionRuntime): number {
   const secured = m.vault?.stage === "secured" ? m.vault.cash : 0;
-  return m.rewardCash + secured + (m.bonuses ?? []).reduce((n, b) => n + (b.eligible ? b.cash : 0), 0);
+  return m.rewardCash + secured + (m.flash?.earned ? FLASH.bonus : 0) + (m.bonuses ?? []).reduce((n, b) => n + (b.eligible ? b.cash : 0), 0);
 }
 
 const bonusRoot = document.getElementById("contractBonuses")!;
@@ -102,7 +102,7 @@ function renderOrders(s: WorldSnapshot): void {
   const location = m.hintX != null && m.hintY != null;
   const canFire = m.targetUnitId && (m.instanced || !s.you.inSafeZone);
   const key = [m.id, m.phase, missionTake(m), v?.stage, v?.near, v?.cash, v?.code.join(""), v?.loud,
-    location, canFire, m.targetUnitId, s.you.insideBuildingId, s.you.inSafeZone].join("/");
+    !!m.flashAim, !!m.flash, location, canFire, m.targetUnitId, s.you.insideBuildingId, s.you.inSafeZone].join("/");
   if (key !== lastOrderKey) {
     lastOrderKey = key;
     orders.replaceChildren();
@@ -130,7 +130,7 @@ function renderOrders(s: WorldSnapshot): void {
       message(`Vault cash +$${v.cash}. Get the hell out.`);
     }
     if (m.phase === "extract" && location) {
-      order("exit", `Extract $${missionTake(m)}`);
+      order("exit", `Extract $${missionTake(m)}${m.exitHot ? " · War zone outside" : ""}`);
     } else if (canFire) {
       const target = s.units.find(u => u.id === m.targetUnitId);
       order("fire", target ? `Focus fire · ${target.name}` : "Focus fire on target");
@@ -140,6 +140,33 @@ function renderOrders(s: WorldSnapshot): void {
       if (kind === "interact_prop") order("interact", "Walk to crate & smash" + warning);
       else order("move", (kind === "hold" ? "Walk to hold point" : "Track the mark") + warning);
     }
+    if (m.flashAim && canFire) order("flash", "");
+    if (m.flash || m.flashAim && canFire) {
+      const info = document.createElement("span");
+      info.className = "flash-info";
+      orders.append(info);
+    }
+  }
+  const flash = m.flash;
+  const info = orders.querySelector<HTMLElement>(".flash-info");
+  const button = orders.querySelector<HTMLButtonElement>('[data-order="flash"]');
+  if (button && m.flashAim) {
+    const label = "G · Flash " + m.flashAim.count + (m.flashAim.count === 1 ? " target" : " targets");
+    if (label !== button.textContent) button.textContent = label;
+    button.title = "One flashbang per raid. Stun the largest cluster for " + FLASH.duration / TICK_HZ + "s.";
+    button.disabled = !s.you.orders?.engaged;
+  }
+  if (info) {
+    const n = flash?.stunned?.length ?? 0;
+    const left = flash ? (flash.burstAt + FLASH.duration - s.tick) / TICK_HZ : 0;
+    const text = !flash ? "Stun 2+, drop one while stunned · +$" + FLASH.bonus
+      : flash.earned ? "Lights Out · +$" + FLASH.bonus + " at extraction"
+      : !flash.stunned ? "Flashbang out!"
+      : !n ? "They dodged the flash"
+      : left > 0 && canFire ? n + " stunned · " + left.toFixed(1) + "s" + (n > 1 ? " · Drop one!" : "")
+      : "Flashbang spent";
+    if (text !== info.textContent) info.textContent = text;
+    info.classList.toggle("paid", !!flash?.earned);
   }
   if (v?.stage === "choice" && v.near) {
     const plate = orders.querySelector(".hearse-plate")!;
@@ -191,7 +218,8 @@ export function renderContractStatus(snapshot: WorldSnapshot): void {
     money.textContent = `$${result.totalCash} paid · ${duration(result.elapsedSeconds)} · +${result.rewardRep} rep`;
     const breakdown = document.createElement("small");
     const safe = result.vaultCash ? ` · Safe +$${result.vaultCash}` : "";
-    breakdown.textContent = `Base $${result.baseCash}${safe} · Bonuses +$${result.bonusCash - (result.vaultCash ?? 0)} · ${result.bonuses.map((b) => `${b.eligible ? "✓" : "×"} ${b.id === "quick" ? "Fast" : "Clean"}`).join(" · ")}`;
+    const flash = result.flashCash ? ` · Lights Out +$${result.flashCash}` : "";
+    breakdown.textContent = `Base $${result.baseCash}${safe}${flash} · Bonuses +$${result.bonusCash - (result.vaultCash ?? 0) - (result.flashCash ?? 0)} · ${result.bonuses.map((b) => `${b.eligible ? "✓" : "×"} ${b.id === "quick" ? "Fast" : "Clean"}`).join(" · ")}`;
     copy.append(heading, money, breakdown);
     receiptRoot.append(rank, copy);
   } else if (receiptRoot && !result) {

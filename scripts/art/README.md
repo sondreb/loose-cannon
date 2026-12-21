@@ -26,4 +26,6 @@ The generator uses local Microsoft Edge on Windows. Elsewhere install Chromium o
 
 All models use meters, Y-up, positive Z forward. The camera elevation is 30 degrees, matching the world's 2:1 dimetric projection. Atlas rows match server facing octants `0=W, 1=NW, 2=N, 3=NE, 4=E, 5=SE, 6=S, 7=SW`. Crew columns 0–3 are a breathing idle and 4–11 are one walking cycle. Props have one column. Preserve anchors when changing display size.
 
-The crew models carry a generic pistol. Equipment UI and runtime overlays communicate the equipped weapon. Armor changes preserve each character’s signature outfit. Animation uses named articulated nodes. Regenerate assets after updating the recipes.
+The exported GLB uses the named `sidearm` node as a hand socket, with a default pistol for standalone viewers. The editor replaces its children with the selected weapon from `weaponModels.ts`. Street sprites use a separate synchronized sheet per weapon. The baker hides the default pistol, then renders each weapon against a depth-only reference body. This keeps rear views occluded and avoids baking eight copies of each character. Grip alignment is approximate on broader or slimmer builds. Armor preserves each character’s signature outfit.
+
+Run `npm run art:cast` after changing the pose or weapon recipes. Keep the barrel offsets in `combatEffects.ts` aligned with that rig. Run `npm run art:check` and, against a running local client and server, `npm run test:cast` to verify the viewer and street sprites.

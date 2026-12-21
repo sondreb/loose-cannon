@@ -19,6 +19,11 @@ Newest entries at the top. Each autonomous or interactive overseer cycle should 
 
 ## Entries
 
+### 2026-12-21 — Lights Out
+- Rebuilt five private fight interiors, adjusted opening positions and cadence, and marked exits into hostile streets. Added one shared flashbang, stun feedback and a server-paid Lights Out bonus.
+- Swapped the baked pistol for eight animated weapon overlays and matching equipment in the 3D editor. Anchored shot effects to the moving gun.
+- Verified production build, smoke, 55 gameplay tests, four scheduler tests, asset validation, cast equipment swaps, five raid runs and the vault. Sampled touch controls and reduced motion. Watch short-handed crews and flash timing on repeat runs.
+
 ### 2026-12-21 — four named hires and crew auto-upgrade
 - Added Della, Inez, Mags and Zoya to the crew editor. Gave them personal histories, kit, portraits and matching animated models. Updated the adult women’s outfits and fixed dossiers opening under the editor.
 - Added server-side equipment selection per living crew member. Players can switch it off in the field or in the editor. Loot feedback shows the number of changed loadouts.

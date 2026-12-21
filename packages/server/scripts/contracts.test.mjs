@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { GameWorld } from "../src/game.ts";
-import { TICK_HZ, listMissionOffers } from "@loose-cannon/shared";
+import { FLASH, TICK_HZ, listMissionOffers } from "@loose-cannon/shared";
 
 function player(world = new GameWorld("contract-test"), name = "Contract Boss") {
   const messages = [];
@@ -684,4 +684,82 @@ test("Rex entry cannot escape a war zone, combat, interior, party or existing co
   accept(p, "smash_stash");
   assert.equal(rex(p, "start"), null);
   assert.equal(p.posse.mission.defId, "smash_stash");
+});
+
+test("one flash per party raid, actual blast positions, stun expiry and isolation", () => {
+  const a = player();
+  const b = player(a.world, "Other Hand");
+  const c = player(a.world, "Outside");
+  const w = a.world;
+  a.send({type:"party.invite", targetName:b.session.name});
+  b.send({type:"party.accept"});
+  accept(a, "warehouse_raid");
+  accept(c, "warehouse_raid");
+  const aim = runtime(a).flashAim;
+  assert.equal(aim.count,3);
+  const throwAt = (p, targetId) => p.send({type:"mission.flash", targetId, radius:100, bonus:9000});
+  throwAt(a, runtime(c).flashAim.targetId);
+  throwAt(a, b.posse.leaderId);
+  assert.ok(!runtime(a).flash);
+  throwAt(b, aim.targetId);
+  const f = runtime(a).flash;
+  assert.equal(f.burstAt, w.tick + FLASH.fuse);
+  const victims = w.members(w.posses.get(a.posse.mission.enemyPosseId));
+  throwAt(a, victims[1].id);
+  assert.deepEqual(runtime(a).flash, runtime(b).flash);
+  assert.equal(runtime(a).flash.x, victims[0].x);
+  assert.ok(!runtime(c).flash);
+  victims[2].x -= 5;
+  w.tick = f.burstAt - 1;
+  w.resolveFlash(a.posse.mission);
+  assert.equal(f.stunned, undefined);
+  w.tick++;
+  w.resolveFlash(a.posse.mission);
+  assert.deepEqual(f.stunned, victims.slice(0,2).map(u => u.id));
+  const guard = victims[1], boss = w.leader(b.posse);
+  guard.weapon = "pistol";
+  guard.x = boss.x + .7;
+  guard.y = boss.y;
+  w.resolveShot(guard,boss);
+  assert.equal(guard.fireCd,0);
+  w.tick += FLASH.duration;
+  w.resolveShot(guard,boss);
+  assert.ok(guard.fireCd > 0);
+  throwAt(a, guard.id);
+  assert.equal(runtime(a).flash.burstAt, f.burstAt);
+  assert.equal(runtime(a).flash.earned, undefined);
+});
+
+test("Lights Out requires a stunned takedown after catching two, pays once on exit and resets", t => {
+  t.mock.method(Math, "random", () => .1);
+  const p = player(), w = p.world;
+  for (const mode of ["pair","single","late"]) {
+    accept(p, "warehouse_raid");
+    assert.equal(runtime(p).flash, undefined);
+    const guards = w.members(w.posses.get(p.posse.mission.enemyPosseId));
+    const shooter = w.leader(p.posse);
+    p.send({type:"mission.flash",targetId:guards[0].id});
+    if (mode === "single") for (const u of guards.slice(1)) u.x -= 4;
+    w.tick += FLASH.fuse;
+    w.resolveFlash(p.posse.mission);
+    if (mode === "late") w.tick += FLASH.duration;
+    guards[0].health = 1;
+    shooter.fireCd = 0;
+    shooter.x = guards[0].x - 1;
+    shooter.y = guards[0].y;
+    w.resolveShot(shooter,guards[0],p.session);
+    assert.ok(guards[0].incapacitated);
+    const won = mode === "pair";
+    assert.equal(!!runtime(p).flash.earned, won);
+    clearRaid(p);
+    runtime(p);
+    const cash = p.posse.cash;
+    extractRaid(p);
+    const result = p.posse.missionDebrief;
+    assert.equal(result.flashCash ?? 0, won ? FLASH.bonus : 0);
+    assert.equal(p.posse.cash, cash + result.totalCash);
+    assert.equal(result.bonusCash, result.bonuses.reduce((v,b)=>v+b.cash,won ? FLASH.bonus : 0));
+    p.send({type:"intent.exit"});
+    assert.equal(p.posse.cash, cash + result.totalCash);
+  }
 });

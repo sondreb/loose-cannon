@@ -29,6 +29,8 @@ import {
 import { Application, Container, Graphics, Sprite, Text } from "pixi.js";
 import { easeZoom } from "./zoom";
 import { CombatEffects } from "./combatEffects";
+import { RaidRoom } from "./raidRoom";
+import { RaidEffects } from "./raidEffects";
 import { VaultView } from "./vaultView";
 import { drawRex, loadRex } from "./rexRoom";
 import { Storefronts } from "./storefronts";
@@ -185,6 +187,8 @@ export class WorldView {
   private hoverGfx = new Graphics();
   private combat = new CombatEffects();
   private vault = new VaultView();
+  private raidRoom = new RaidRoom();
+  private raidEffects = new RaidEffects();
   private rainGfx = new Graphics();
   private labels = new Container();
   private overlayLayer = new Container();
@@ -196,6 +200,7 @@ export class WorldView {
   /** Pixel-art unit chips (combat-scene style) */
   private unitSpriteLayer = new Container();
   private unitSprites = new Map<string, Sprite>();
+  private weaponSprites = new Map<string, Sprite>();
   /** Pixel-art props (taxi, dumpster, …) */
   private propSpriteLayer = new Container();
   private propSprites = new Map<string, Sprite>();
@@ -283,15 +288,17 @@ export class WorldView {
       this.overlayLayer,
     );
     this.mapLayer.addChild(this.tileGfx, this.terrain, this.roadPaint, this.street.wake);
-    this.buildingLayer.addChild(this.buildingGfx);
+    this.buildingLayer.addChild(this.buildingGfx, this.raidRoom.layer);
     this.unitSpriteLayer.sortableChildren = true;
     this.entityLayer.addChild(
       this.vault.layer,
+      this.raidEffects.floor,
       this.combat.ground,
       this.unitSpriteLayer,
       this.entityGfx,
       this.hoverGfx,
       this.labels,
+      this.raidEffects.air,
       this.combat.layer,
     );
     this.app.ticker.maxFPS = 60;
@@ -328,8 +335,10 @@ export class WorldView {
         this.updateBuildingCutaway(this.lastSnap, dt);
         this.streetLights.update(this.lastSnap, this.look, this.time, { x: this.followX, y: this.followY }, this.cachedFloors);
         this.vault.update(this.lastSnap.mission?.vault, this.time, this.zoom, this.combat.reduced);
+        this.raidRoom.update(this.time, this.combat.reduced);
+        this.raidEffects.draw(this.lastSnap, followDt, this.combat.reduced);
         this.drawEntities(this.lastSnap);
-        this.combat.draw(followDt,this.zoom,this.app.screen.width <= 700,this.labelPool);
+        this.combat.draw(followDt,this.zoom,this.app.screen.width <= 700,this.labelPool,this.weaponSprites);
         this.drawHoverOverlay(this.lastSnap);
         this.drawWeather(this.lastSnap);
         this.drawAtmosphere();
@@ -672,6 +681,8 @@ export class WorldView {
         }
         const role = this.labelPool.get(id + ":role");
         if (role) { role.destroy(); this.labelPool.delete(id + ":role"); }
+        this.weaponSprites.get(id)?.destroy();
+        this.weaponSprites.delete(id);
         const spr = this.unitSprites.get(id);
         if (spr) {
           spr.destroy();
@@ -887,7 +898,7 @@ export class WorldView {
       g.rect(camSx - halfW * 1.2, camSy - halfH * 1.2, halfW * 2.4, halfH * 2.4);
       g.fill({ color: 0x12101c });
 
-      if (snap.shootout) return;
+      if (snap.shootout || snap.mission?.instanced) return;
       const pad = 1;
       const x0 = bounds.x0 - pad;
       const y0 = bounds.y0 - pad;
@@ -1643,6 +1654,7 @@ export class WorldView {
   }
 
   private drawBuildings(snap: WorldSnapshot): void {
+    this.raidRoom.clear();
     const g = this.buildingGfx;
     g.clear();
     for (const t of this.buildingLabelPool) t.destroy();
@@ -1692,6 +1704,7 @@ export class WorldView {
     const kind = b.kind ?? "";
     const isTwister = b.id === "club_neon" || kind === "club" || /titty|twister/i.test(b.name);
     if (snap.mission?.vault) this.vault.setRoom(bounds.x0,bounds.y0,snap.mission.vault);
+    else if (snap.mission?.instanced) this.raidRoom.show(snap.mission.id, bounds);
     else if (isTwister) this.drawClubInteriorDecor(bounds);
     else if (kind === "bar" || /nail|bar/i.test(b.name)) this.drawBarInteriorDecor(bounds);
     else if (kind === "gym" || /temple|gym/i.test(b.name)) this.drawGymInteriorDecor(bounds);
@@ -1706,7 +1719,8 @@ export class WorldView {
 
     // Small EXIT marker on the door tile only (not the room title)
     if (b.exitX != null && b.exitY != null) {
-      const door = worldToScreen(b.exitX + 0.5, b.exitY + (snap.mission?.vault ? 1 : .5));
+      const backDoor = snap.mission?.instanced && b.exitY < bounds.y0;
+      const door = worldToScreen(b.exitX + 0.5, b.exitY + (backDoor ? 1 : .5));
       const exit = new Text({
         text: "EXIT",
         style: {
@@ -1723,7 +1737,8 @@ export class WorldView {
         },
       });
       exit.x = door.sx - exit.width / 2;
-      exit.y = door.sy - (snap.mission?.vault ? 80 : 36);
+      exit.y = door.sy - (backDoor ? 80 : snap.mission?.instanced ? 14 : 36);
+      exit.resolution = 2;
       this.overlayLayer.addChild(exit);
       this.buildingLabelPool.push(exit);
     }
@@ -2761,6 +2776,9 @@ export class WorldView {
         lab.visible = false;
       }
     }
+    for (const [id, spr] of this.weaponSprites) {
+      if (!used.has(id) || !this.unitSprites.get(id)?.visible) spr.visible = false;
+    }
     // Hide unit sprites that weren't drawn this frame
     for (const [id, spr] of this.unitSprites) {
       if (!used.has(id)) spr.visible = false;
@@ -3101,7 +3119,8 @@ export class WorldView {
     }
 
     // ——— Painted combat-scene sprite when available ———
-    const modelTex = isDancer ? null : modelUnitTexture(modelCrewSkin(u), vis.facing, vis.phase, vis.moving);
+    const poseFacing = this.combat.aim(u.id) ?? vis.facing;
+    const modelTex = isDancer ? null : modelUnitTexture(modelCrewSkin(u), poseFacing, vis.phase, vis.moving);
     const tex = modelTex ?? unitTexture({
       id: u.id,
       name: u.name,
@@ -3247,7 +3266,26 @@ export class WorldView {
       used.add(u.id);
     }
 
-    if (modelTex && !isNpc && u.weapon !== "pistol") this.drawWeapon(g, sx + flip * 4, baseSy - 17, u.weapon, mine, vis.facing);
+    // Both sheets were photographed on the same skeleton. Mirror the body
+    // transform, including recoil, so the hand and grip stay together.
+    const held = modelTex && !isNpc ? modelUnitTexture(`weapon-${u.weapon}`, poseFacing, vis.phase, vis.moving) : null;
+    let attachment = this.weaponSprites.get(u.id);
+    if (held) {
+      const body = this.unitSprites.get(u.id)!;
+      if (!attachment) {
+        attachment = new Sprite(held);
+        this.weaponSprites.set(u.id, attachment);
+        this.unitSpriteLayer.addChild(attachment);
+      }
+      attachment.visible = true;
+      if (attachment.texture !== held) attachment.texture = held;
+      attachment.position.copyFrom(body.position);
+      attachment.anchor.copyFrom(body.anchor);
+      attachment.scale.copyFrom(body.scale);
+      attachment.tint = body.tint;
+      attachment.rotation = body.rotation;
+      attachment.zIndex = body.zIndex + .001;
+    } else if (attachment) attachment.visible = false;
 
     // Threat pips / HP / labels (shared)
     if (threat > 0 && !isNpc && !snap.shootout) {
@@ -3326,7 +3364,7 @@ export class WorldView {
       used.add(rid);
     }
 
-    if (!snap.shootout && !mine && !isNpc && !u.incapacitated && (!snap.mission?.vault || this.hover?.id === u.id) &&
+    if (!snap.shootout && !mine && !isNpc && !u.incapacitated && (!snap.mission?.instanced || this.hover?.id === u.id) &&
         (threat >= 2 || u.armor !== "none" || u.aiRole)) {
       const gid = u.id + ":g";
       const gtxt = `${u.weapon}${u.armor !== "none" ? " · " + u.armor : ""}`;
@@ -3477,7 +3515,7 @@ export class WorldView {
     const span = bounds.x1 - bounds.x0 + bounds.y1 - bounds.y0 + 2;
     const mobile = this.app.screen.width <= 900;
     const availableW = this.app.screen.width - (mobile ? 32 : 330);
-    if (this.lastSnap?.shootout || this.lastSnap?.mission?.vault) {
+    if (this.lastSnap?.shootout || this.lastSnap?.mission?.instanced) {
       const roomW = span * TILE_W / 2;
       const roomH = span * TILE_H / 2 + (this.lastSnap?.shootout ? 202 : 130);
       return Math.max(MIN_ZOOM, Math.min(MAX_INTERIOR_ZOOM, (availableW+8) / roomW,
@@ -3509,7 +3547,7 @@ export class WorldView {
     let x = this.followX, y = this.followY;
     if (bounds) {
       if (this.interiorZoomLocked) this.zoomTarget = this.interiorFit(bounds);
-      const weight = snap?.shootout || snap?.mission?.vault ? 1 : .72;
+      const weight = snap?.shootout || snap?.mission?.instanced ? 1 : .72;
       x += ((bounds.x0 + bounds.x1 + 1) / 2 - x) * weight;
       y += ((bounds.y0 + bounds.y1 + 1) / 2 - y) * weight;
     }
@@ -3523,7 +3561,7 @@ export class WorldView {
 
     this.root.scale.set(this.zoom);
     this.root.x = w / 2 + (indoors && w > 900 ? 95 : 0) - this.focusX * this.zoom;
-    const lift = snap?.shootout ? 48 * this.zoom - (w <= 900 ? 16 : 0) : snap?.mission?.vault ? 39*this.zoom : 0;
+    const lift = snap?.shootout ? 48 * this.zoom - (w <= 900 ? 16 : 0) : snap?.mission?.instanced ? (snap.mission.vault ? 39 : 51)*this.zoom + (w <= 500 && h >= 720 ? 20 : 0) : 0;
     this.root.y = h / 2 + lift - this.focusY * this.zoom;
 
     if (this.viewportW !== w || this.viewportH !== h ||
@@ -3598,7 +3636,7 @@ export class WorldView {
     if (snap.you.insideBuildingId) {
       const b = this.getInteriorBuilding(snap);
       if (b?.exitX != null && b.exitY != null) {
-        if (snap.mission?.vault) {
+        if (snap.mission?.instanced && b.iy0 != null && b.exitY < b.iy0) {
           // Include the projected green lintel and EXIT lettering above the
           // actual extraction tile. Keep the world-space door check below.
           const door = worldToScreen(b.exitX+.5, b.exitY+1);

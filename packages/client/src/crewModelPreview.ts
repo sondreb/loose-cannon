@@ -4,7 +4,7 @@ import type * as Three from "three";
 import { castAsset, modelCrewSkin, type ModelCrewSkin } from "./crewPortraits.js";
 import "./crew-model-preview.css";
 
-type Preview = { panel: HTMLElement; skin: ModelCrewSkin; name: HTMLElement; dispose: () => void };
+type Preview = { equip: (id: UnitPublic["weapon"]) => void; panel: HTMLElement; skin: ModelCrewSkin; name: HTMLElement; dispose: () => void };
 const previews = new WeakMap<HTMLElement, Preview>();
 
 function disposeObject(root: Three.Object3D): void {
@@ -37,6 +37,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
   const skin = modelCrewSkin(unit);
   if (current?.skin === skin) {
     current.name.textContent = unit.name;
+    current.equip(unit.weapon);
     if (!host.contains(current.panel)) host.append(current.panel);
     return;
   }
@@ -88,8 +89,15 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
   let disposed = false;
   let cleanup = (): void => {};
   const controller = new AbortController();
+  let weapon = unit.weapon;
+  let equip: (() => void) | undefined;
   const state: Preview = {
     panel, skin, name: title,
+    equip(id) {
+      if (id === weapon) return;
+      weapon = id;
+      equip?.();
+    },
     dispose: () => {
       disposed = true;
       controller.abort();
@@ -101,7 +109,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
   previews.set(host, state);
 
   // These imports execute only when an editor actually opens.
-  void Promise.all([import("three"), import("three/addons/loaders/GLTFLoader.js")]).then(async ([THREE, { GLTFLoader }]) => {
+  void Promise.all([import("three"), import("three/addons/loaders/GLTFLoader.js"), import("./weaponModels")]).then(async ([THREE, { GLTFLoader }, { weaponModel }]) => {
     if (disposed) return;
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "low-power" });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -253,6 +261,16 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
       object.castShadow = object.name !== "portrait";
       object.receiveShadow = object.name !== "portrait";
     });
+    const grip = model.getObjectByName("sidearm");
+    if (grip) {
+      equip = () => {
+        disposeObject(grip);
+        grip.clear().add(weaponModel(weapon));
+        panel.dataset.weapon = weapon;
+        wake();
+      };
+      equip();
+    }
     scene.add(model);
     mixer = new THREE.AnimationMixer(model);
     const play = (walkCycle: boolean): void => {

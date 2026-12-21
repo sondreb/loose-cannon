@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { weaponModel } from '../../packages/client/src/weaponModels.ts';
 import { profiles, createActor } from './portrait-cast.js';
 
 // Original hand-authored mesh recipes. Y is height; positive Z is forward.
@@ -336,11 +337,15 @@ const specs={
   hydrant:{w:96,h:128,view:1.6,anchor:.82,display:52,frames:1},
   cone:{w:96,h:96,view:1.25,anchor:.81,display:36,frames:1},
 };
-async function bake(name,asset,cast=false) {
+async function bake(name,asset,cast=false,attachment=false) {
   const spec=specs[name],{root}=asset;root.rotation.y=0;
   root.userData={author:'Loose Cannon',license:'Original project asset',units:'meters',...root.userData};
-  const glb=await exporter.parseAsync(root,{binary:true,animations:asset.clips??[],maxTextureSize:cast?512:Infinity});
-  await window.saveAsset(`models/${name}.glb`,b64(glb));
+  if(!attachment){
+    const glb=await exporter.parseAsync(root,{binary:true,animations:asset.clips??[],maxTextureSize:cast?512:Infinity});
+    await window.saveAsset(`models/${name}.glb`,b64(glb));
+  }
+  const grip=root.getObjectByName("sidearm");
+  if (grip) grip.visible=attachment;
   const sheet=document.createElement('canvas');sheet.width=spec.w*spec.frames;sheet.height=spec.h*8;const ctx=sheet.getContext('2d');
   renderer.setSize(spec.w,spec.h);scene.add(root);
   const aspect=spec.w/spec.h,half=spec.view/2;
@@ -358,6 +363,7 @@ async function bake(name,asset,cast=false) {
     }
   }
   scene.remove(root);
+  if(grip)grip.visible=true;
   const ext=cast?'webp':'png';
   await window.saveAsset(`sprites/models/${name}.${ext}`,sheet.toDataURL('image/'+ext,.96).split(',')[1]);
   root.rotation.y=-P/12;if(asset.pose)asset.pose(0,false);
@@ -391,6 +397,25 @@ async function generateCast(proof) {
     show(194,288,1.035,2.35,-.38,1.15,157,0);
     scene.remove(asset.root);
     ctx.fillStyle='#edc782';ctx.font='15px monospace';ctx.fillText(name,x+210,y+299);
+  }
+  if (!proof) {
+    // Render a depth-only body in front of the gun. One set of overlays fits
+    // the shared skeleton and occludes the weapon on rear-facing frames.
+    const actor=await createActor({...profiles[0],build:1});
+    const grip=actor.root.getObjectByName("sidearm");
+    grip.clear();
+    const mask=new THREE.MeshBasicMaterial({colorWrite:false});
+    actor.root.traverse(obj=>{
+      if (!obj.isMesh) return;
+      obj.material=mask;
+      obj.renderOrder=-1;
+    });
+    for (const id of ["pistol","tommy","uzi","pipe","switchblade","shotgun","minigun","flamethrower"]) {
+      const name="weapon-"+id;
+      specs[name]=specs[profiles[0].name];
+      grip.clear().add(weaponModel(id));
+      await bake(name,actor,true,true);
+    }
   }
   await window.saveAsset(proof?'cast-proof.png':'models/cast-preview.webp',board.toDataURL(proof?'image/png':'image/webp',.93).split(',')[1]);
   if(!proof)await window.saveAsset('sprites/models/cast.json',b64(new TextEncoder().encode(JSON.stringify(portraits,null,2))));

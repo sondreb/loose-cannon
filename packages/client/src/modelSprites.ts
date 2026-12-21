@@ -3,7 +3,7 @@
  * Frames have true alpha, four idle poses and eight walking poses per direction.
  */
 import { Assets, Rectangle, Texture } from "pixi.js";
-import { castAsset, type ModelCrewSkin } from "./crewPortraits";
+import { castAsset, type CastSheet } from "./crewPortraits";
 
 export const MODEL_UNIT_SPRITE_H = 78;
 export const MODEL_UNIT_ANCHOR_Y = 0.86;
@@ -60,8 +60,8 @@ function sliceAtlas(atlas: Texture, w: number, h: number, count: number) {
 
 // Only request a character when it first appears on screen. Pixi's fallback art
 // stays available if a sheet is missing, and a failed download never loops per frame.
-const requested = new Set<ModelCrewSkin>();
-export function warmActor(skin: ModelCrewSkin) {
+const requested = new Set<CastSheet>();
+export function warmActor(skin: CastSheet) {
   if (requested.has(skin)) return;
   requested.add(skin);
   void Assets.load<Texture>(castAsset(skin, "sprite")).then(atlas => {
@@ -71,7 +71,7 @@ export function warmActor(skin: ModelCrewSkin) {
 }
 
 /** `phase` uses existing walkCycle radians; direction is the server 0–7 octant. */
-export function modelUnitTexture(skin: ModelCrewSkin, direction: number, phase = 0, walking = false): Texture | null {
+export function modelUnitTexture(skin: CastSheet, direction: number, phase = 0, walking = false): Texture | null {
   if (!frames.has(skin)) { warmActor(skin); return null; }
   const octant = ((Math.round(direction) % 8) + 8) % 8;
   const cycle = ((phase / (Math.PI * 2)) % 1 + 1) % 1;

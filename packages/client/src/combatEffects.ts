@@ -1,9 +1,11 @@
 import type { CombatFxEvent, UnitPublic, WeaponId, WorldSnapshot } from "@loose-cannon/shared";
 import { Container, Graphics, Sprite, Text, Texture } from "pixi.js";
 import { worldToScreen } from "./iso";
+import { facingFromDelta } from "./unitAnim";
 
 type Burst = {
   kind: CombatFxEvent["kind"];
+  shooter?: string;
   weapon: WeaponId;
   x: number; y: number; dx: number; dy: number; length: number;
   age: number; life: number; color: number; crit: boolean;
@@ -13,7 +15,7 @@ type Callout = {
   age: number; dmg: number; crit: boolean; color: number; life: number;
 };
 type Reaction = {
-  age: number; direction: number; hit: boolean; heavy: boolean;
+  age: number; direction: number; hit: boolean; heavy: boolean; aim?: number;
 };
 
 // FX packets contain positions, not identities. Only use close matches for
@@ -28,6 +30,20 @@ function at(units: UnitPublic[], x: number, y: number): UnitPublic | undefined {
     }
   }
   return result;
+}
+
+// Barrel ends on the 2.7 m reference rig in model-studio, projected into
+// the same eight 30-degree camera views as the weapon sprite sheets.
+function barrelTip(sprite: Sprite, weapon: WeaponId) {
+  const short = weapon === "pistol" || weapon === "uzi";
+  const reach = short ? .72 : weapon === "tommy" ? 1.04 : weapon === "minigun" ? 1.16 : 1.11;
+  const side = short ? .03 : -.09;
+  const angle = (sprite.texture.frame.y / sprite.texture.frame.height - 3) * Math.PI/4;
+  const c = Math.cos(angle), s = Math.sin(angle), scale = sprite.height / 2.7;
+  const x = (reach*c + side*s) * scale;
+  const y = ((reach*s - side*c)*.5 - (short ? 1.28 : 1.23)*Math.sqrt(.75)) * scale;
+  const cos = Math.cos(sprite.rotation), sin = Math.sin(sprite.rotation);
+  return {x:sprite.x + x*cos - y*sin, y:sprite.y + x*sin + y*cos};
 }
 
 function haloTexture(): Texture {
@@ -67,6 +83,10 @@ export class CombatEffects {
   constructor() {
     this.ground.eventMode = this.layer.eventMode = "none";
     this.layer.addChild(this.glow, this.trails);
+  }
+
+  aim(id: string): number | undefined {
+    return this.actors.get(id)?.aim;
   }
 
   get reduced(): boolean { return this.motion.matches; }
@@ -127,11 +147,11 @@ export class CombatEffects {
     const life = water ? 3.2 : death ? 4.5 : kind === "melee" ? .24 : kind === "flame" ? .38 : .46;
     const crit = !!e.crit;
     if (this.bursts.length >= 52) this.bursts.shift();
-    this.bursts.push({kind,weapon,x,y,dx,dy,length,age:0,life,color,crit});
+    this.bursts.push({kind,weapon,x,y,dx,dy,length,age:0,life,color,crit,shooter:attack ? source?.id : undefined});
     const actor = attack ? source : kind === "hit" ? victim : undefined;
     if (actor) {
       this.actors.set(actor.id,{age:0,direction:(attack ? -1 : 1) * Math.sign(dx), hit:!attack,
-        heavy:crit || heavy(weapon)});
+        aim:attack ? facingFromDelta(e.x1-e.x0,e.y1-e.y0) : undefined, heavy:crit || heavy(weapon)});
     }
     if (!attack && !water) {
       const key = kind === "blocked" ? undefined : victim?.id;
@@ -153,11 +173,26 @@ export class CombatEffects {
     }
   }
 
-  private gun(f: Burst): void {
-    const {x,y,dx,dy,length,age,color,weapon} = f, g = this.trails;
+  private gun(f: Burst, sprite?: Sprite): void {
+    const {x,y,age,color,weapon} = f, g = this.trails;
     const big = heavy(weapon), buck = weapon === "shotgun";
-    const muzzle = Math.min(big ? 19 : 14, length * .54);
-    const mx = x + dx * muzzle, my = y + dy * muzzle;
+    let {dx,dy,length} = f;
+    let muzzle = Math.min(big ? 19 : 14, length * .54);
+    let mx = x + dx * muzzle, my = y + dy * muzzle;
+    // Anchor the flash to the interpolated gun, including its recoil. The
+    // server's impact stays fixed even if the shooter keeps running.
+    if (sprite?.visible && age < .22) {
+      const {x:tipX,y:tipY} = barrelTip(sprite, weapon);
+      const vx = x + dx * length - tipX, vy = y + dy * length - tipY;
+      if (vx*dx + vy*dy > 1) {
+        mx = tipX;
+        my = tipY;
+        muzzle = 0;
+        length = Math.hypot(vx,vy);
+        dx = vx/length;
+        dy = vy/length;
+      }
+    }
     const a = 1 - age / (buck ? .21 : weapon === "uzi" ? .11 : .155);
     if (a > 0) {
       const n = buck && !this.reduced ? 5 : 1;
@@ -322,7 +357,7 @@ export class CombatEffects {
     for (let i=used;i<this.labels.length;i++) this.labels[i]!.visible = false;
   }
 
-  draw(dt: number, zoom: number, narrow: boolean, tags: Map<string, Text>): void {
+  draw(dt: number, zoom: number, narrow: boolean, tags: Map<string, Text>, guns: ReadonlyMap<string, Sprite>): void {
     this.narrow = narrow;
     if (!this.layer.visible && !this.bursts.length && !this.calls.length) return;
     this.layer.visible = this.bursts.length + this.calls.length > 0;
@@ -334,7 +369,7 @@ export class CombatEffects {
     }
     this.active = 0;
     for (const f of this.bursts) {
-      if (f.kind === "shot") this.gun(f);
+      if (f.kind === "shot") this.gun(f, f.shooter ? guns.get(f.shooter) : undefined);
       else if (f.kind === "melee") this.melee(f);
       else if (f.kind === "flame") this.fire(f);
       else if (f.kind === "hydrant_spray") this.spray(f);
