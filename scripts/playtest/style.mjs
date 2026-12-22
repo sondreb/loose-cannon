@@ -76,6 +76,14 @@ for (const mobile of [false,true]){
  await shot("outfit");
  await page.locator(".pick-face").scrollIntoViewIfNeeded();
  await shot("faces");
+ const controls=page.locator(".crew-model-preview__controls button");
+ const sizes=await controls.evaluateAll(buttons=>buttons.map(b=>[b.clientWidth+2,b.clientHeight+2]));
+ assert.equal(sizes.length,6);
+ assert.ok(sizes.every(([w,h])=>w>=(mobile?44:30) && h>=(mobile?44:34)),JSON.stringify(sizes));
+ await click('.crew-model-preview [aria-label="Show face"]');
+ await page.waitForTimeout(850);
+ await shot("closeup");
+ await click('.crew-model-preview [aria-label="Show full outfit"]');
  await click("#saveStyle");
  await page.waitForFunction(()=>localStorage.getItem("lc_boss_v1:dusty"));
  await page.waitForFunction(()=>window.framesReady,null,{timeout:30000});
@@ -91,7 +99,18 @@ for (const mobile of [false,true]){
   await page.waitForTimeout(800);
  }
  await shot("custom");
+ await click(mobile?"#mobSettings":"#settingsBtnDesktop");
+ await shot("settings");
+ await click("#solidPanels");
+ assert.equal(await page.locator(".settings-card").evaluate(el=>getComputedStyle(el).backdropFilter),"none");
+ await click("#settingsClose");
+ if(mobile) {
+  const boxes=await Promise.all(["#callRita","#cashRep","#minimap"].map(sel=>page.locator(sel).boundingBox()));
+  assert.ok(boxes.every(b=>b&&b.x>=0&&b.x+b.width<=390),JSON.stringify(boxes));
+  assert.ok(boxes.slice(1).every((b,i)=>b.x>=boxes[i].x+boxes[i].width),JSON.stringify(boxes));
+ }
  await page.reload();
+ await page.waitForSelector("html.solid-panels");
  assert.equal(await page.locator("#nameInput").inputValue(),"Dusty");
  await page.locator("#realmInput").fill("fresh-"+Date.now().toString(36));
  await click("#joinBtn");

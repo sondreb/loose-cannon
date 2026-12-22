@@ -59,6 +59,7 @@ import { wheelZoom } from "./zoom";
 import { createRex } from "./rex";
 import { createOrders, renderTrades } from "./orders";
 import "./street.css";
+import "./glass.css";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -100,6 +101,23 @@ const settingsModal = $("settingsModal");
 const settingsClose = $("settingsClose");
 const settingsNameInput = $("settingsNameInput") as HTMLInputElement;
 const settingsRenameBtn = $("settingsRenameBtn");
+const solidPanels = $<HTMLInputElement>("solidPanels");
+const solidKey = "lc_solid_panels";
+const reduceGlass = matchMedia("(prefers-reduced-transparency: reduce), (prefers-contrast: more)");
+let solidPreference = false;
+try { solidPreference = localStorage.getItem(solidKey) === "1"; } catch { /* Private session. */ }
+function updatePanels(): void {
+  solidPanels.disabled = reduceGlass.matches;
+  solidPanels.checked = reduceGlass.matches || solidPreference;
+  document.documentElement.classList.toggle("solid-panels", solidPanels.checked);
+}
+updatePanels();
+reduceGlass.addEventListener("change", updatePanels);
+solidPanels.addEventListener("change", () => {
+  solidPreference = solidPanels.checked;
+  try { localStorage.setItem(solidKey, solidPreference ? "1" : "0"); } catch { /* Keep the session setting. */ }
+  updatePanels();
+});
 const settingsMusic = $("settingsMusic") as HTMLInputElement;
 const settingsSfx = $("settingsSfx") as HTMLInputElement;
 const settingsVoice = $("settingsVoice") as HTMLInputElement;
@@ -1592,7 +1610,7 @@ function renderCrewEditor(): void {
       <img class="photo" src="${img}" alt="" width="40" height="40" draggable="false" />
       <div>
         <div class="name">${i + 1}. ${escapeHtml(member.name)}</div>
-        <div class="muted tiny">${member.trade ? TRADES[member.trade].name : escapeHtml(mRole.label)} · ${escapeHtml(WEAPONS[member.weapon].name)} · ${tierLabel(t)}</div>
+        <div class="muted tiny">${member.trade ? TRADES[member.trade].name : escapeHtml(mRole.label)}<span class="roster-weapon"> · ${escapeHtml(WEAPONS[member.weapon].name)}</span> · ${tierLabel(t)}</div>
       </div>
     `;
     btn.addEventListener("click", () => {

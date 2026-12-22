@@ -187,6 +187,8 @@ Full design: [realms.md](./realms.md). Friend groups on one beta/in-memory serve
 
 - [x] Customize the player's face, build, outfit and colors. Match the 3D preview to the street, retain cosmetic preferences in the browser and separate crew duties from equipment on desktop and touch.
 
+- [x] Fit the 24 cast models to their portrait features and refresh street frames. Add front-facing inspection, consistent touch controls and optional translucent panels.
+
 ### M8 — Explicitly deferred (do not start unless user asks)
 
 - [ ] Postgres / durable accounts

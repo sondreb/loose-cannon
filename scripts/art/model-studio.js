@@ -424,13 +424,16 @@ async function generateCast(proof) {
   const board=document.createElement('canvas');board.width=1440;board.height=Math.ceil(profiles.length/4)*322;
   const ctx=board.getContext('2d');ctx.fillStyle='#151b24';ctx.fillRect(0,0,board.width,board.height);
   const portraits={};
+  const details=document.createElement("canvas");
+  details.width=5*252;details.height=5*248;const faces=details.getContext("2d");
+  faces.fillStyle="#39414a";faces.fillRect(0,0,details.width,details.height);
   for(const [i,profile] of profiles.entries()) {
     const name=profile.name;
     const asset=await createActor(profile);
     portraits[name]=specs[name]={w:96,h:128,view:2.7,anchor:.86,display:78,frames:12,portrait:profile.portrait};
     if(!proof)await bake(name,asset,true);
     const x=(i%4)*360,y=Math.floor(i/4)*322;
-    const img=asset.root.getObjectByName('portrait').material.map.image;
+    const img=asset.image;
     ctx.drawImage(img,x+3,y+8,148,148);
     scene.add(asset.root);
     function show(w,h,focus,size,angle,elev,px,py){
@@ -440,6 +443,13 @@ async function generateCast(proof) {
       asset.root.rotation.y=angle;
       renderer.render(scene,camera);
       ctx.drawImage(renderer.domElement,x+px,y+py,w,h);
+    }
+    if(proof){
+      renderer.setSize(252,248);
+      camera.left=-.318;camera.right=.318;camera.top=.313;camera.bottom=-.313;
+      camera.position.set(0,1.82,8);camera.lookAt(0,1.767,0);camera.updateProjectionMatrix();
+      renderer.render(scene,camera);
+      faces.drawImage(renderer.domElement,i%5*252,Math.floor(i/5)*248,252,248);
     }
     show(178,178,1.66,.935,-.17,.9,0,147);
     show(194,288,1.035,2.35,-.38,1.15,157,0);
@@ -466,6 +476,7 @@ async function generateCast(proof) {
     }
   }
   await window.saveAsset(proof?'cast-proof.png':'models/cast-preview.webp',board.toDataURL(proof?'image/png':'image/webp',.93).split(',')[1]);
+  if(proof)await window.saveAsset("heads.png",details.toDataURL().split(",")[1]);
   if(!proof)await window.saveAsset('sprites/models/cast.json',b64(new TextEncoder().encode(JSON.stringify(portraits,null,2))));
 }
 // One compact contact sheet instead of loading sixteen full animation atlases.

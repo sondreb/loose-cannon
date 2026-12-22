@@ -77,7 +77,6 @@
   #possePanel.collapsed #callRita b { font-size:17px; }
   #possePanel.collapsed #callRita :is(span,kbd) { display:none; }
   #game:has(#callRita:not([hidden])) #possePanel.collapsed #cashRep { max-width:calc(100vw - 248px); }
-  #game:has(#callRita:not([hidden])) #possePanel.collapsed .heat { display:none; }
   #game:has(#callRita:not([hidden])) #realmHud { max-width:calc(100vw - 286px); }
   #game:has(#chatBox:not(.collapsed)) #crewOrders, #game:has(#possePanel:not(.collapsed)) #crewOrders { visibility:hidden; }
   #crewOrders { bottom:calc(9.6rem + env(safe-area-inset-bottom,0px)); }

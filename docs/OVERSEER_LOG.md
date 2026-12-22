@@ -818,3 +818,8 @@ Applied continuous street materials and framed architectural panels. Build, 56 c
 ### 2026-12-22 — Dossier shortcuts
 
 - Open Boss style from the leader portrait or jump to equipment from any crew dossier. The cast and recruitment checks passed after replacing an outdated camera label check. Verified desktop and touch shortcuts locally, and checked the customized player in a club fight.
+
+### 2026-12-22 — Portrait faces and glass panels
+
+- Fitted 24 head meshes, refreshed street animation sheets and added smooth front-facing inspection. Reworked panel transparency, mobile cash and heat, portrait crops, touch controls and the Settings switch for solid panels.
+- Asset validation, build, smoke, all 72 contract tests, cast matching and editor lifecycle passed. Desktop and emulated touch checks covered close-ups, customized street frames and saved display preferences. The mobile header was also checked at 320, 390 and 768 pixels.

@@ -1,7 +1,14 @@
 # Implementation Status
 
-Last updated: 2026-12-22 (Boss style and crew loadout)
+Last updated: 2026-12-22 (Portrait faces and glass panels)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Portrait faces and glass panels (2026-12-22)
+
+- All 20 crew models and four staff models now use a single sculpted face with portrait-specific feature placement, hair, ears and accessories. The same heads appear on street sheets and custom bosses. Hidden features in angled illustrations are approximated from the visible cheek.
+- Open Edit Crew and choose Face to turn to the front and inspect the model. Drag to rotate, choose Full to return. Boss style uses closer portrait crops.
+- The HUD, login and editor use translucent panels with a solid fallback. Settings → Display → Use solid panels persists on this browser. Increased contrast or reduced transparency also forces solid panels. The mobile header shows cash and heat while collapsed. Realm details and invites are in Settings.
+- Next playtest on a physical phone should check frame pacing with glass on and off in a crowded street.
 
 ## Boss style and crew loadout (2026-12-22)
 

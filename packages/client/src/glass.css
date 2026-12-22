@@ -1,0 +1,173 @@
+/* Only the outer surfaces sample the scene. Nested cards use a tint. */
+:root {
+  --panel-fill: #121d20;
+  --panel-blur: none;
+  --panel-edge: #c6e4e237;
+  --panel-depth: 0 10px 32px #03060955, inset 0 1px #f8ffff18;
+  --control-radius: 7px;
+  --control-height: 36px;
+}
+@media (max-width:900px), (pointer:coarse) {
+  :root { --control-height:44px; }
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  :root {
+    --panel-fill: linear-gradient(145deg,#243337bb,#10191ccd 58%,#10191ac2);
+    --panel-blur: blur(12px) saturate(135%);
+  }
+  @media (max-width:900px) {
+    :root { --panel-blur:blur(7px) saturate(120%); }
+  }
+  @media (prefers-reduced-transparency:reduce), (prefers-contrast:more) {
+    :root { --panel-fill:#121d20; --panel-blur:none; --panel-edge:#90aaa7; }
+  }
+}
+
+:root.solid-panels { --panel-fill:#121d20; --panel-blur:none; }
+
+#login .login-card.glass,
+#game :is(#possePanel:not(.collapsed),#chatBox,#tutorialHud,#missionHud,#realmHud),
+#game .modal > .modal-card:not(.dialogue-card,.city-atlas) {
+  background:var(--panel-fill);
+  backdrop-filter:var(--panel-blur);
+  -webkit-backdrop-filter:var(--panel-blur);
+  border-color:var(--panel-edge);
+  border-radius:12px;
+  box-shadow:var(--panel-depth);
+}
+#game .modal { background:#04091080; }
+#game .settings-card { max-height:min(92dvh,810px); }
+#game .settings-section > button { width:100%; }
+#game #settingsNameInput { min-height:var(--control-height); }
+#game .settings-section h3 { color:#a2e7cd; }
+#game .settings-check {
+  min-height:var(--control-height);
+  justify-content:space-between;
+  flex-direction:row-reverse;
+  background:#08101347;
+  padding:0 10px;
+  border-radius:var(--control-radius);
+}
+@media (forced-colors:none) {
+  #game .settings-check input {
+    appearance:none;
+    width:38px; height:22px;
+    border-radius:20px;
+    border:1px solid #8ea1a4;
+    background:radial-gradient(circle at 10px 50%,#ccd5d2 6px,transparent 7px),#1c252b;
+  }
+  #game .settings-check input:checked {
+    border-color:#88dfbc;
+    background:radial-gradient(circle at 26px 50%,#b0ffdc 6px,transparent 7px),#215e4b;
+  }
+  #game .settings-check input:focus-visible { outline:2px solid #ffd189; outline-offset:2px; }
+  #game .settings-check input:disabled { opacity:.6; }
+}
+#login .login-card.glass, #game #possePanel { border-top-color:#e2bd79bf; }
+#game .modal-card { scrollbar-color:#9eb6ae75 transparent; }
+#game :is(#actionBanner,#objective,#interiorPlace,#minimap,.settings-fab),
+#game #possePanel .posse-card, #game .crew-roster-card { border-radius:8px; }
+#game #possePanel .posse-card:not(.selected) { background:#050b0f63; }
+#game #possePanel .posse-card.selected {
+  background:linear-gradient(100deg,#88662c57,#edce8a0c);
+  border-color:#f2c87f8c;
+  box-shadow:inset 3px 0 #ffd689;
+}
+#game #possePanel .portrait { border-radius:5px; }
+#game :is(#actionBanner,#objective,#realmHud,#minimap) { min-height:34px; }
+#game #actionBanner.idle #actionStatus { color:#c8d6d7; }
+#game #realmHud { padding:3px 4px 3px 10px; }
+#game #realmInviteBtn { min-height:26px; }
+#game #tutorialSkip { min-height:28px; }
+#game #chatForm :is(button,input) { min-height:32px; }
+#game :is(.tiny-btn,.primary-btn,.auto-upgrade,.shop-leave-btn,.confirm-ok-btn,.icon-btn,
+  .crew-sections button,.style-actions button,#bossStyle button,#profileStyle,
+  .crew-model-preview__controls button,#dlgChoices button,#chatForm button,#chatInput),
+#login :is(input,button) {
+  border-radius:var(--control-radius);
+}
+#game .modal :is(.tiny-btn,.primary-btn,.shop-leave-btn,.confirm-ok-btn,#profileStyle) {
+  min-height:var(--control-height);
+  padding:6px 12px;
+  font:800 12px/1.15 system-ui,sans-serif;
+  letter-spacing:.035em;
+}
+#game .modal .tiny-btn, #game :is(#realmInviteBtn,#tutorialSkip,#openFullEditor) {
+  background:#d4efee0d;
+  border:1px solid #d0e0dc47;
+  color:#e8e6d9;
+}
+#game #browseRecruits { color:#9deccc; border-color:#73d6b66b; background:#31695952; }
+#game #gearEditor :is(#fieldAutoUpgrade,#openFullEditor) { min-height:var(--control-height); }
+#game #crewEditorModal .crew-sections button {
+  min-height:max(40px,var(--control-height));
+  background:#080e1247;
+  color:#cfdad9;
+  border-color:#d4e5e32e;
+}
+#game #crewEditorModal .crew-sections button[aria-pressed=true] {
+  background:linear-gradient(105deg,#3d8a7561,#2658497a);
+  color:#a5ffdc;
+  border-color:#68cfab;
+}
+#game #crewEditorModel .crew-model-preview__viewport {
+  background:radial-gradient(ellipse at 50% 36%,#586769,#27393e 51%,#111c22 93%);
+}
+#game #crewEditorModal[data-section=kit] .equip-section {
+  border-radius:9px; border-color:#adc6bb35; background:#07101370;
+}
+#game #crewEditorModal .crew-editor-header, #game .style-actions { border-color:#bbd7d138; }
+#game button:focus-visible, #login button:focus-visible { outline:2px solid #ffd189; outline-offset:-3px; }
+@media (hover:hover) {
+  #game :is(.modal .tiny-btn,#realmInviteBtn,#tutorialSkip,#openFullEditor,.crew-model-preview__controls button):enabled:hover {
+    border-color:#ffda99; color:#ffda99;
+  }
+}
+#game :is(.tiny-btn,.primary-btn,.style-actions button,.crew-sections button,.crew-model-preview__controls button):enabled:active {
+  box-shadow:inset 0 2px 6px #0008;
+}
+@media (min-width:901px) {
+  #game #gearEditor .icon-bar { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; }
+  #game #gearEditor .icon-btn { width:100%; height:42px; }
+  #game #gearEditor .equip-detail { font-size:10px; }
+  #game #gearEditor .equip-label { font-size:10px; letter-spacing:.1em; }
+  #game #objective { font-size:12px; }
+  #game #gearEditor .sub-row { gap:5px; }
+  #game #gearEditor #fieldAutoUpgrade { font-size:10px; flex:1; justify-content:space-between; }
+  #game #gearEditor #openFullEditor { font-size:10px; padding:4px; }
+}
+@media (max-width:900px) {
+  #game .modal > .modal-card:not(.dialogue-card,.city-atlas) { border-radius:6px; }
+  #game .modal :is(.tiny-btn,.primary-btn,.shop-leave-btn,.confirm-ok-btn,#profileStyle) { padding:5px 7px; font-size:11px; }
+  #game #crewEditorModal .crew-editor-header { gap:6px; }
+  #game #bossStyle button { min-height:44px; }
+  #game #crewEditorModal .crew-roster-card .roster-weapon { display:none; }
+  #game #crewEditorModal .crew-roster-card .name { white-space:normal; overflow-wrap:anywhere; }
+  /* A backdrop filter would anchor the fixed cash and job controls to the
+     drawer instead of the viewport. Keep the collapsed drawer transparent. */
+  #game #possePanel.collapsed { backdrop-filter:none; -webkit-backdrop-filter:none; }
+  #game #realmHud { display:none; } /* Full code and invite remain in Settings. */
+  #game #possePanel.collapsed #cashRep {
+    top:max(10px,env(safe-area-inset-top));
+    right:calc(74px + env(safe-area-inset-right));
+    max-width:calc(100vw - 274px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    height:44px;
+    border-radius:8px;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    flex-wrap:nowrap;
+    align-items:center;
+    font:800 11px/1.2 system-ui,sans-serif;
+    overflow:hidden;
+  }
+  #game #possePanel.collapsed #cashRep span:not(.cash,.heat) { display:none; }
+  #game #possePanel.collapsed #cashRep .heat { display:inline; margin:0; }
+  #game #possePanel.collapsed #possePanelToggle, #game #minimap {
+    top:max(10px,env(safe-area-inset-top)); min-width:44px; min-height:44px; border-radius:8px;
+  }
+  #game #possePanel.collapsed :is(#rexLaunch,#callRita) { height:44px; border-radius:8px; }
+}
+@media (max-width:345px) {
+  #game #possePanel.collapsed #cashRep { font-size:10px; padding:2px; min-width:49px; }
+}

@@ -8,7 +8,6 @@
   #goonProfileModal .goon-profile-actions button { flex:1; min-height:44px; padding:4px; font-size:11px; }
 }
 #crewEditorModal .crew-editor-header { margin-bottom: 9px; }
-#crewEditorModal .crew-editor-card { background: linear-gradient(125deg,#1b241f,#111714 56%); }
 .crew-sections, .style-actions { display:flex; gap:6px; flex:none; }
 .crew-sections { margin-bottom:12px; }
 .crew-sections button,.style-actions button,#bossStyle button {
@@ -35,7 +34,7 @@
 #crewEditorModal .crew-editor-body { flex:1 1 auto; }
 #crewEditorModal[data-section=style] .crew-editor-body { grid-template-columns: minmax(230px,35%) 1fr; }
 #crewEditorModal[data-section=style] .crew-model-preview__viewport {
-  height:clamp(236px,43vh,420px);
+  height:clamp(236px,47vh,460px);
   background: radial-gradient(ellipse at 50% 38%, #626254, #283934 56%, #101916 93%);
 }
 #styleCaption { font:700 13px system-ui,sans-serif; text-align:center; color:#e5c495; }
@@ -53,7 +52,8 @@
 #bossStyle button[aria-pressed=true]:has(i,img)::after {
   content:"✓"; position:absolute; bottom:0;right:0; font:900 12px/16px system-ui; width:17px; color:#0e261a; background:#85edbb; border-top-left-radius:6px;
 }
-#bossStyle img { display:block; width:100%; height:clamp(38px,5.6vh,58px); object-fit:cover; object-position:50% 32%; }
+#bossStyle .pick-face i { height:clamp(42px,6.6vh,70px); background-size:195% auto; background-repeat:no-repeat; }
+#bossStyle .pick-face button { padding:2px; }
 #bossStyle i { display:block; height:30px; background:var(--dye,linear-gradient(135deg,#564433 49%,#e3c596 51%)); border-radius:2px; }
 #bossStyle [data-value="Original"] i { background:linear-gradient(135deg,#423b31 47%,#ece0bd 49%,#969a9b); }
 #bossStyle .pick-outfit i {
@@ -81,13 +81,13 @@
   #crewEditorModal .crew-roster-card .muted { font-size:10px; }
   #crewEditorModal[data-section=style] .crew-editor-body { overflow:hidden; }
   #crewEditorModal[data-section=style] .crew-editor-main { overflow-y:auto; flex:1 1 auto; }
-  #crewEditorModal[data-section=style] .crew-model-preview__viewport { height:clamp(134px,22dvh,202px); }
+  #crewEditorModal[data-section=style] .crew-model-preview__viewport { height:clamp(154px,24dvh,220px); }
   #crewEditorModal[data-section=style] #styleCaption { display:none; }
   #bossStyle section>div { gap:4px; }
   #bossStyle button { min-height:42px; font-size:12px; }
   #bossStyle :is(.pick-coat,.pick-pants)>div { grid-template-columns:repeat(5,1fr); }
   #bossStyle i { height:36px; }
-  #bossStyle img { height:40px; }
+  #bossStyle .pick-face i { height:40px; }
   .style-actions { margin-top:6px; padding-top:6px; }
   #crewEditorModal #crewWeaponBar, #crewEditorModal #crewArmorBar {
     display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); justify-items:center; gap:6px;

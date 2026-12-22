@@ -15,6 +15,10 @@ const dyes=Object.keys(DYES) as Dye[];
 function pick<T>(choices:readonly T[]):T { return choices[Math.floor(Math.random()*choices.length)]; }
 const faceNames=["Crop","Pompadour","Beanie","Slick","Shaved","Punk","Quiff","Top knot","Waves","Platinum","Blonde","Curls","Bob","Auburn","Long hair","Mohawk"];
 
+// Crop the square cover illustrations around each character's eyes.
+const faceFocus=[[64,22],[49,19],[64,28],[70,34],[44,4],[50,26],[49,34],[44,33],
+  [42,15],[75,15],[49,21],[77,16],[74,11],[50,12],[48,12],[44,32]];
+
 export function createBossStyle(boss:()=>UnitPublic|undefined, commit:(look:BossLook)=>void, refresh:()=>void) {
   const modal=document.getElementById("crewEditorModal")!;
   const panel=document.getElementById("bossStyle")!;
@@ -36,7 +40,7 @@ export function createBossStyle(boss:()=>UnitPublic|undefined, commit:(look:Boss
   }
   function setup(){
     panel.innerHTML=
-      group("face","Face & hair",FACES.map((id,i)=>button("face",id,faceNames[i],'<img alt="" src="/art/crew/'+id+'.jpg">')))+
+      group("face","Face & hair",FACES.map((id,i)=>button("face",id,faceNames[i],'<i style="background-image:url(/art/crew/'+id+'.jpg);background-position:'+faceFocus[i][0]+'% '+faceFocus[i][1]+'%"></i>')))+
       group("build","Build",BUILDS.map(type=>button("build",type,type,type)))+
       group("outfit","Outfit",FACES.map((id,i)=>button("outfit",id,wardrobe[id].name,
         '<i style="background-position:'+(i%8)*100/7+'% '+Math.floor(i/8)*100+'%"></i>')))+

@@ -112,7 +112,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
   void Promise.all([import("three"), import("./tailor"), import("./weaponModels")]).then(async ([THREE, { loadActor, fitActor, disposeObject }, { weaponModel }]) => {
     if (disposed) return;
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "low-power" });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setPixelRatio(Math.min(2, Math.max(1.5, window.devicePixelRatio || 1)));
     renderer.setClearColor(0, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -123,16 +123,16 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     viewport.append(renderer.domElement);
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(35, 1, .1, 30);
-    const hemi = new THREE.HemisphereLight(0xc5d9e9, 0x463c34, 2.3);
+    const hemi = new THREE.HemisphereLight(0xd2dfed, 0x594737, 2.1);
     scene.add(hemi);
-    const key = new THREE.DirectionalLight(0xffdfac, 3.8);
+    const key = new THREE.DirectionalLight(0xffe5c8, 3.4);
     key.position.set(-3, 6, 5);
     key.castShadow = true;
     key.shadow.mapSize.set(512, 512);
     Object.assign(key.shadow.camera, { left: -2, right: 2, top: 3, bottom: -1, near: .1, far: 15 });
     key.shadow.normalBias = .018;
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0x73b9d8, 2);
+    const rim = new THREE.DirectionalLight(0x77d6ed, 2.8);
     rim.position.set(4, 3, -3);
     scene.add(rim);
     const platform = new THREE.Mesh(new THREE.CylinderGeometry(.60, .64, .07, 48), new THREE.MeshStandardMaterial({ color: 0x252c31, roughness: .88, metalness: .3 }));
@@ -147,9 +147,10 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     let frame = 0;
     let lastTime = 0;
     let visible = false;
-    let yaw = .62;
-    let pitch = .1;
-    const close = 1.69, full = 3.84;
+    const startYaw = .32, startPitch = .075;
+    let yaw = startYaw, pitch = startPitch;
+    let turnTo: { yaw: number; pitch: number } | undefined;
+    const close = 1.28, full = 3.84;
     const inspection = full;
     let distance = inspection, targetDistance = distance;
     let mixer: Three.AnimationMixer | undefined;
@@ -160,7 +161,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     const canDraw = (): boolean => !disposed && visible && !document.hidden && panel.isConnected && viewport.clientWidth > 0;
     const draw = (): void => {
       // Ease from a face study to a full-body view without cropping the head.
-      const focus = 1.04 + Math.min(.67, Math.max(0, (full - distance) * .255));
+      const focus = 1.04 + Math.min(.67, Math.max(0, (full - distance) * .27));
       camera.position.set(Math.sin(yaw) * Math.cos(pitch) * distance, focus + Math.sin(pitch) * distance, Math.cos(yaw) * Math.cos(pitch) * distance);
       camera.lookAt(0, focus, 0);
       renderer.render(scene, camera);
@@ -171,6 +172,12 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
       const delta = Math.min(.05, lastTime ? (time - lastTime) / 1000 : 0);
       lastTime = time;
       distance = reduceMotion ? targetDistance : easeZoom(distance, targetDistance, delta);
+      if (turnTo) {
+        const amount = reduceMotion ? 1 : 1 - Math.exp(-14 * delta);
+        yaw += (turnTo.yaw - yaw) * amount;
+        pitch += (turnTo.pitch - pitch) * amount;
+        if (Math.abs(turnTo.yaw - yaw) + Math.abs(turnTo.pitch - pitch) < .001) turnTo = undefined;
+      }
       if (!reduceMotion || walking) mixer?.update(delta);
       draw();
       if (!reduceMotion || walking) frame = requestAnimationFrame(animate);
@@ -218,13 +225,19 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
       wake();
     };
     zoom(0);
-    framing.addEventListener("click", () => zoom((targetDistance < 2.75 ? full : close) - targetDistance), { signal: controller.signal });
+    const frameModel = (face: boolean): void => {
+      const angle = (face ? .055 : startYaw) - yaw;
+      turnTo = { yaw: yaw + Math.atan2(Math.sin(angle), Math.cos(angle)), pitch: face ? .015 : startPitch };
+      zoom((face ? close : full) - targetDistance);
+    };
+    framing.addEventListener("click", () => frameModel(targetDistance >= 2.75), { signal: controller.signal });
     zoomIn.addEventListener("click", () => zoom(-.35), { signal: controller.signal });
     zoomOut.addEventListener("click", () => zoom(.35), { signal: controller.signal });
-    reset.addEventListener("click", () => { yaw = .62; pitch = .1; zoom(inspection - targetDistance); }, { signal: controller.signal });
+    reset.addEventListener("click", () => frameModel(false), { signal: controller.signal });
     let pointer: { id: number; x: number; y: number } | undefined;
     viewport.addEventListener("pointerdown", event => {
       if (event.button !== 0) return;
+      turnTo = undefined;
       pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
       viewport.setPointerCapture(event.pointerId);
       viewport.classList.add("is-dragging");
@@ -246,6 +259,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
       zoom(targetDistance * Math.expm1(-wheelZoom(event)));
     }, { passive: false, signal: controller.signal });
     viewport.addEventListener("keydown", event => {
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") turnTo = undefined;
       if (event.key === "ArrowLeft") yaw -= .18;
       else if (event.key === "ArrowRight") yaw += .18;
       else if (event.key === "+" || event.key === "=") zoom(-.25);

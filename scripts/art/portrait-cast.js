@@ -1,3 +1,4 @@
+import { sculptFace } from "./face-rig.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
@@ -7,7 +8,7 @@ const cast = [
   // Look, landmarks, skin, hair, hairstyle, jacket, shirt, build, wardrobe.
   ["goon-m-01",[102,54,132,60,114,119],"ae7052","251c1a","crop","202431","e7d6ab",1.1,"biker"],
   ["goon-m-02",[79,55,105,50,100,101],"ab735d","141321","pompadour","812963","1c151f",.95,"pinstripe"],
-  ["goon-m-03",[102,64,129,64,112,116],"d39c7f","32272c","beanie","242a35","e4dcc9",.87,"patches"],
+  ["goon-m-03",[104,63,130,64,112,116],"d39c7f","32272c","beanie","242a35","e4dcc9",.87,"patches"],
   ["goon-m-04",[108,69,135,72,119,127],"b27751","27201e","slick","352328","e8cca0",1.04,"waistcoat"],
   ["goon-m-05",[86,39,109,36,100,80],"d49354","312323","bald","a52c24","fff1c7",1.23,"plaid"],
   ["goon-m-06",[92,62,115,59,107,100],"c28c78","1b1726","punk","694196","211f29",.91,"hoodie"],
@@ -17,10 +18,10 @@ const cast = [
   ["goon-f-02",[118,46,139,51,126,87],"f3d4cc","d8e3f3","bob","a9c5db","808dba",.89,"chrome"],
   ["goon-f-03",[90,58,111,55,104,93],"e1a177","fbd780","sweep","ff2483","ee2380",.95,"leopard"],
   ["goon-f-04",[120,46,139,55,121,87],"84452f","201328","curls","20202b","fcf0df",1.03,"denim"],
-  ["goon-f-05",[117,42,140,47,122,81],"ebc1ae","131527","bob","ae1528","bf2332",.88,"brocade"],
-  ["goon-f-06",[88,47,115,41,108,89],"d79165","ba481b","curls","536579","9b2521",.97,"match"],
+  ["goon-f-05",[115,42,139,47,122,81],"ebc1ae","131527","bob","ae1528","bf2332",.88,"brocade"],
+  ["goon-f-06",[89,47,113,41,108,89],"d79165","ba481b","curls","536579","9b2521",.97,"match"],
   ["goon-f-07",[92,48,114,45,110,83],"bd865b","211c1b","long","b42923","191720",.98,"race"],
-  ["goon-f-08",[86,71,106,66,101,100],"e5ae94","f21b8d","hawk","28212f","1a141c",.93,"studs"],
+  ["goon-f-08",[87,70,106,66,101,100],"e5ae94","f21b8d","hawk","28212f","1a141c",.93,"studs"],
   ["goon-f-09",[87,73,116,71,104,117],"864327","1d1319","afro","f3a310","18171b",.98,"taxi"],
   ["goon-f-10",[82,81,114,80,100,133],"ba714c","291818","rolls","066d6c","ebe2ce",1,"corner"],
   ["goon-f-11",[81,72,115,68,102,124],"d79062","ae3814","braids","29252a","c34c1a",1.09,"electric"],
@@ -83,59 +84,22 @@ function shaped(parent,mat,profile,depth=.7) {
   return part(parent,mesh,mat,0,0,0,1,1,depth);
 }
 
-// One continuous surface from jaw to skull. A shallow nasal bridge, cheekbones,
-// eye sockets and lips give the painted features volume from the other seven views.
 function head(g, profile, skin, image) {
-  const [x1,y1,x2,y2,cx,cy] = profile.landmarks;
-  const mid=(x1+x2)/2, eye=(y1+y2)/2;
-  const jaw=profile.female ? .81 : profile.build;
-  const radius=.163*(profile.female?.94:1);
-  // In a three-quarter portrait one temple is already at the edge of the
-  // painting. Avoid wrapping the scenery onto the back of the jaw.
-  const bounds={
-    "goon-m-01":[78,138], "goon-m-02":[73,119], "goon-m-03":[80,132], "goon-m-04":[83,139],
-    "goon-m-05":[81,124], "goon-m-08":[73,130], "goon-f-01":[82,119], "goon-f-02":[104,142],
-    "goon-f-03":[88,126], "goon-f-04":[105,140], "goon-f-05":[105,141], "goon-f-08":[84,125],
-    "goon-f-09":[76,124], "goon-f-10":[74,123], "goon-f-11":[74,128], "goon-f-12":[75,129],
-    vince:[105,140], venus:[106,135], kate:[96,125], rita:[100,138],
-  }[profile.name];
-  const rows=[[.003,.38,.07],[.055,.57,.056],[.19,.83,.028],[.34,.97,.009],[.55,1,0],[.72,.985,-.014],[.85,.89,-.019],[.93,.69,-.021],[.98,.4,-.018],[1,.01,-.018]];
-  const surface=new T.PlaneGeometry(1,1,56,36);
-  const pos=surface.attributes.position, uv=surface.attributes.uv;
-  const tint=[];
-  const bump=(x,y,w,h)=>Math.exp(-((x/w)**2+(y/h)**2));
-  for(let i=0;i<pos.count;i++){
-    const a=pos.getX(i)*2*pi,t=pos.getY(i)+.5;
-    const j=Math.max(1,rows.findIndex(r=>r[0]>=t)), l=rows[j-1],r=rows[j];
-    const u=Math.max(0,(t-l[0])/(r[0]-l[0]));
-    const width=l[1]+u*(r[1]-l[1]), shift=l[2]+u*(r[2]-l[2]);
-    const x=Math.sin(a)*radius*width*(1+(jaw-1)*Math.max(0,1-t*2));
-    const relief=.037*bump(x,t-.36,.031,.07)+.022*bump(x,t-.44,.021,.14)
-      +.014*bump(x,t-.225,.052,.058)-.006*bump(Math.abs(x)-.066,t-.52,.044,.06)
-      +.009*bump(Math.abs(x)-.078,t-.385,.042,.07);
-    pos.setXYZ(i,x,(t-.5)*.43,shift+.165*width*Math.cos(a)+relief*Math.max(0,Math.cos(a)));
-    const temple = Math.tanh(x/.133)*1.13;
-    const sx = mid+(cx-mid)*Math.min(1,(.52-t)*1.85)+temple*(x2-x1);
-    const sy = eye+(.52-t)*(cy-eye)/.52+temple*(y2-y1);
-    uv.setXY(i,sx/206,1-sy/206);
-    const side=bounds?Math.max(0,Math.min(sx-bounds[0],bounds[1]-sx)/(x2-x1)*4):1;
-    const edge=Math.min(side,1,Math.max(0,(1.31-Math.abs(a))*2.4),Math.max(0,(.87-t)*6),t*12);
-    tint.push(1,1,1,edge);
-  }
-  surface.computeVertexNormals();
-  const base=part(g,surface,skin,0,0,0);
-  base.name="sculpt";
-  const painted=surface.clone();
-  painted.setAttribute("color",new T.Float32BufferAttribute(tint,4));
-  const texture=new T.Texture(image);
-  texture.userData.mimeType="image/jpeg";
-  texture.colorSpace=T.SRGBColorSpace; texture.needsUpdate=true;
-  const face = new T.MeshStandardMaterial({map:texture,vertexColors:true,transparent:true,roughness:.95,
-    depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
-  const features=part(g,painted,face,0,0,0,1.003,1.003,1.003);
-  features.name="portrait";features.castShadow=false;
+  const {face,radius}=sculptFace(profile,image);
+  g.add(face);
+  // Blend the jaw into the moving neck and give the chin an underside in low views.
+  ball(g,skin,0,-.169,.021,.102,.043,.09);
+  ball(g,skin,0,-.19,-.009,.085,.068,.082);
   for (const s of sides) {
-    ball(g,skin,s*radius*.984,-.014,-.009,.029,.05,.024);
+    const ear=group(g,"ear"+(s<0?"L":"R"),s*radius*.972,-.016,-.007);
+    ear.rotation.y=s*.84;
+    ear.rotation.z=-s*.15;
+    ball(ear,skin,0,0,0,.032,.054,.021);
+    ball(ear,color(new T.Color("#"+profile.skin).multiplyScalar(.53).getHexString()),0,.006,.013,.02,.035,.009);
+    ball(ear,skin,-s*.007,-.004,.019,.009,.02,.006);
+    if (profile.cut==="hawk") {
+      for(let i=0;i<3;i++)ball(g,silver,s*(radius+.023),-.015-i*.016,.02,.008,.008,.008);
+    }
     if (profile.outfit==="pearls") {
       ball(g,ivory,s*(radius+.015),-.057,.012,.022,.022,.022);
     } else if (profile.female || profile.cut==="knot" || profile.cut==="bald") {
@@ -144,14 +108,70 @@ function head(g, profile, skin, image) {
   }
 }
 
+// Tapered highlights around a lock of hair. Generate this small repeating
+// material once for the whole cast so the same detail survives GLB export.
+function hairTexture(){
+  const c=document.createElement("canvas");c.width=c.height=128;
+  const ctx=c.getContext("2d");
+  ctx.fillStyle="#ddd";ctx.fillRect(0,0,128,128);
+  for(let i=0;i<84;i++){
+    const x=i*128/84;
+    ctx.beginPath();
+    ctx.moveTo(x,0);
+    ctx.bezierCurveTo(x+8,44,x-9,77,x,128);
+    ctx.lineWidth=.5+(i*7%11)/8;
+    ctx.strokeStyle=["#fff","#888","#ccc","#aaa","#fff","#777","#ddd"][i%7];
+    ctx.stroke();
+  }
+  const map=new T.CanvasTexture(c);
+  map.colorSpace=T.SRGBColorSpace;
+  return map;
+}
+let fibre;
 function hairdo(g,p,skin) {
   const {cut}=p;
-  const hair=color(p.hair,.15);
-  const shine=color(new T.Color("#"+p.hair).lerp(new T.Color("#bf9ecf"),.12).getHexString(),.18);
+  const hair=color(p.hair,.15).clone();
+  hair.map=fibre??=hairTexture();
+  hair.color.multiplyScalar(1.32);
+  hair.roughness=.58;
+  const shine=hair.clone();
+  shine.color.lerp(new T.Color("#dcbcac"),.04);
+  const strand=(points,thickness,mat=hair)=>{
+    const curve=new T.CatmullRomCurve3(points.map(point=>new T.Vector3(...point)));
+    const tube=new T.TubeGeometry(curve,10,thickness,6,false);
+    const v=tube.attributes.position;
+    for(let i=0;i<v.count;i++){
+      const t=Math.floor(i/7)/10;
+      const at=curve.getPointAt(t);
+      const point=new T.Vector3().fromBufferAttribute(v,i).lerp(at,.96*t**2);
+      v.setXYZ(i,point.x,point.y,point.z);
+    }
+    tube.computeVertexNormals();
+    part(g,tube,mat,0,0,0);
+  };
   const hairline=(x,y,z,w,h,d,tilt=0,mat=hair)=>{
     const lock=ball(g,mat,x,y,z,w,h,d); lock.rotation.z=tilt;
     return lock;
   };
+  if(["quiff","pompadour","slick","punk"].includes(cut)){
+    for(let i=-5;i<=5;i++){
+      const d=i/5,r=Math.abs(d),x=d*.137;
+      const height=(cut==="slick"?.233:cut==="punk"?.258:.246)-.053*r;
+      strand([[x,.137-.044*r,.109-.035*r],[x-.023,height-.024,.137-.048*r],
+        [x+.009,height,.017],[x+.028,height-.042,-.123],[x+.027,.114,-.171]],
+        cut==="punk"?.023:.016,i%3===0?shine:hair);
+    }
+  }
+  if(["curls","waves","long"].includes(cut)){
+    for(const s of sides)for(let i=0;i<6;i++){
+      const x=s*(.142+i*.012);
+      const curl=cut==="curls"?.032:.014;
+      const points=Array.from({length:11},(_,j)=>[
+        x+(j>1?curl*Math.sin(j*1.7+i):0),.159-j*.061+i*.005,.096+.051*Math.sin(j*.63+i*.32)-j*.009
+      ]);
+      strand(points,.012,i%3?hair:shine);
+    }
+  }
   if(cut==="afro" || cut==="rolls"){
     const cab=cut==="afro";
     const scarf=color(cab?"ffaf0f":"bf1821");
@@ -186,6 +206,9 @@ function hairdo(g,p,skin) {
       ball(g,ivory,.022+i*.026,y+Math.abs(i)*.009,z+.027,.008,.008,.008);
     }
     return;
+  }
+  if(cut==="sweep"){
+    for(let j=0;j<7;j++)strand([[-.011+j*.012,.212,.043],[-.094+j*.009,.172,.143],[-.129+j*.01,.06,.172],[-.14+j*.009,-.089,.145]],.012,j%3?hair:shine);
   }
   if(cut==="braids"){
     const wool=color("f46210");
@@ -237,6 +260,7 @@ function hairdo(g,p,skin) {
     }
     band(g,ink,0,.091,-.011,.194,.187,.079).rotation.z=.04;
     box(g,ivory,-.087,.092,.158,.061,.034,.018).rotation.y=-.5;
+    for(let j=0;j<3;j++)line(g,ink,[-.101+j*.009,.083,.166+j*.005],[-.094+j*.009,.099,.17+j*.005],.003);
     return;
   }
   const short = ["slick","crop","quiff","pompadour"].includes(cut);
@@ -247,6 +271,12 @@ function hairdo(g,p,skin) {
       const side=cut==="slick"?color("928178"):hair;
       hairline(s*.149,.074,-.026,.034,.086,.097,0,side);
     }
+    if(cut==="crop"){
+      for(let j=-7;j<=7;j++){
+        const x=j*.019,y=.146-.033*(j/7)**2;
+        strand([[x,y-.054,.113-.05*(j/7)**2],[x-.013,y+.024,.132-.04*(j/7)**2],[x+.024,y+.079,.015]],.013,j%4?hair:shine);
+      }
+    }
     if(cut!=="crop") {
       for(let i=-2;i<=2;i++) hairline(i*.044,.164-i*.009,.058,.076,.067,.122,.31,i===1 && cut==="slick"?shine:hair).rotation.x=-.36;
       if(cut!=="slick") hairline(-.103,.109,.139,.024,.079,.025,-.32);
@@ -256,9 +286,9 @@ function hairdo(g,p,skin) {
   if(cut==="punk"){
     for(let i=0;i<15;i++){
       const a=i*2.4;
-      line(g,i%4?hair:shine,[0,.135,0],[Math.cos(a)*.242,.19+.132*Math.sin(i*1.52),.214*Math.sin(a)],.071,geo.cone);
+      strand([[0,.14,0],[Math.cos(a)*.12,.206,.12*Math.sin(a)],[Math.cos(a)*.206,.204+.071*Math.sin(i*1.52),.194*Math.sin(a)]],.039,i%4?hair:shine);
     }
-    hairline(-.084,.094,.144,.051,.143,.036,-.56);
+    for(let j=-3;j<4;j++) strand([[j*.027,.204,.06],[j*.036-.02,.139,.15],[j*.04-.028,.048+.049*Math.sin(j*5),.171]],.023,j===-1?shine:hair);
     return;
   }
   if(cut==="bob"){
@@ -281,7 +311,7 @@ function hairdo(g,p,skin) {
       hairline(s*(.151+i*.012+.013*curl),.124-i*.086,i>1?-.078:.002,
         curls?.083:.056,.126,.088,s*curl*.3,curls && i===1?shine:hair);
       if(curls)for(let k=0;k<3;k++){
-        const x=s*(.169+i*.017+Math.sin(i*6+k)*.045);
+        const x=s*(.176+i*.012+Math.sin(i*6+k)*.036);
         const wave=cut==="waves";
         hairline(x,.17-i*.103-k*.029,.078+Math.cos(k)*.039,.041,wave?.106:.056,.057,.5*curl,(i+k)%7===0?shine:hair);
       }
@@ -623,5 +653,5 @@ export async function createActor(p){
     return new T.AnimationClip(walking?"Street walk":"Armed idle",times.at(-1),tracks);
   });
   pose(0,false);
-  return {root,pose,clips};
+  return {root,pose,clips,image};
 }

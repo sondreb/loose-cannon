@@ -25,7 +25,13 @@ for(const [name,spec]of Object.entries({...manifest.specs,...cast})) {
   if(spec.frames>1)assert.deepEqual(model.animations.map(a=>a.name),['Street walk','Armed idle']);
   if(spec.portrait) {
     assert.ok((await readFile(new URL(spec.portrait,base))).length>0);
-    assert.ok(model.nodes.some(node=>node.name==="portrait"));
+    const heads=model.nodes.filter(node=>node.name==="portrait");
+    assert.equal(heads.length,1,`${name}: one face`);
+    const face=model.meshes[heads[0].mesh].primitives[0];
+    const skin=model.materials[face.material];
+    assert.equal(skin.alphaMode??"OPAQUE","OPAQUE");
+    assert.ok(model.accessors[face.attributes.POSITION].count>=4000);
+    assert.ok(skin.pbrMetallicRoughness.baseColorTexture);
     if (name.startsWith("goon-f-") || ["venus","kate","rita"].includes(name)) {
       const front=model.nodes.find(node=>node.name==="neckline");
       assert.equal(model.meshes[front?.mesh]?.primitives.length,3,`${name}: fitted top, skin and trim`);
