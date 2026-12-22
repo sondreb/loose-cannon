@@ -183,7 +183,7 @@ export class WorldView {
   entityLayer = new Container();
   private tileGfx = new Graphics();
   private street = new StreetMotion();
-  private storefronts = new Storefronts();
+  private storefronts!: Storefronts;
   private buildingGfx = new Graphics();
   private entityGfx = new Graphics();
   private hoverGfx = new Graphics();
@@ -275,6 +275,7 @@ export class WorldView {
       loadGameSprites().catch(() => undefined),
       loadWorldTextures().catch(() => undefined),
     ]);
+    this.storefronts = new Storefronts();
     // Decode in the background before the board opens on a cold cache.
     void warmCrossfire();
     // Rain + atmosphere are screen-space siblings of root (never under camera zoom)
@@ -1047,9 +1048,6 @@ export class WorldView {
         color,
         alpha,
       });
-      // Soft lighting wash (low alpha so seams don't darken)
-      g.poly([sx, sy, sx + hw, sy + hh, sx, sy + TILE_H, sx - hw, sy + hh]);
-      g.fill({ color, alpha: 0.14 });
     } else {
       g.fill({ color, alpha });
     }
@@ -1100,7 +1098,7 @@ export class WorldView {
     if (type === "road") {
       // Expand ~2px past tile edge so neighbors blend; no stroke ever
       const pad = 2.2;
-      this.fillIsoDiamond(g, sx, sy, hw, hh, texKey ? 0 : pad, texKey ? shade(wet > .2 ? 0x9795c7 : 0x88879c, bright) : color, texKey);
+      this.fillIsoDiamond(g, sx, sy, hw, hh, texKey ? 0 : pad, texKey ? shade(wet > .2 ? 0xbcbef4 : 0xd2cde0, bright) : color, texKey);
 
       // Continuous grit: world-noise speckles (same field across tile boundaries)
       const grit = asphaltGrit(wx, wy);
@@ -1174,34 +1172,15 @@ export class WorldView {
       indoor && type === "floor"
         ? null // set by interior chrome
         : texKey;
-    this.fillIsoDiamond(g, sx, sy, hw, hh, floorTex ? 0 : pad, floorTex ? shade(type === "grass" ? 0x64665b : 0x9b9da9, bright) : color, floorTex);
+    this.fillIsoDiamond(g, sx, sy, hw, hh, floorTex ? 0 : pad, floorTex ? shade(type === "grass" ? 0xb1b6ad : type === "parking" ? 0xacacc6 : 0xc5c6e6, bright) : color, floorTex);
 
-    if (type === "sidewalk") {
-      // Shallow joints across slabs with no inset diamond on each tile.
-      if (x%2===0) g.moveTo(sx,sy).lineTo(sx-hw,cy).stroke({color:0x141420,width:1,alpha:.44});
-      if (y%2===0) g.moveTo(sx,sy).lineTo(sx+hw,cy).stroke({color:0x141420,width:1,alpha:.44});
-      if (asphaltNoise(wx, wy) > 0.8) {
-        const graf = [0xff40aa, 0x40e0ff, 0xa0ff40, 0xffc040, 0xc060ff][seed % 5]!;
-        g.ellipse(cx - 1, cy - 1, 6, 2.8);
-        g.fill({ color: graf, alpha: 0.16 * neonBoost });
-      }
-      if (wet > 0.3 && asphaltGrit(wx, wy) > 0.65) {
-        g.ellipse(cx + 2, cy, 7, 2.6);
-        g.fill({ color: 0x80a0d0, alpha: 0.06 * wet });
-      }
-    } else if (type === "parking") {
+    if (type === "parking") {
       if ((x + y) % 3 === 0) {
         g.moveTo(cx - 10, cy - 3);
         g.lineTo(cx + 10, cy + 5);
         g.stroke({ color: 0xc0a840, width: 1.5, alpha: 0.28 });
       }
     } else if (type === "grass") {
-      // Vacant lot: dirt + sparse dead grass tufts (combat-scene empty blocks)
-      const t = asphaltNoise(wx, wy);
-      if (t > 0.55) {
-        g.ellipse(cx + (t - 0.7) * 14, cy + 1, 5 + t * 3, 2.2);
-        g.fill({ color: 0x1a2218, alpha: 0.35 });
-      }
       // Weed clumps
       if (asphaltGrit(wx, wy) > 0.55) {
         const gx = cx + (asphaltNoise(wx + 1, wy) - 0.5) * 12;
@@ -1732,22 +1711,17 @@ export class WorldView {
     const origin = worldToScreen(bounds.x0, bounds.y0);
     const east = worldToScreen(bounds.x1 + 1, bounds.y0);
     const west = worldToScreen(bounds.x0, bounds.y1 + 1);
-    const height = 67;
+    const height = 92;
     for (const [a, b, tint] of [[west, origin, 0xa49fa6], [origin, east, 0xd0c2b5]] as const) {
       const pts = [a.sx, a.sy, b.sx, b.sy, b.sx, b.sy-height, a.sx, a.sy-height];
       g.poly(pts);
       if (tex) {
         const mat = wallFaceMatrix().clone();
-        mat.set((b.sx-a.sx)/tex.width, (b.sy-a.sy)/tex.width, 0, height/tex.height, a.sx, a.sy-height);
+        const span = tex.width * Math.max(1, Math.round((b.sx-a.sx)/137));
+        mat.set((b.sx-a.sx)/span, (b.sy-a.sy)/span, 0, height/tex.height, a.sx, a.sy-height);
         g.fill({ texture: tex, textureSpace: "global", matrix: mat, color: tint });
       } else g.fill({ color: wash, alpha: .95 });
-      // Timber wainscoting, top coping and deep contact shadow.
-      g.poly([a.sx,a.sy,b.sx,b.sy,b.sx,b.sy-22,a.sx,a.sy-22]).fill({color:0x2d211c,alpha:.8});
-      for (let t = .06; t < 1; t += .08) {
-        const x = a.sx+(b.sx-a.sx)*t, y = a.sy+(b.sy-a.sy)*t;
-        g.moveTo(x,y-3).lineTo(x,y-20).stroke({color:0x99826b,width:1,alpha:.35});
-      }
-      g.moveTo(a.sx,a.sy-24).lineTo(b.sx,b.sy-24).stroke({color:0x9b7850,width:2});
+      g.moveTo(a.sx,a.sy-3).lineTo(b.sx,b.sy-3).stroke({color:0xa27b61,width:2,alpha:.6});
       g.moveTo(a.sx,a.sy-height).lineTo(b.sx,b.sy-height).stroke({color:0xb7a292,width:4});
       g.moveTo(a.sx,a.sy).lineTo(b.sx,b.sy).stroke({color:0x070a11,width:5,alpha:.8});
     }
@@ -1763,7 +1737,7 @@ export class WorldView {
     const pulse = 0.5 + Math.sin(this.time * 2.2) * 0.12;
     // Sticky wood floor + stained walls
     this.drawIsoFloorWash(g, bounds, 0x2a1c18, 0x241814, 0.6, "wood_floor");
-    this.drawInteriorWallStrip(g, bounds, "plaster_wall", 0x3a2a24);
+    this.drawInteriorWallStrip(g, bounds, "taps", 0x3a2a24);
 
     // Counter and bottle shelving follow the room's isometric axes.
     const counterX = bounds.x0 + 1.2, counterY = bounds.y0 + 1.3;
@@ -1854,6 +1828,7 @@ export class WorldView {
     const g = this.buildingGfx;
     // Rubber mat floor
     this.drawIsoFloorWash(g, bounds, 0x1a1814, 0x161410, 0.6);
+    this.drawInteriorWallStrip(g, bounds, "stone", 0x262535);
     // Center mat square
     const mx0 = bounds.x0 + 2;
     const mx1 = bounds.x1 - 2;
@@ -1911,6 +1886,7 @@ export class WorldView {
   }): void {
     const g = this.buildingGfx;
     this.drawIsoFloorWash(g, bounds, 0x2a3038, 0x242c34, 0.55);
+    this.drawInteriorWallStrip(g, bounds, "clinic", 0x282630);
     // Exam beds
     for (const spot of [
       { x: bounds.x0 + 2, y: bounds.y0 + 2 },
@@ -1955,6 +1931,7 @@ export class WorldView {
       liquor ? 0x221018 : 0x221e2a,
       0.5,
     );
+    this.drawInteriorWallStrip(g, bounds, liquor ? "taps" : "shop", 0x282630);
     // Shelves back wall
     for (let x = bounds.x0 + 1; x <= bounds.x1 - 1; x++) {
       const p = worldToScreen(x + 0.5, bounds.y0 + 0.9);
@@ -2107,6 +2084,7 @@ export class WorldView {
       cold ? 0x162028 : garage ? 0x221e1a : 0x24241e,
       0.5,
     );
+    this.drawInteriorWallStrip(g, bounds, "freight", 0x282630);
     if (garage) {
       // Oil stains
       for (const spot of [
@@ -2199,6 +2177,7 @@ export class WorldView {
   }): void {
     const g = this.buildingGfx;
     this.drawIsoFloorWash(g, bounds, 0x2a2420, 0x241e1a, 0.5);
+    this.drawInteriorWallStrip(g, bounds, "freight", 0x262535);
     // Aisle runner
     for (let y = bounds.y0 + 1; y <= bounds.y1 - 1; y++) {
       const p = worldToScreen((bounds.x0 + bounds.x1) / 2, y);
@@ -2233,6 +2212,7 @@ export class WorldView {
   }): void {
     const g = this.buildingGfx;
     this.drawIsoFloorWash(g, bounds, 0x2a2830, 0x242028, 0.4);
+    this.drawInteriorWallStrip(g, bounds, "tenement", 0x262535);
     // Soft wall wash
     for (let x = bounds.x0; x <= bounds.x1; x++) {
       const p = worldToScreen(x + 0.5, bounds.y0);
@@ -2253,7 +2233,7 @@ export class WorldView {
 
     // Plush carpet + leather wall strip
     this.drawIsoFloorWash(g, bounds, 0x2a1020, 0x220c18, 0.65, "club_carpet");
-    this.drawInteriorWallStrip(g, bounds, "club_wall", 0x1a0814);
+    this.drawInteriorWallStrip(g, bounds, "velvet", 0x1a0814);
 
     // Gold runner down the center aisle
     for (let y = bounds.y0 + 1; y <= bounds.y1 - 1; y++) {

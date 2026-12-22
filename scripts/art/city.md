@@ -1,0 +1,30 @@
+# City materials
+
+Generated with built-in imagegen. Each square sheet was divided into four cells in reading order, trimmed by five pixels per edge and encoded as WebP for packages/client/public/art/city.
+
+## streets
+
+Create a SQUARE texture atlas of FOUR different seamless tileable hand-painted game surfaces for an orthographic city. Each quadrant is a separate seamless square material. Exact 2x2 grid of equal SQUARE tiles touching edge-to-edge. Each material is a perfectly straight top-down flat texture scan with its lines parallel to image edges. NO PERSPECTIVE, no isometric rotation, no letters, no border or gutter, no bevels, no title, no people, no props, no strong gradients towards edges. Fill every pixel. High-detail 1990s urban action game in crisp comic-book illustration style with dark ink accents and painterly texture. Each tile represents an approximately ten-meter square.
+Top LEFT: indigo charcoal tarmac, rich mid-dark textured asphalt, subtle worn PATCHWORK REPAIRS, thin branching cracks, fine grit, some small irregular patches of shallow water reflecting soft cold blue highlights, scattered tiny chips of pale litter. Absolutely no road or lane markings. Readable wearing detail.
+Top RIGHT: dingy medium smoky mauve grey city sidewalk pavement, perfectly regular 8 by 8 grid of large concrete squares, chipped edges, occasional diagonal cracks, stains, old gum, a few little faded flecks of colored paper, highly textured, natural variation between slabs. No curbs.
+Bottom LEFT: worn flat roofing membranes cool dusty slate steel blue sheets, tar seals and thin weathered copper seams, nail heads, dabs of tar, few irregular shallow puddles reflecting the sky and grime. No machines.
+Bottom RIGHT: urban vacant lot of dark olive moss, patchy brown-gray dirt, weedy grasses with tiny brick rubble and scattered dry leaves. Desaturated, relatively dark, not lush.
+Consistent detailed hand painted surfaces, with even lighting. No frame. Four visually distinct but individually repeating square materials.
+
+## blocks
+
+Generate one SQUARE atlas of four different retro North American 1990s downtown building facade textures, in a perfectly aligned 2 by 2 grid. Each quadrant fills an entire square. Front-on flat architectural elevation paintings for a video game. NO perspective, zero isometric angle, no sky, no ground, no cars, NO sidewalk, no space between textures, no gutter, no frame, no characters, no words. Each facade fills its square all the way to every edge from bottom of building to upper cornice. Each square should be a totally different building with TWO stories only and 5 to 6 window bays. Bold readable details. Deep indigo shadows, wine brick, subtle blue ambient light, rich color, neon colors, crisp black ink outlines, painterly cel shaded graphic novel style with intricate weathering, little rust streaks, urban grime, wall vents, overhead cables, light boxes, AC units, loose posters, tags. Beautiful hand-drawn believable 2D game texture.
+Top LEFT square: two story red-brick tenement with warmly lit upper apartment windows, black iron balconies, mosaic neon pink and blue glowing art deco glass storefront windows below, corrugated awnings, center glass entrance.
+Top RIGHT square: two story old weathered grey industrial automotive warehouse with iron paned clerestory windows above, two closed rusty blue metal rolling garage doors below with white and coral spray-painted abstract graffiti and rich amber security lights glowing over each door.
+Bottom LEFT square: a two story classic turquoise and purple late night pawn shop with art deco brick upper floor, warmly lit windows above, security grates in front of large plate glass shop windows below, neon glowing teal and magenta tubes along awnings, neon spill on the walls.
+Bottom RIGHT square: distressed two story mid-century limestone neighborhood bank with masonry pilasters, deep alcoves, warm softly-lit gridded windows, vintage ornate cornice, brass window surrounds.
+All 4 squares same scale. Perfectly flat orthographic front elevation. No readable text or signage, do not draw the ground or roof planes.
+
+## rooms
+
+One SQUARE texture atlas for a graphic novel style video game. EXACT grid, 2 columns by 2 rows of equal square tiles placed edge to edge. Four separate completely flat FRONT ELEVATION interior wall textures. These are game materials, not rooms in perspective. Each wall runs edge to edge, NO ground, NO floor, NO ceiling, NO receding angles, NO borders or gutters, no characters anywhere, NO legible text. Cover the frame. Each texture represents a single long straight wall of a different small business in a rough 1990s North American neighborhood, from baseboard to crown molding. Beautiful crisp highly detailed hand-inked illustration with cinematic shadows in indigo tones and warm highlights consistent with a gritty old-school isometric crime game. Rich color and weathering, tiny detailed objects.
+Upper left wall: nostalgic cozy warm amber dive bar back wall of shelves with many colorful bottles, fairy lights, worn wood panels, neon red glowing abstract sign, oval mirror, dusty memorabilia, vintage lamps. No counter, just shelves.
+Upper right wall: busy pawn shop and general store wall of aged orange metal pegboards and glass cabinets full of retro electronics, old radios, small tools, jukebox parts, old guitars, hanging coils, emerald fluorescent strip lighting.
+Lower left wall: faded powder-blue 1950s small emergency clinic with upper frosted glass cabinets and lower shelves of first aid boxes, supplies, stainless panels, bright white fluorescent tubes and one small glowing red cross symbol; distressed dirty cream painted plaster.
+Lower right wall: dark luxury magenta dance club wall, mirrors, brass art deco trim, black tufted upholstery, glamorous plum velvet curtains, hot pink neon tubing and purple and teal spotlights.
+Nothing in front of walls, no loose furniture, no people, all straight-on elevation. No margin between textures.

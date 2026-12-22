@@ -1,5 +1,6 @@
 import { CITY_BLOCKS, type LightingLook } from "@loose-cannon/shared";
 import { Container, Sprite, Texture } from "pixi.js";
+import { worldTexture } from "./textures";
 import { worldToScreen } from "./iso";
 
 type Block = typeof CITY_BLOCKS[number];
@@ -123,6 +124,14 @@ function frontage(block: Block): Sprite {
           tube(0,-z+2,length,2,aqua);
         }
       }
+    }
+    const masonry = worldTexture("tenement")?.source.resource;
+    if (masonry && (brick || (cinema && !front))) {
+      const bays = Math.max(1, Math.round(length / (h * 1.35)));
+      c.save();
+      c.globalAlpha = .86;
+      for (let n=0; n<bays; n++) c.drawImage(masonry, n*length/bays, -h, length/bays, h);
+      c.restore();
     }
     rect(0,-h,length,4,"#202433");
     rect(0,-4,length,4,"#11131c");

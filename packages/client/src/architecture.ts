@@ -102,14 +102,22 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
   const a = worldToScreen(x, y), e = worldToScreen(x + w, y), s = worldToScreen(x + w, y + d), west = worldToScreen(x, y + d);
   const roof = [a, e, s, west].map(p => raised(p, h));
   const industrial = ["warehouse", "garage", "coldstore", "gym"].includes(b.kind);
-  const tex = facades.get(industrial ? "industrial" : "brownstone") ?? worldTexture("brick");
+  const style = industrial ? "freight" : b.kind==="shop" || b.kind==="club" ? "arcade"
+    : b.kind==="hospital" || b.kind==="church" ? "stone" : "tenement";
+  const tex = worldTexture(style) ?? facades.get(industrial ? "industrial" : "brownstone") ?? worldTexture("brick");
   // Broad directional shadow plus a narrow contact band grounds the mass.
   polygon(g, [west, s, { sx: s.sx + 68, sy: s.sy + 28 }, { sx: west.sx + 68, sy: west.sy + 28 }], 0x060811, 0.28);
-  face(g, e, s, h, tex, look.phase === "night" ? 0xa7b6c8 : 0xd0cbd0);
-  face(g, west, s, h, tex, look.phase === "night" ? 0x778697 : 0xa9a7b5);
+  // Keep the windows narrow on the long elevations. Frame each bay
+  // independently so the ink lines follow the wall through camera zoom.
+  for (const [start, length, tint] of [[e,d,0xfff6ee],[west,w,0xbab8e2]] as const) {
+    const panels=Math.max(1,Math.round(length*32/(h*1.55)));
+    for(let i=0;i<panels;i++){
+      face(g,mix(start,s,i/panels),mix(start,s,(i+1)/panels),h,tex,tint);
+    }
+  }
   // Foundation, stone belt courses, corner pilasters: all follow the wall plane.
   for (const [p, q] of [[e, s], [west, s]] as [Point, Point][]) {
-    for (const z of [3, h * 0.32, h * 0.65, h - 3]) {
+    for (const z of [3, h * 0.5, h - 3]) {
       line(g, raised(p, z), raised(q, z), 0x090c15, z === 3 ? 7 : 3, 0.55);
       line(g, raised(p, z + 2), raised(q, z + 2), 0xc1bac0, 1, 0.30);
     }
@@ -121,7 +129,7 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
   const roofTex = worldTexture("roof");
   if (roofTex) {
     const p = roof[0]!;
-    g.poly(roof.flatMap(v => [v.sx, v.sy])).fill({ texture: roofTex, textureSpace: "global", matrix: new Matrix(0.33, 0.165, -0.33, 0.165, p.sx, p.sy), color: 0x7c8995, alpha: 0.52 });
+    g.poly(roof.flatMap(v => [v.sx, v.sy])).fill({ texture: roofTex, textureSpace: "global", matrix: new Matrix(0.33, 0.165, -0.33, 0.165, p.sx, p.sy), color: look.phase === "night" ? 0x9389b2 : 0xd1c8c1, alpha: 0.97 });
   }
   for (let i = 1; i < w; i += 2) line(g, raised(worldToScreen(x + i, y), h), raised(worldToScreen(x + i, y + d), h), 0x0c111a, 1, 0.38);
   isoDetailBox(g, x, y, w, 0.18, h, 6, 0x6b6870);
@@ -193,6 +201,31 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
   g.circle(door.sx + 6, door.sy - 8, 1.5).fill(0xe5cc8a);
   g.poly([door.sx - 28, door.sy - 38, door.sx + 24, door.sy - 38, door.sx + 33, door.sy - 30, door.sx - 20, door.sy - 30]).fill({ color: accent, alpha: 0.7 });
   line(g, { sx: door.sx - 20, sy: door.sy - 29 }, { sx: door.sx + 33, sy: door.sy - 29 }, 0x131721, 4);
+  }
+  // Blade signs hang off brackets at the corner, clear of the door hit area.
+  const word = b.kind === "bar" ? "BAR" : b.kind === "club" ? "LIVE"
+    : b.kind === "hospital" ? "24HR" : b.kind === "garage" ? "AUTO"
+    : b.kind === "gym" ? "GYM" : b.kind === "shop" ? (b.id.includes("pawn") ? "LOANS" : "OPEN") : "";
+  if (word) {
+    const height = word.length*16 + 10;
+    const x0 = s.sx + 8, y0 = s.sy - Math.max(h-8, height+23);
+    const box = (pad: number) => [x0-pad,y0-pad,x0+22+pad,y0+11-pad,
+      x0+22+pad,y0+11+height+pad,x0-pad,y0+height+pad];
+    for (const offset of [6,height-8]) {
+      g.moveTo(s.sx-3,y0+offset-4).lineTo(x0+3,y0+offset+2).stroke({color:0x12111d,width:5});
+    }
+    g.poly(box(3)).fill(0x10111c).stroke({color:0x060710,width:2});
+    for (const width of [17,8,3,1]) {
+      g.poly(box(0)).stroke({color:width===1 ? 0xfff3ec : accent, width, alpha:width>4 ? .11*look.neon : .94});
+    }
+    const tube = new Text({text:word.split("").join("\n"), style:{
+      fontFamily:"Arial",fontSize:15,fontWeight:"bold",lineHeight:16,align:"center",
+      fill:0xfff6f9,stroke:{color:accent,width:2},dropShadow:{color:accent,blur:7,distance:0,alpha:1},
+    }});
+    tube.anchor.set(.5);
+    tube.position.set(x0+11,y0+5+height/2);
+    tube.skew.y=Math.atan(.5);
+    labels.addChild(tube);
   }
   // Business lettering, sized to the building. Warm signs complement cool city fill light.
   const sign = new Text({ text: b.name.toUpperCase() + (rearEntrance ? " · REAR" : ""), style: { fontFamily: "Impact, Arial Narrow, sans-serif", fontSize: b.kind === "club" ? 19 : 15, fontWeight: "700", fill: accent, letterSpacing: 1.5, stroke: { color: 0x080c14, width: 4 }, dropShadow: { color: accent, blur: 8, distance: 0, alpha: 0.65 } } });

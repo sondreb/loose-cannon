@@ -19,6 +19,10 @@ Newest entries at the top. Each autonomous or interactive overseer cycle should 
 
 ## Entries
 
+### 2026-12-22 — City art
+
+Applied continuous street materials and framed architectural panels. Build, 56 contracts and desktop/mobile presentation checks passed, including doors and day/night views.
+
 ### 2026-12-21 — Neon Crossfire
 - Added Rita’s night ambush at the pawn shop with a painted background and live lighting, rainfall, reflections and combat. Updated junctions throughout the city. Rebuilt character and weapon sheets with an ink pass and a braced firing pose.
 - Added hold-H camera controls and a compact desktop crew panel. Verified the build, smoke, 56 gameplay checks, art validation, desktop and touch raid runs and free-roam presentation. Next check dense co-op encounters on small screens.

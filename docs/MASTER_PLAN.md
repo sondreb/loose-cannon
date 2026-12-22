@@ -165,6 +165,10 @@ Full design: [realms.md](./realms.md). Friend groups on one beta/in-memory serve
 - [x] Bring the wet neon street prototype into a playable encounter with solo and party extraction.
 - [x] Extend street markings, signal lighting, reflections and inked characters to free roam. Check the view with and without the HUD.
 
+### M6/M7 extension — City art (2026-12-22)
+
+- [x] Carry the painted crossroads palette into free roam and indoor locations, preserving entrances and camera controls.
+
 ### M8 — Explicitly deferred (do not start unless user asks)
 
 - [ ] Postgres / durable accounts

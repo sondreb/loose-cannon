@@ -1,5 +1,5 @@
 /**
- * Painted seamless textures (Grok Imagine) for ground, façades, and interiors.
+ * World-space materials for ground, façades and interiors.
  *
  * Critical: texture matrices must be **shared** (same for every poly of a type).
  * Per-tile translate() causes diamond-edge stitching that worsens under zoom.
@@ -13,12 +13,20 @@ export type BuildTexId = "brick" | "roof";
 export type InteriorTexId = "wood_floor" | "plaster_wall" | "club_carpet" | "club_wall";
 
 const URLS: Record<string, string> = {
-  asphalt: "/art/textures/asphalt.jpg",
-  sidewalk: "/art/textures/sidewalk.jpg",
-  grass: "/art/textures/grass.jpg",
+  asphalt: "/art/city/asphalt.webp",
+  sidewalk: "/art/city/walk.webp",
+  grass: "/art/city/lot.webp",
+  tenement: "/art/city/tenement.webp",
+  freight: "/art/city/freight.webp",
+  arcade: "/art/city/arcade.webp",
+  stone: "/art/city/stone.webp",
+  taps: "/art/city/taps.webp",
+  shop: "/art/city/shop.webp",
+  clinic: "/art/city/clinic.webp",
+  velvet: "/art/city/velvet.webp",
   debris: "/art/textures/debris.jpg",
   brick: "/art/textures/brick.jpg",
-  roof: "/art/textures/roof.jpg",
+  roof: "/art/city/roof.webp",
   wood_floor: "/art/textures/wood-floor.jpg",
   plaster_wall: "/art/textures/plaster-wall.jpg",
   club_carpet: "/art/textures/club-carpet.jpg",
@@ -59,31 +67,19 @@ const MAT = {
 
 export async function loadWorldTextures(): Promise<void> {
   if (ready) return;
-  const urls = Object.values(URLS);
-  try {
-    await Assets.load(urls);
-    for (const [id, url] of Object.entries(URLS)) {
-      const t = Texture.from(url);
-      try {
-        // Repeat wrap for continuous fills
-        t.source.addressMode = "repeat";
-      } catch {
-        /* ignore */
-      }
-      try {
-        t.source.scaleMode = "linear";
-        // Filter fine detail as the camera moves through fractional scales.
-        t.source.autoGenerateMipmaps = true;
-      } catch {
-        /* ignore */
-      }
-      cache.set(id, t);
+  // Independent fallbacks: a missing wall must not disable the entire terrain.
+  await Promise.all(Object.entries(URLS).map(async ([id,url]) => {
+    try {
+      const t=await Assets.load<Texture>(url);
+      t.source.addressMode=["grass","asphalt","sidewalk","roof"].includes(id) ? "mirror-repeat" : "repeat";
+      t.source.scaleMode="linear";
+      t.source.autoGenerateMipmaps=true;
+      cache.set(id,t);
+    } catch(error) {
+      console.warn("[textures] fallback", id, error);
     }
-    ready = true;
-  } catch (e) {
-    console.warn("[textures] load failed — solid fills only", e);
-    ready = false;
-  }
+  }));
+  ready=true;
 }
 
 export function texturesReady(): boolean {

@@ -1,7 +1,12 @@
 # Implementation Status
 
-Last updated: 2026-12-21 (Neon Crossfire and city streets)
+Last updated: 2026-12-22 (City art)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## City art (2026-12-22)
+
+- [Twelve new materials](../scripts/art/city.md) cover streets, pavements, lots, roofs, storefronts and interior walls. Bars, shops, clinics and the club each have a distinct back wall. Projecting neon signs mark businesses.
+- Next up is driving and feedback when using street props.
 
 ## Neon Crossfire and city streets (2026-12-21)
 
