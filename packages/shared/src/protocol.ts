@@ -48,6 +48,8 @@ export interface UnitPublic {
   armor: ArmorId;
   stats: UnitStats;
   facing: number; // 0-7
+  /** Timed street vehicle. Only the driver carries this in snapshots. */
+  ride?: { id: string; kind: "car" | "motorcycle"; until: number };
   /** Next turns of your own leader's active walk order. */
   route?: Array<{ x: number; y: number }>;
   alive: boolean;
@@ -456,6 +458,8 @@ export interface WorldSnapshot {
   posses: PossePublic[];
   buildings: BuildingPublic[];
   props: PropPublic[];
+  /** Fleet slots currently off the street, shared by the whole realm. */
+  takenCars?: string[];
   mapWidth: number;
   mapHeight: number;
   /** Included when map layer changes (enter/exit building) or first snapshot */
@@ -505,7 +509,8 @@ export type ClientMessage =
   | { type: "posse.order"; trade: Trade }
   | { type: "jobBoard.call" }
   /** Optional targetUnitId: talk to that NPC when in range (click-to-talk). */
-  | { type: "intent.interact"; targetUnitId?: string }
+  | { type: "intent.interact"; targetUnitId?: string; propId?: string }
+  | { type: "intent.park" }
   | { type: "intent.exit" }
   /** Rename boss / display name (2–20 chars, unique on this realm). */
   | { type: "settings.rename"; name: string }

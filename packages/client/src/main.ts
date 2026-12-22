@@ -1,5 +1,6 @@
 import {
   ARMORS,
+  TICK_HZ,
   RECRUITS,
   TRADES,
   crewRank,
@@ -283,7 +284,7 @@ let keyMoving = false;
 const DIR_RESEND_MS = 50;
 
 /** After click-to-interact: walk here then send intent.interact (optional NPC target) */
-let pendingInteract: { x: number; y: number; targetUnitId?: string; exit?: boolean } | null = null;
+let pendingInteract: { x: number; y: number; targetUnitId?: string; exit?: boolean; propId?: string } | null = null;
 
 /**
  * Mobile mode toggle:
@@ -593,13 +594,23 @@ function handlePrimaryPointer(clientX: number, clientY: number, asAttack: boolea
     }
     const stop = view.pickStoryStop(clientX, clientY);
     if (stop) {
-      clickInteractAt(stop.x, stop.y);
+      clickInteractAt(stop.x, stop.y, undefined, false, stop.id);
       return;
     }
     const door = view.pickBuilding(clientX, clientY);
     const point = view.screenToWorld(clientX, clientY);
     if (door && Math.hypot(point.x - door.doorX - 0.5, point.y - door.doorY - 0.5) < 1) {
       clickInteractAt(door.doorX + 0.5, door.doorY + 0.5);
+      return;
+    }
+    const preciseProp = view.pickProp(clientX, clientY, .84);
+    if (preciseProp) {
+      clickInteractAt(preciseProp.x, preciseProp.y, undefined, false, preciseProp.id);
+      return;
+    }
+    const car = view.pickTraffic(clientX, clientY);
+    if (car) {
+      fireInteract(undefined, false, car.id);
       return;
     }
   }
@@ -645,7 +656,7 @@ function handlePrimaryPointer(clientX: number, clientY: number, asAttack: boolea
 
   const prop = view.pickProp(clientX, clientY);
   if (prop) {
-    clickInteractAt(prop.x, prop.y);
+    clickInteractAt(prop.x, prop.y, undefined, false, prop.id);
     return;
   }
 
@@ -1867,7 +1878,7 @@ function renderTutorialHud(): void {
         button.type = "button";
         button.dataset.wire = p.id;
         button.textContent = `➜ ${stop.label} · ${stop.payoff}`;
-        button.onclick = () => { sfx.play("route"); clickInteractAt(p.x, p.y); };
+        button.onclick = () => { sfx.play("route"); clickInteractAt(p.x, p.y, undefined, false, p.id); };
         storyActions.append(button);
       }
     }
@@ -2537,15 +2548,21 @@ function onSnapshot(s: WorldSnapshot): void {
   } else {
     respawnOverlay.classList.add("hidden");
   }
-  // Auto-complete click-to-interact when in range (must stay within server NPC_TALK_RANGE)
+  const ride = s.units.find(u => u.posseId === s.you.posseId && u.ride)?.ride;
+  parkRide.hidden = !ride;
+  if (ride) {
+    const seconds = Math.max(0, Math.ceil((ride.until - s.tick) / TICK_HZ));
+    const label = `${ride.kind === "car" ? "CAR" : "BIKE"} · ${seconds}s   ${isCoarsePointer() ? "PARK" : "[E] PARK"}`;
+    if (parkRide.textContent !== label) parkRide.textContent = label;
+  }
+  // Auto-complete click-to-interact using the server position.
   if (pendingInteract && view) {
     const d = interactionDistance(pendingInteract.x, pendingInteract.y);
     // Slightly tighter than server (INTERACT_RANGE+0.55) so we don't fire one frame too early
     if (d <= (pendingInteract.targetUnitId || s.you.insideBuildingId ? INTERACT_RANGE + 0.35 : INTERACT_RANGE - 0.1)) {
-      const target = pendingInteract.targetUnitId;
-      const exit = pendingInteract.exit;
+      const { targetUnitId, exit, propId } = pendingInteract;
       pendingInteract = null;
-      fireInteract(target, exit);
+      fireInteract(targetUnitId, exit, propId);
     }
   }
 }
@@ -2594,7 +2611,10 @@ function playCombatFxAudio(events: CombatFxEvent[]): void {
   }
 }
 
-function fireInteract(targetUnitId?: string, exit = false): void {
+const parkRide = document.getElementById("parkRide") as HTMLButtonElement;
+parkRide.onclick = () => fireInteract(undefined, false, undefined, true);
+
+function fireInteract(targetUnitId?: string, exit = false, propId?: string, park = false): void {
   if (!socket) return;
   keys.up = keys.down = keys.left = keys.right = false;
   keyMoving = false;
@@ -2602,7 +2622,11 @@ function fireInteract(targetUnitId?: string, exit = false): void {
   view?.clearLocalPrediction();
   socket.send({ type: "intent.dir", dx: 0, dy: 0 });
   socket.send({ type: "intent.stop" });
-  if (exit) {
+  if (park) {
+    socket.send({ type: "intent.park" });
+  } else if (propId) {
+    socket.send({ type: "intent.interact", propId });
+  } else if (exit) {
     socket.send({ type: "intent.exit" });
   } else if (targetUnitId) {
     socket.send({ type: "intent.interact", targetUnitId });
@@ -2620,7 +2644,7 @@ function interactionDistance(x: number, y: number): number {
 }
 
 /** Walk toward a world point, then interact when close enough. */
-function clickInteractAt(x: number, y: number, targetUnitId?: string, exit = false): void {
+function clickInteractAt(x: number, y: number, targetUnitId?: string, exit = false, propId?: string): void {
   if (!socket || !view || !snap) return;
   keys.up = keys.down = keys.left = keys.right = false;
   if (keyMoving) {
@@ -2631,10 +2655,10 @@ function clickInteractAt(x: number, y: number, targetUnitId?: string, exit = fal
   // Server NPC talk range is INTERACT_RANGE+0.55 — fire only when safely inside it
   if (d <= (targetUnitId || snap.you.insideBuildingId ? INTERACT_RANGE + 0.35 : INTERACT_RANGE - 0.1)) {
     pendingInteract = null;
-    fireInteract(targetUnitId, exit);
+    fireInteract(targetUnitId, exit, propId);
     return;
   }
-  pendingInteract = { x, y, targetUnitId, exit };
+  pendingInteract = { x, y, targetUnitId, exit, propId };
   view.predictClickMove(x, y);
   socket.send({ type: "intent.move", x, y });
 }
@@ -3222,7 +3246,7 @@ function bindInput(): void {
     }
     if (e.key === "e" || e.key === "E") {
       pendingInteract = null;
-      fireInteract();
+      if (!e.repeat) fireInteract(undefined, false, undefined, !parkRide.hidden);
     }
     if (e.key === "Escape") {
       if (settingsOpen) {

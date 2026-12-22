@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { GameWorld } from "../src/game.ts";
-import { FLASH, TICK_HZ, listMissionOffers } from "@loose-cannon/shared";
+import { FLASH, TICK_HZ, listMissionOffers, TRAFFIC, trafficX } from "@loose-cannon/shared";
 
 function player(world = new GameWorld("contract-test"), name = "Contract Boss") {
   const messages = [];
@@ -471,12 +471,99 @@ test("boss contracts require the marked boss, never an unrelated bodyguard", () 
 
 test("E at the taxi jacks it instead of opening the nearby fence NPC", () => {
   const p = player();
-  const lead = p.world.units.get(p.posse.leaderId);
-  lead.x = 38;
-  lead.y = 20;
+  atProp(p, "taxi1");
   p.send({ type: "intent.interact" });
+  assert.equal(p.posse.ride.id, "taxi1");
   assert.equal(p.posse.hotWheels, 1);
   assert.equal(p.posse.dialogue, null);
+});
+
+function atProp(p, id) {
+  const {x, y} = p.world.map.props.find(prop => prop.id === id);
+  for (const u of p.world.members(p.posse)) Object.assign(u, {x, y});
+  return p.world.leader(p.posse);
+}
+
+test("passing traffic uses realm time and rejects remote, fake and duplicate takeovers", () => {
+  const p = player(), other = player(p.world, "Meter reader");
+  const car = TRAFFIC[0], jack = {type:"intent.interact", propId:car.id, x:40, y:30};
+  p.world.tick = TICK_HZ * 5;
+  p.send(jack);
+  assert.equal(p.posse.ride, undefined);
+  for (const u of [...p.world.members(p.posse), ...p.world.members(other.posse)]) {
+    Object.assign(u, {x:trafficX(car,p.world.tick), y:car.y});
+  }
+  p.send({...jack, propId:"traffic_cab_500"});
+  assert.equal(p.posse.ride, undefined);
+  p.send(jack);
+  other.send(jack);
+  assert.equal(p.posse.ride.id, car.id);
+  assert.equal(other.posse.ride, undefined);
+  assert.deepEqual(p.world.buildSnapshot(other.session).takenCars, [car.id]);
+  p.world.tick = p.posse.ride.until;
+  p.world.step(1/TICK_HZ);
+  assert.equal(p.posse.ride, undefined);
+  assert.deepEqual(p.world.buildSnapshot(other.session).takenCars, []);
+});
+
+test("a ride takes the whole crew, grants one title and leaves no duplicate car", () => {
+  const p = player(), rival = player(p.world, "Fare dodger");
+  const jack = { type:"intent.interact", propId:"taxi1" };
+  p.send(jack);
+  assert.equal(p.posse.hotWheels, 0, "out of range");
+  const boss = atProp(p, "taxi1");
+  const guard = p.world.goons(p.posse)[0];
+  guard.x += 12;
+  p.send(jack);
+  assert.equal(p.posse.ride, undefined, "no distant crew teleport");
+  atProp(p, "taxi1");
+  atProp(rival, "taxi1");
+  p.send(jack);
+  rival.send(jack);
+  assert.equal(rival.posse.hotWheels, 0);
+  const snap = p.world.buildSnapshot(rival.session);
+  assert.equal(snap.units.find(u => u.id === boss.id).ride.kind, "car");
+  assert.equal(snap.props.find(prop => prop.id === "taxi1").readyIn, 90);
+  p.send({ type:"intent.dir", dx:1, dy:0 });
+  for (let i=0; i<6; i++) p.world.step(1/TICK_HZ);
+  assert.ok(boss.x > 39.8);
+  assert.equal(guard.x, boss.x);
+  assert.equal(guard.y, boss.y);
+  p.send({ type:"intent.park" });
+  assert.equal(p.posse.ride, undefined);
+  assert.equal(boss.moveMode, "idle");
+  assert.equal(p.posse.hotWheels, 1);
+});
+
+test("road damage shares timers, has no loot and the bike returns when its timer runs out", () => {
+  const p = player();
+  const driver = atProp(p, "bike1");
+  p.send({ type:"intent.interact", propId:"bike1" });
+  assert.equal(p.posse.ride.kind, "motorcycle");
+  const cash = p.posse.cash;
+  for (const id of ["cone0", "h1"]) {
+    atProp(p, id);
+    p.send({ type:"intent.dir", dx:1, dy:0 });
+    p.world.step(1/TICK_HZ);
+    assert.ok(p.world.propReadyAt.get(id) > p.world.tick);
+  }
+  assert.equal(p.posse.cash, cash);
+  p.world.tick = p.posse.ride.until - 1;
+  p.world.step(1/TICK_HZ);
+  assert.equal(p.posse.ride, undefined);
+  assert.equal(driver.alive, true);
+});
+
+test("entering a building drops the ride and blocks forged outdoor prop actions", () => {
+  const p = player();
+  atProp(p, "cab_rex");
+  p.send({ type:"intent.interact", propId:"cab_rex" });
+  assert.ok(p.posse.ride);
+  p.world.enterBuilding(p.posse, "bar_rusty", p.session);
+  assert.equal(p.posse.ride, undefined);
+  atProp(p, "taxi1");
+  p.send({ type:"intent.interact", propId:"taxi1" });
+  assert.equal(p.posse.hotWheels, 1);
 });
 
 test("an explicitly clicked NPC wins over a nearer prop, and E at the NPC still talks", () => {

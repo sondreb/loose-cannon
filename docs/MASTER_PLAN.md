@@ -169,6 +169,10 @@ Full design: [realms.md](./realms.md). Friend groups on one beta/in-memory serve
 
 - [x] Carry the painted crossroads palette into free roam and indoor locations, preserving entrances and camera controls.
 
+### M6/M7 extension — Street rides and breakable props (2026-12-22)
+
+- [x] Drive stolen cars and motorcycles in free roam, intercept moving traffic, and react to street damage across clients.
+
 ### M8 — Explicitly deferred (do not start unless user asks)
 
 - [ ] Postgres / durable accounts

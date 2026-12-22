@@ -33,6 +33,7 @@ import { RaidRoom } from "./raidRoom";
 import { RaidEffects } from "./raidEffects";
 import { VaultView } from "./vaultView";
 import { drawRex, loadRex } from "./rexRoom";
+import { StreetRides } from "./rides";
 import { Storefronts } from "./storefronts";
 import { Crossfire, CROSSING_WIDTH, WetFooting, warmCrossfire } from "./crossfire";
 import { Junctions } from "./junctions";
@@ -217,6 +218,9 @@ export class WorldView {
   private zoom = 1;
   private zoomTarget = 1;
   private mapBuiltFor = "";
+  private propState = "";
+  private rides = new StreetRides();
+  private riding = new Set<string>();
   private cachedFloors: WorldSnapshot["floors"] = [];
   private cachedBlocked: WorldSnapshot["blocked"] = [];
   private lastSnap: WorldSnapshot | null = null;
@@ -305,6 +309,7 @@ export class WorldView {
       this.contact,
       this.raidEffects.floor,
       this.combat.ground,
+      this.rides.layer,
       this.unitSpriteLayer,
       this.entityGfx,
       this.hoverGfx,
@@ -713,12 +718,19 @@ export class WorldView {
     }
 
     const key = `${snap.mapRevision}:${snap.you.insideBuildingId ?? "out"}`;
+    this.riding.clear();
+    for (const u of snap.units) if (u.ride) this.riding.add(u.posseId);
+    // Only invalidate when a prop changes state, never on each countdown tick.
+    const state = key + ":" + snap.props.filter(p => p.readyIn).map(p => p.id).join(",");
     if (key !== this.mapBuiltFor && this.cachedFloors?.length) {
       this.mapBuiltFor = key;
       this.snapCamera = true;
       this.mapRedrawPending = true;
       this.drawBuildings(snap);
-      this.drawProps(snap.props ?? []);
+    }
+    if (state !== this.propState) {
+      this.propState = state;
+      this.drawProps(snap.props);
     }
   }
 
@@ -730,7 +742,7 @@ export class WorldView {
       if (!v || !v.predicted) continue;
       // Match server: Speed stat drives tiles/sec (runners feel snappier)
       const speed = crewTravelSpeed(u.stats?.speed ?? 5, u.y, !!this.lastSnap.you.insideBuildingId,
-        this.tileType(Math.floor(u.x), Math.floor(u.y)) === "road");
+        this.tileType(Math.floor(u.x), Math.floor(u.y)) === "road", u.ride?.kind);
 
       const spdStat = u.stats?.speed ?? 5;
       if (v.predMode === "dir" && (v.predDirX !== 0 || v.predDirY !== 0)) {
@@ -743,10 +755,10 @@ export class WorldView {
         };
         if (clear(nx, v.y)) v.x = nx;
         if (clear(v.x, ny)) v.y = ny;
-        // Soft clamp: never run more than ~0.7 tiles ahead of last server pos
+        const horizon = u.ride ? 1.45 : .7;
         const lead = Math.hypot(v.x - v.lastServerX, v.y - v.lastServerY);
-        if (lead > 0.7) {
-          const s = 0.7 / lead;
+        if (lead > horizon) {
+          const s = horizon / lead;
           v.x = v.lastServerX + (v.x - v.lastServerX) * s;
           v.y = v.lastServerY + (v.y - v.lastServerY) * s;
         }
@@ -2470,6 +2482,7 @@ export class WorldView {
     for (const p of sorted) {
       const { sx, sy } = worldToScreen(p.x, p.y);
       const war = warFactor(p.y);
+      if (p.readyIn && (p.kind === "car" || p.kind === "motorcycle")) continue;
       used.add(p.id);
 
       // Shadow under everything
@@ -2477,6 +2490,22 @@ export class WorldView {
       g.fill({ color: 0x000000, alpha: 0.4 });
 
       // Prefer painted prop sprites when available
+      if (p.readyIn && (p.kind === "crate" || p.kind === "neon")) {
+        const old = this.propSprites.get(p.id);
+        if (old) old.visible = false;
+        if (p.kind === "neon") {
+          g.roundRect(sx-16,sy-24,32,14,2).fill(0x11111c).stroke({color:0x68576a,width:1.5});
+          g.moveTo(sx+3,sy-24).lineTo(sx-4,sy-17).lineTo(sx,sy-16).lineTo(sx-6,sy-10)
+            .stroke({color:0x8c7797,width:1});
+        }
+        for (let i=0; i<8; i++) {
+          const x=sx+Math.sin(i*5)*16, y=sy+Math.cos(i*8)*6;
+          g.moveTo(x,y).lineTo(x+Math.cos(i)*10,y-3).stroke({
+            color:p.kind==="neon" ? 0xc689ca : i%2 ? 0x9b6138 : 0x613827, width:p.kind==="neon" ? 1.4 : 4,
+          });
+        }
+        continue;
+      }
       const modelTex = modelPropTexture(p.kind, p.x % 2 < 1 ? 4 : 6, p.id);
       const modelStyle = modelTex ? modelPropStyle(p.kind, p.id) : null;
       const tex = modelTex ?? propTexture(p.kind);
@@ -2494,8 +2523,9 @@ export class WorldView {
         spr.scale.set(scale);
         spr.x = sx;
         spr.y = sy + 4;
+        spr.rotation = !p.readyIn ? 0 : p.kind === "cone" ? 1.48 : p.kind === "mailbox" ? -.32 : 0;
         spr.visible = true;
-        spr.alpha = 1;
+        spr.alpha = p.readyIn ? .68 : 1;
         // War-zone cars get a slight red tint; all props pick up day/district wash
         const baseTint = p.kind === "car" && war > 0.35 ? 0xffc0c0 : 0xffffff;
         spr.tint = mulTint(baseTint, this.look.entityTint);
@@ -2629,7 +2659,8 @@ export class WorldView {
     if (!snap.you.insideBuildingId) {
       for (const p of snap.props) {
         const sprite = this.propSprites.get(p.id);
-        if (sprite) sprite.visible = !this.storefronts.obscures(p.x, p.y) &&
+        const removed = p.readyIn && ["car","motorcycle","neon","crate"].includes(p.kind);
+        if (sprite) sprite.visible = !removed && !this.storefronts.obscures(p.x, p.y) &&
           !this.unitOccludedByBuilding(p.x, p.y, snap);
       }
     }
@@ -2672,7 +2703,19 @@ export class WorldView {
         return va.x + va.y - (vb.x + vb.y);
       });
 
+    this.rides.reset();
     for (const u of sorted) {
+      if (this.riding.has(u.posseId)) {
+        if (!u.ride) continue;
+        const v = this.visuals.get(u.id);
+        const x = v?.x ?? u.x, y = v?.y ?? u.y;
+        const mine = u.posseId === this.localPosseId;
+        const behind = this.storefronts.obscures(x,y) || this.unitOccludedByBuilding(x,y,snap);
+        if (behind && !mine) continue;
+        const {sx,sy} = worldToScreen(x,y);
+        this.rides.draw(u.ride, sx, sy, v?.facing ?? u.facing, !!v?.moving, mine, behind, this.look, this.time);
+        continue;
+      }
       this.drawUnit(g, u, snap, used);
     }
 
@@ -2754,7 +2797,7 @@ export class WorldView {
       );
     } else if (this.hover.kind === "prop") {
       const p = snap.props.find((x) => x.id === this.hover!.id);
-      if (!p) return;
+      if (!p || (p.readyIn && (p.kind==="car" || p.kind==="motorcycle"))) return;
       const { sx, sy } = worldToScreen(p.x, p.y);
       g.circle(sx, sy, 14 + Math.sin(this.time * 5) * 2);
       g.stroke({ color: 0xa0e080, width: 2, alpha: pulse });
@@ -3526,7 +3569,7 @@ export class WorldView {
     let best: UnitPublic | null = null;
     let bestD = radius;
     for (const u of snap.units) {
-      if (!u.alive) continue;
+      if (!u.alive || (this.riding.has(u.posseId) && !u.ride)) continue;
       const v = this.visuals.get(u.id) ?? u;
       // Prefer taller dancer sprites (easier to click on stage)
       const r = u.npcRole === "dancer" || u.dancerKey ? Math.max(radius, 2.1) : radius;
@@ -3611,13 +3654,28 @@ export class WorldView {
     return null;
   }
 
+  pickTraffic(clientX: number, clientY: number) {
+    if (!this.lastSnap || this.lastSnap.you.insideBuildingId || this.riding.has(this.lastSnap.you.posseId)) return;
+    const w = this.screenToWorld(clientX,clientY);
+    const pointer = worldToScreen(w.x,w.y);
+    return this.street.passingCar(pointer.sx,pointer.sy);
+  }
+
   pickProp(clientX: number, clientY: number, radius = 1.4): PropPublic | null {
     const snap = this.lastSnap;
     if (!snap) return null;
     const w = this.screenToWorld(clientX, clientY);
     let best: PropPublic | null = null;
     let bestD = radius;
+    const pointer = worldToScreen(w.x,w.y);
     for (const p of snap.props ?? []) {
+      if (p.kind === "car" || p.kind === "motorcycle") {
+        if (p.readyIn) continue;
+        const {sx,sy} = worldToScreen(p.x,p.y);
+        const dx = pointer.sx-sx, dy = pointer.sy-sy;
+        const bike = p.kind === "motorcycle";
+        if (Math.abs(dx) < (bike ? 20 : 34) && Math.abs(dy+14) < (bike ? 15 : 21)) return p;
+      }
       const d = Math.hypot(p.x - w.x, p.y - w.y);
       if (d < bestD) {
         bestD = d;
@@ -3639,7 +3697,7 @@ export class WorldView {
       return "default";
     }
 
-    if (offerRex && this.pickRex(clientX, clientY)) {
+    if ((offerRex && this.pickRex(clientX, clientY)) || this.pickTraffic(clientX, clientY)) {
       this.hover = null;
       return "pointer";
     }

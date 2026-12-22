@@ -3,6 +3,26 @@
  * Server owns outcomes; client uses labels + readyIn for hover UX.
  */
 
+import { QUAY_X, STREETS } from "./mapData.js";
+import { TICK_HZ } from "./constants.js";
+
+/** Fleet paths are deterministic in realm time. No client position is submitted. */
+export const TRAFFIC = Array.from({length:9}, (_, i) => ({
+  id: i%4 === 0 ? `traffic_cab_${i}` : `traffic_sedan_${i}`,
+  label: i%4 === 0 ? "Passing cab" : "Passing sedan",
+  reverse: i%2 === 1,
+  y: STREETS[i%3]! + (i%2 === 1 ? .85 : 3.15),
+  offset: i*37.6,
+  speed: 7.4+i%6*.53,
+}));
+
+export function trafficX(car: typeof TRAFFIC[number], tick: number): number {
+  const travel = (tick/TICK_HZ*car.speed + car.offset) % QUAY_X;
+  return car.reverse ? QUAY_X-travel : travel;
+}
+
+export const INTERCEPT_RANGE = 4;
+
 /** Cooldown seconds after a successful hustle (shared prop, realm-wide). */
 export const HUSTLE_CD = {
   dumpster: 45,
@@ -41,7 +61,7 @@ export function propHustleAction(kind: string): string {
       return "Collect";
     case "car":
     case "motorcycle":
-      return "Jack";
+      return "Steal & drive";
     case "phonebooth":
       return "Call";
     case "hydrant":

@@ -1,12 +1,18 @@
 # Implementation Status
 
-Last updated: 2026-12-22 (City art)
+Last updated: 2026-12-22 (Street rides and breakable props)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Street rides and breakable props (2026-12-22)
+
+- **Tap a parked car or bike**, or use **E** beside one. Tap passing traffic within four tiles on foot. Your crew needs to be close enough to board. Use WASD, the stick or click a destination. Roads are fastest. **E** or **Park** gets everyone out. Rides end after 90 seconds, when you interact on foot or when combat breaks out. Tony still buys the title.
+- Vehicle availability and theft rewards are shared and validated in the realm. The crew travels as one vehicle, including on bikes. Parking releases it until the original cooldown expires. No persistent garage or vehicle combat.
+- Drive over a hydrant or a cone to cause damage and draw heat. Street actions leave visible debris, fallen cones, broken signs, disturbed mailboxes and water spray. Taps on street props target that exact object.
+- Local browser coverage in `npm run test:rides` uses fresh realms. Next, play-test the road speeds and the time it takes to intercept passing cars under real network latency.
 
 ## City art (2026-12-22)
 
 - [Twelve new materials](../scripts/art/city.md) cover streets, pavements, lots, roofs, storefronts and interior walls. Bars, shops, clinics and the club each have a distinct back wall. Projecting neon signs mark businesses.
-- Next up is driving and feedback when using street props.
 
 ## Neon Crossfire and city streets (2026-12-21)
 

@@ -19,6 +19,10 @@ Newest entries at the top. Each autonomous or interactive overseer cycle should 
 
 ## Entries
 
+### 2026-12-22 — Street rides and breakable props
+
+Added timed, server-owned rides, shared traffic routes, exact prop taps, collision feedback and mobile parking. Build, 60 contracts, desktop/mobile presentation and ride checks passed. Retained the existing chop shop economy.
+
 ### 2026-12-22 — City art
 
 Applied continuous street materials and framed architectural panels. Build, 56 contracts and desktop/mobile presentation checks passed, including doors and day/night views.

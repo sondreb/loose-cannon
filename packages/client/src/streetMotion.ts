@@ -1,4 +1,4 @@
-import { STREETS, QUAY_X, wireStops, type LightingLook, type WorldSnapshot } from "@loose-cannon/shared";
+import { TRAFFIC, trafficX, TICK_HZ, QUAY_X, wireStops, type LightingLook, type WorldSnapshot } from "@loose-cannon/shared";
 import { Container, Graphics, Sprite, Text } from "pixi.js";
 import { worldToScreen } from "./iso";
 import { modelPropTexture } from "./modelSprites";
@@ -28,6 +28,8 @@ export class StreetMotion {
   readonly markers = new Container();
   private streakTexture = reflection();
   private cars = this.createFleet();
+  private fleetTick = -1;
+  private fleetTime = 0;
   private boats = [[163,26], [163,45], [162,59], [163,71], [174,80]].map(([x,y],i)=>{
     const boat = new Graphics();
     // Local coordinates in world tiles, with the prow along positive X.
@@ -102,8 +104,7 @@ export class StreetMotion {
     const {shadow, shafts, flares} = vehicleOptics();
     const cast = new Container(), bodies = new Container(), bulbs = new Container();
     this.traffic.addChild(cast, bodies, bulbs);
-    return Array.from({length: 9}, (_, i) => {
-      const reverse = i % 2 === 1;
+    return TRAFFIC.map(({ reverse }, i) => {
       const tint = i % 4 ? 0xcce7ff : 0xffd792;
       const contact = new Sprite(shadow), beam = new Sprite(shafts);
       const car = new Sprite(), flare = new Sprite(flares), streak = new Sprite(this.streakTexture);
@@ -192,15 +193,27 @@ export class StreetMotion {
   }
 
   // Scenery only. Parked, interactive vehicles remain authoritative props.
-  private trafficFlow(cx: number, cy: number, t: number, look: LightingLook): void {
+  passingCar(sx: number, sy: number) {
+    if (!this.traffic.visible) return undefined;
+    const index = this.cars.findIndex(({car}) => car.visible &&
+      Math.abs(car.x-sx) < 32 && Math.abs(car.y-15-sy) < 20);
+    return TRAFFIC[index];
+  }
+
+  private trafficFlow(snap: WorldSnapshot, cx: number, cy: number, time: number, look: LightingLook): void {
+    // Advance between snapshots so cars do not jump a whole packet at a time.
+    if (snap.tick !== this.fleetTick) {
+      this.fleetTick = snap.tick;
+      this.fleetTime = time;
+    }
+    const tick = snap.tick + Math.min(.2,time-this.fleetTime)*TICK_HZ;
     const light = look.phase === "day" ? look.rain * .43 : Math.min(1, look.neon + .28);
     this.cars.forEach(({contact, beam, car, flare, streak, reverse},i) => {
-      const y = STREETS[i%3]!+(reverse ? .85 : 3.15);
-      // Shared speed per lane keeps two vehicles from overtaking through each other.
-      const travel = (t*(7.4+i%6*.53)+i*37.6)%QUAY_X;
-      const x = reverse ? QUAY_X-travel : travel;
+      const path = TRAFFIC[i]!;
+      const y = path.y;
+      const x = trafficX(path, tick);
       const range = Math.max(Math.abs(cx-x), Math.abs(cy-y));
-      const tex = range < 44 && modelPropTexture(i%4 === 0 ? "taxi" : "sedan",reverse?0:4);
+      const tex = range < 44 && !snap.takenCars?.includes(path.id) && modelPropTexture("car",reverse?0:4,path.id);
       contact.visible = car.visible = !!tex;
       flare.visible = beam.visible = !!tex && light > 0;
       streak.visible = flare.visible && look.rain > 0;
@@ -227,7 +240,7 @@ export class StreetMotion {
     this.markers.visible = this.traffic.visible = this.wake.visible = !snap.you.insideBuildingId;
     if (snap.you.insideBuildingId) return;
     this.harbor(x,time,look);
-    this.trafficFlow(x,y,time,look);
+    this.trafficFlow(snap,x,y,time,look);
     const g = this.guide.clear();
     const leader = snap.units.find(u => u.posseId === snap.you.posseId && u.isPlayerLeader);
     if (leader?.route) {
@@ -252,6 +265,8 @@ export class StreetMotion {
       const color=stop.id==="wire_pier"?0xff9669:0x72ffdb;
       const pulse = (time*.85)%1;
       g.ellipse(sx,sy+3,15+pulse*18,7+pulse*9).stroke({color,alpha:1-pulse,width:2});
+      const focus = worldToScreen(x,y);
+      if (Math.abs(focus.sx-sx)<112 && Math.abs(focus.sy-sy+69)<53) return;
       const label = this.labels[i]!;
       label.visible = true;
       label.text = stop.label.toUpperCase();

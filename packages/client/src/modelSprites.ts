@@ -80,6 +80,7 @@ export function modelUnitTexture(skin: CastSheet, direction: number, phase = 0, 
 }
 
 export function modelPropKind(kind: string, id = ""): ModelPropKind | null {
+  if (id.startsWith("traffic_sedan_")) return "sedan";
   if (kind === "car") return /taxi|cab/i.test(id) || hash(id) % 3 === 0 ? "taxi" : "sedan";
   return props.includes(kind as ModelPropKind) ? kind as ModelPropKind : null;
 }

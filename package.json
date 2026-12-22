@@ -23,6 +23,7 @@
     "test:recruits": "node --import tsx scripts/playtest/recruits.mjs",
     "test:cast": "node scripts/art/test-cast.mjs",
     "art:check": "node scripts/art/verify-models.mjs",
+    "test:rides": "node --import tsx scripts/playtest/rides.mjs",
     "test:contracts": "npm run test:contracts -w @loose-cannon/server",
     "test:presentation": "node scripts/playtest/presentation.mjs",
     "test:rex": "node scripts/playtest/rex.mjs",

@@ -14,6 +14,9 @@ import {
   districtAt,
   HEAT,
   HUSTLE_HEAT,
+  TRAFFIC,
+  trafficX,
+  INTERCEPT_RANGE,
   hustleCooldownSec,
   isDistrictUnlocked,
   LAY_LOW_HEAT_REDUCE,
@@ -395,6 +398,7 @@ interface Posse {
   pendingInvite: PartyInvitePublic | null;
   /** Jacked cars/bikes waiting for Tony's chop bay */
   hotWheels: number;
+  ride?: UnitPublic["ride"];
   /** Outdoor crate "definitely not guns" marks Pete will fence */
   crateMarks: number;
   /** Last bottle — combat juice until tick */
@@ -1131,7 +1135,13 @@ export class GameWorld {
         }
         break;
       case "intent.interact":
-        this.cmdInteract(session, posse, msg.targetUnitId);
+        this.cmdInteract(session, posse, msg.targetUnitId, msg.propId);
+        break;
+      case "intent.park":
+        if (posse.ride) {
+          this.leaveRide(posse);
+          this.cmdStop(posse);
+        }
         break;
       case "intent.exit":
         this.cmdExitBuilding(session, posse);
@@ -1529,6 +1539,7 @@ export class GameWorld {
       this.setUnitNav(leader, c.x, c.y, bid, { pathfind: pf !== false });
     }
 
+    if (posse.ride) return;
     crew.forEach((u, i) => {
       const slot = this.circleSlot(c.x, c.y, i, crew.length, rad);
       const hop = Math.hypot(slot.x - u.x, slot.y - u.y);
@@ -1998,6 +2009,7 @@ export class GameWorld {
     if (this.unitInSafeZone(leader) || this.unitInSafeZone(target)) {
       return false;
     }
+    this.leaveRide(posse);
     posse.attackTargetId = target.id;
     posse.moveLabel = null;
     const tp = this.posses.get(target.posseId);
@@ -2234,14 +2246,7 @@ export class GameWorld {
       return true;
     }
     this.propReadyAt.set(cdKey, this.tick + TICK_HZ * 5);
-    this.pushCombatFx(shooter, {
-      kind: "hydrant_spray",
-      x0: best.x,
-      y0: best.y,
-      x1: best.x,
-      y1: best.y,
-      weapon: shooter.weapon,
-    });
+    this.sprayHydrant(shooter, best.x, best.y);
     this.addHeat(posse, 2, session, "hydrant shot");
     this.log(
       session,
@@ -2297,6 +2302,7 @@ export class GameWorld {
       this.units.get(posse.selectedUnitId) ??
       this.leader(posse);
     if (!shooter || !shooter.alive) return;
+    this.leaveRide(posse);
 
     let target: Unit | undefined;
     if (targetId) target = this.units.get(targetId);
@@ -2442,6 +2448,8 @@ export class GameWorld {
     const w = WEAPONS[shooter.weapon];
     const d = dist(shooter.x, shooter.y, target.x, target.y);
     if (d > w.range + 0.55) return;
+    if (attacker?.ride) this.leaveRide(attacker);
+    if (victim?.ride) this.leaveRide(victim);
 
     const weapon = shooter.weapon;
     const isMelee = weapon === "pipe" || weapon === "switchblade";
@@ -2787,6 +2795,12 @@ export class GameWorld {
    */
   private updateEscortFormations(): void {
     for (const posse of this.posses.values()) {
+      if (posse.ride) {
+        const driver = this.leader(posse)!;
+        this.passengers(posse, driver);
+        if (driver.moveMode !== "idle") this.driveThrough(posse, driver);
+        continue;
+      }
       if (posse.attackTargetId) continue;
       if (posse.dialogue || posse.shop || posse.stashOpen) continue;
       const leader = this.leader(posse);
@@ -2847,6 +2861,7 @@ export class GameWorld {
     if (posse.stashOpen) return { action: "STASH", actionDetail: "Crash Pad" };
     if (posse.jobBoard) return { action: "CONTRACTS", actionDetail: posse.jobBoard.npcName };
     if (posse.dialogue) return { action: "PERSUADE", actionDetail: posse.dialogue.npcName };
+    if (posse.ride) return { action: "DRIVING", actionDetail: "Roads are faster" };
     if (posse.mission) {
       const def = MISSIONS[posse.mission.defId];
       if (posse.mission.phase === "extract") {
@@ -3298,10 +3313,32 @@ export class GameWorld {
     return { x: pick.pt.x, y: pick.pt.y };
   }
 
-  private cmdInteract(session: CharacterSession, posse: Posse, targetUnitId?: string): void {
+  private cmdInteract(session: CharacterSession, posse: Posse, targetUnitId?: string, propId?: string): void {
     const leader = this.leader(posse);
     if (!leader || !leader.alive) return;
 
+    if (propId !== undefined) {
+      if (posse.insideBuildingId || leader.incapacitated || posse.dialogue || posse.shop || posse.jobBoard || posse.stashOpen) return;
+      const car = TRAFFIC.find(c => c.id === propId);
+      if (car) {
+        if (posse.ride) return;
+        const x = trafficX(car, this.tick);
+        if (dist(leader.x, leader.y, x, car.y) > INTERCEPT_RANGE) {
+          this.logThrottled(session, "passing", "Too late. Get close to the lane and tap a passing car.", 2);
+          return;
+        }
+        this.cmdStop(posse);
+        this.interactProp(session, posse, car.id);
+        return;
+      }
+      const prop = this.map.props.find(p => p.id === propId);
+      if (!prop || dist(leader.x,leader.y,prop.x,prop.y) > INTERACT_RANGE + .3) return;
+      this.leaveRide(posse);
+      this.cmdStop(posse);
+      this.interactProp(session, posse, prop.id);
+      return;
+    }
+    this.leaveRide(posse);
     // Always stop free/click movement when opening doors, talk, or shop
     this.cmdStop(posse);
 
@@ -3884,6 +3921,40 @@ export class GameWorld {
     d.choices = [{ id: "bye", label: "Noted. And numb.", tone: "smooth" }];
   }
 
+  private leaveRide(posse: Posse): void {
+    if (!posse.ride) return;
+    posse.ride = undefined;
+    const boss = this.leader(posse);
+    if (boss?.alive) this.assignCircleFormation(posse, boss.x, boss.y, { moveBoss: false });
+  }
+
+  private passengers(posse: Posse, driver: Unit): void {
+    for (const passenger of this.goons(posse)) {
+      passenger.x = driver.x;
+      passenger.y = driver.y;
+      passenger.tx = driver.x;
+      passenger.ty = driver.y;
+      passenger.facing = driver.facing;
+    }
+  }
+
+  private sprayHydrant(source: Unit, x: number, y: number): void {
+    this.pushCombatFx(source, {
+      kind: "hydrant_spray", x0:x, y0:y, x1:x, y1:y, weapon:source.weapon,
+    });
+  }
+
+  // Road damage shares the prop timer with searches but never grants cash or job credit.
+  private driveThrough(posse: Posse, driver: Unit): void {
+    for (const p of this.map.props) {
+      if (p.kind !== "cone" && p.kind !== "hydrant") continue;
+      if ((this.propReadyAt.get(p.id) ?? 0) > this.tick || dist(driver.x,driver.y,p.x,p.y) > .8) continue;
+      this.setPropCooldown(p.id, p.kind);
+      if (p.kind === "hydrant") this.sprayHydrant(driver, p.x, p.y);
+      this.addHeat(posse, 1, this.sessionForPosse(posse.id), "reckless driving");
+    }
+  }
+
   private setPropCooldown(propId: string, kind: string): void {
     const sec = hustleCooldownSec(kind);
     this.propReadyAt.set(propId, this.tick + TICK_HZ * sec);
@@ -3894,7 +3965,9 @@ export class GameWorld {
     posse: Posse,
     propId: string,
   ): void {
-    const prop = this.map.props.find((p) => p.id === propId);
+    const car = TRAFFIC.find(c => c.id === propId);
+    const prop = car ? { id:car.id, kind:"car" as const, label:car.label, x:trafficX(car, this.tick), y:car.y }
+      : this.map.props.find((p) => p.id === propId);
     if (!prop) return;
 
     // Dedicated story props are personal. One crew cannot empty another's drop.
@@ -3972,18 +4045,24 @@ export class GameWorld {
     }
 
     if (prop.kind === "car" || prop.kind === "motorcycle") {
+      const driver = this.leader(posse);
+      if (!driver?.alive || driver.incapacitated || posse.insideBuildingId || posse.jobBoard || posse.dialogue) return;
+      const crew = this.goons(posse);
+      if (crew.some(u => u.incapacitated || dist(driver.x, driver.y, u.x, u.y) > 7)) {
+        this.log(session, "Wait for the crew to catch up before you steal the ride.");
+        return;
+      }
       this.setPropCooldown(propId, prop.kind);
+      posse.ride = { id: prop.id, kind: prop.kind, until: this.propReadyAt.get(propId)! };
+      for (const u of crew) this.parkUnit(u);
+      if (car) driver.facing = car.reverse ? 0 : 4;
+      this.passengers(posse, driver);
       const cash = 30 + Math.floor(Math.random() * 100);
       posse.cash += cash;
       posse.hotWheels += 1;
       this.addHeat(posse, HUSTLE_HEAT.carJack, session, "vehicle jack");
       const loud = Math.random() < 0.22;
-      this.log(
-        session,
-        prop.kind === "motorcycle"
-          ? `Yanked $${cash} from ${prop.label ?? "a bike"}. Title's in your pocket — take it to Tony. (${posse.hotWheels} hot)`
-          : `Liberated $${cash} from ${prop.label ?? "a car"}. Chop Shop pays better than the ashtray. (${posse.hotWheels} hot)`,
-      );
+      this.log(session, `Hotwired ${prop.label ?? "a ride"}. +$${cash}. Drive on asphalt for speed. Tony buys the title.`);
       if (loud) {
         this.addHeat(posse, HEAT.hustleSoft, session, "car alarm");
       }
@@ -4074,6 +4153,8 @@ export class GameWorld {
 
     if (prop.kind === "hydrant") {
       this.setPropCooldown(propId, prop.kind);
+      const boss = this.leader(posse);
+      if (boss) this.sprayHydrant(boss, prop.x, prop.y);
       const roll = Math.random();
       const label = prop.label ?? "hydrant";
       if (roll < 0.35) {
@@ -4151,6 +4232,7 @@ export class GameWorld {
   }
 
   private enterBuilding(posse: Posse, buildingId: string | null, session?: CharacterSession): void {
+    posse.ride = undefined;
     posse.hurtAt = undefined;
     const members = this.members(posse);
     // Cancel movement / attack so nobody pathfinds into the teleport
@@ -7303,6 +7385,14 @@ export class GameWorld {
     // Active job progress (hold timers, complete checks)
     this.updateMissions(dt);
 
+    for (const p of this.posses.values()) {
+      if (!p.ride) continue;
+      const driver = this.leader(p);
+      if (now >= p.ride.until || !driver?.alive || driver.incapacitated || p.insideBuildingId || p.attackTargetId) {
+        this.leaveRide(p);
+      }
+    }
+
     // Movement (free dir OR click target — sub-tile continuous)
     for (const u of this.units.values()) {
       if (!u.alive) continue;
@@ -7315,7 +7405,7 @@ export class GameWorld {
       const bid = posse?.insideBuildingId ?? u.buildingId;
       const baseSpeed = moveSpeedTilesPerSec(u.stats.speed);
       let speed = u.incapacitated ? baseSpeed * 0.35
-        : posse?.isPlayer ? crewTravelSpeed(u.stats.speed, u.y, !!bid, this.tileAt(u.x, u.y) === "road")
+        : posse?.isPlayer ? crewTravelSpeed(u.stats.speed, u.y, !!bid, this.tileAt(u.x, u.y) === "road", posse.ride?.kind)
         : baseSpeed;
       // Match the leader's street pace with a small catch-up margin. No
       // formation boost in combat, inside, or on either side of a split at PvP.
@@ -7775,6 +7865,7 @@ export class GameWorld {
         gender: u.gender,
         portrait: u.portrait,
       };
+      if (up?.ride && up.leaderId === u.id) pub.ride = up.ride;
       if (u.id === posse.leaderId && u.moveMode === "target" && posse.moveLabel === "GOING") {
         pub.route = u.path.length ? u.path.slice(0, 12) : [{ x: u.tx, y: u.ty }];
       }
@@ -7908,6 +7999,7 @@ export class GameWorld {
         }
         return list;
       })(),
+      takenCars: posse.insideBuildingId ? undefined : TRAFFIC.filter(c => (this.propReadyAt.get(c.id) ?? 0) > this.tick).map(c => c.id),
       props: posse.insideBuildingId
         ? []
         : this.map.props.map((p) => {

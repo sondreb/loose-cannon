@@ -272,3 +272,26 @@ body:has(#missionHud:not(.hidden)) #notifyToasts .mission-brief { display: none;
 #missionOrders:has([data-order="flash"]) [data-order="fire"] {
   white-space:nowrap; text-overflow:ellipsis; min-width:0; overflow:hidden;
 }
+
+#parkRide {
+  position: absolute;
+  left: 50%;
+  bottom: max(94px, calc(env(safe-area-inset-bottom) + 76px));
+  transform: translateX(-50%);
+  z-index: 16;
+  background: linear-gradient(#202c38f5, #0a0e1bf5);
+  box-shadow: 0 2px 12px #03020cad, inset 0 -2px #ed7b29;
+  color: #ffdf9e;
+  border: 1px solid #ffb74a;
+  border-radius: 6px;
+  min-height: 42px;
+  padding: 8px 16px;
+  font: 800 13px/1.2 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+  cursor: pointer;
+}
+#game.clean-view #parkRide { display:none; }
+@media (pointer: coarse) {
+  #parkRide { bottom: calc(env(safe-area-inset-bottom) + 102px); padding: 6px 9px; }
+}

@@ -15,7 +15,8 @@ export function moveSpeedTilesPerSec(speed: number): number {
 }
 
 /** Auto-run across the safe city. Interiors and PvP keep their combat pacing. */
-export function crewTravelSpeed(speed: number, y: number, indoors: boolean, road: boolean): number {
+export function crewTravelSpeed(speed: number, y: number, indoors: boolean, road: boolean, ride?: "car" | "motorcycle"): number {
+  if (ride && !indoors) return ride === "motorcycle" ? (road ? 18 : 11) : (road ? 16 : 9.5);
   const pace = !indoors && y < SAFE_Y_MAX ? (road ? 1.65 : 1.35) : 1;
   return moveSpeedTilesPerSec(speed) * pace;
 }
