@@ -76,7 +76,7 @@ export interface UnitPublic {
    * Only set for dancer NPCs.
    */
   revealStage?: number;
-  /** Stable dancer art key: a | b | c */
+  /** Stable performer art key. */
   dancerKey?: string;
   /**
    * AI combat role for hostiles (shooter / rusher / coward).
@@ -428,6 +428,7 @@ export interface WorldSnapshot {
     /** Seconds remaining until respawn; null if alive */
     respawnIn: number | null;
     /** Syndicate-style order banner: IDLE, GOING, ASSASSINATE, etc. */
+    clubTrack?: import("./club.js").ClubTrack;
     action: string;
     actionDetail: string | null;
     /** true = safe downtown (PvE), false = war zone (PvP / rival gangs) */

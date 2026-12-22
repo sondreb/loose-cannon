@@ -1,7 +1,14 @@
 # Implementation Status
 
-Last updated: 2026-12-22 (Street rides and breakable props)
+Last updated: 2026-12-22 (Twister floor show and quieter selectors)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Twister floor show and quieter selectors (2026-12-22)
+
+- Hover replaces the name with one compact action label. Ordinary units no longer have rings at their feet. The selected crew member has one amber pointer. Attack orders use small red brackets. Tactical weapon range and temporary crew abilities still display in fights.
+- The Titty Twister has 156 interior tiles, a solid L-shaped raised deck with stage lighting and a guest dance floor. [New artwork](../scripts/art/twister.md) covers all five adult performers in three outfits, plus portraits for Nova Starr and Violet Vice. Tap a performer to hear her story or tip $50 and $120 for her next sets.
+- Tap the jukebox to change your crew’s track and lighting. Tap High Low to bet $25 of game cash. Wins double the pot up to $200, ties replay, and closing saves your hand for the session. The stage, performers and stations all use shared map positions.
+- Run `npm run test:club` with the dev server or set `PLAYTEST_URL` for the deployed client. Next play-test priority is crowded combat readability with the quieter markers.
 
 ## Street rides and breakable props (2026-12-22)
 

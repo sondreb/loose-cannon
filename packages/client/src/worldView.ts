@@ -1,5 +1,6 @@
 import {
   aiRoleLabel,
+  CLUB_STATIONS, TWISTER,
   activeTicks,
   TICK_HZ,
   dayPhaseFromTick,
@@ -33,6 +34,7 @@ import { RaidRoom } from "./raidRoom";
 import { RaidEffects } from "./raidEffects";
 import { VaultView } from "./vaultView";
 import { drawRex, loadRex } from "./rexRoom";
+import { Twister } from "./twister";
 import { StreetRides } from "./rides";
 import { Storefronts } from "./storefronts";
 import { Crossfire, CROSSING_WIDTH, WetFooting, warmCrossfire } from "./crossfire";
@@ -45,7 +47,6 @@ import { isoDetailBox, buildingHeight, drawArchitecture, loadArchitecture } from
 import { asphaltColor, asphaltGrit, asphaltNoise, sidewalkColor } from "./asphalt.js";
 import { screenToWorld as isoScreenToWorld, worldToScreen } from "./iso.js";
 import {
-  clubPropTexture,
   DANCER_SPRITE_H,
   loadGameSprites,
   propTexture,
@@ -220,6 +221,7 @@ export class WorldView {
   private mapBuiltFor = "";
   private propState = "";
   private rides = new StreetRides();
+  private twister = new Twister();
   private riding = new Set<string>();
   private cachedFloors: WorldSnapshot["floors"] = [];
   private cachedBlocked: WorldSnapshot["blocked"] = [];
@@ -301,7 +303,7 @@ export class WorldView {
       this.overlayLayer,
     );
     this.mapLayer.addChild(this.tileGfx, this.terrain, this.junctions.floor, this.street.wake);
-    this.buildingLayer.addChild(this.buildingGfx, this.raidRoom.layer, this.crossing.layer);
+    this.buildingLayer.addChild(this.buildingGfx, this.raidRoom.layer, this.crossing.layer, this.twister.layer);
     this.unitSpriteLayer.sortableChildren = true;
     this.entityLayer.addChild(
       this.vault.layer,
@@ -353,6 +355,7 @@ export class WorldView {
         this.streetLights.update(this.lastSnap, this.look, this.time, { x: this.followX, y: this.followY }, this.cachedFloors);
         this.vault.update(this.lastSnap.mission?.vault, this.time, this.zoom, this.combat.reduced);
         this.crossing.update(this.time, this.combat.reduced);
+        this.twister.update(this.lastSnap.you.clubTrack, this.time, this.combat.reduced);
         this.raidRoom.update(this.time, this.combat.reduced);
         this.raidEffects.draw(this.lastSnap, followDt, this.combat.reduced);
         if(!this.entityGfx.visible && !this.lastSnap.mission?.flash) this.raidEffects.floor.visible=false;
@@ -438,6 +441,10 @@ export class WorldView {
     return this.zoom;
   }
 
+  private minZoomNow(): number {
+    return this.lastSnap?.you.clubTrack ? Math.min(MIN_ZOOM,this.app.screen.width/686) : MIN_ZOOM;
+  }
+
   private maxZoomNow(): number {
     const indoors = !!this.lastSnap?.you.insideBuildingId;
     return indoors ? MAX_INTERIOR_ZOOM : MAX_ZOOM;
@@ -446,14 +453,14 @@ export class WorldView {
   /** Wheel and key steps are proportional at every magnification. */
   adjustZoom(delta: number): void {
     this.interiorZoomLocked = this.pinchZoom = false;
-    this.zoomTarget = Math.min(this.maxZoomNow(), Math.max(MIN_ZOOM, this.zoomTarget * Math.exp(delta)));
+    this.zoomTarget = Math.min(this.maxZoomNow(), Math.max(this.minZoomNow(), this.zoomTarget * Math.exp(delta)));
   }
 
   /** Apply pinch input on the next render, atomically with the projection. */
   setZoom(z: number): number {
     this.interiorZoomLocked = false;
     this.pinchZoom = true;
-    return this.zoomTarget = Math.min(this.maxZoomNow(), Math.max(MIN_ZOOM, z));
+    return this.zoomTarget = Math.min(this.maxZoomNow(), Math.max(this.minZoomNow(), z));
   }
 
   resetZoom(): void {
@@ -1008,6 +1015,8 @@ export class WorldView {
       for (let x = bx; x < bx + BLOCK; x++) {
         const type = this.tileType(x, y);
         if (!type || type === "void") continue;
+        // The club interior uses otherwise empty water tiles on the private layer.
+        if (x>=TWISTER.x-1 && x<=TWISTER.x+TWISTER.w && y>=TWISTER.y-1 && y<=TWISTER.y+TWISTER.h) continue;
         if (type === "floor" || type === "bar" || type === "shop" || type === "hospital" || type === "gym") {
           this.drawGroundTile(g, x, y, "parking");
         } else if (x >= QUAY_X && type === "parking") {
@@ -1619,7 +1628,7 @@ export class WorldView {
       this.crossing.show(bounds);
     }
     else if (snap.mission?.instanced) this.raidRoom.show(snap.mission.id, bounds);
-    else if (isTwister) this.drawClubInteriorDecor(bounds);
+    else if (isTwister) this.drawIsoFloorWash(this.buildingGfx, bounds, 0x290f26, 0x190e22, .74, "club_carpet");
     else if (kind === "bar" || /nail|bar/i.test(b.name)) this.drawBarInteriorDecor(bounds);
     else if (kind === "gym" || /temple|gym/i.test(b.name)) this.drawGymInteriorDecor(bounds);
     else if (kind === "hospital" || /doc|stitch/i.test(b.name)) this.drawHospitalInteriorDecor(bounds);
@@ -2234,125 +2243,6 @@ export class WorldView {
   }
 
   /** Exclusive velvet VIP lounge for The Titty Twister. */
-  private drawClubInteriorDecor(bounds: {
-    x0: number;
-    y0: number;
-    x1: number;
-    y1: number;
-  }): void {
-    const g = this.buildingGfx;
-    const pulse = 0.55 + Math.sin(this.time * 2.5) * 0.15;
-
-    // Plush carpet + leather wall strip
-    this.drawIsoFloorWash(g, bounds, 0x2a1020, 0x220c18, 0.65, "club_carpet");
-    this.drawInteriorWallStrip(g, bounds, "velvet", 0x1a0814);
-
-    // Gold runner down the center aisle
-    for (let y = bounds.y0 + 1; y <= bounds.y1 - 1; y++) {
-      const p = worldToScreen((bounds.x0 + bounds.x1) / 2, y);
-      g.ellipse(p.sx, p.sy + 8, 10, 4);
-      g.fill({ color: 0xc9a227, alpha: 0.12 + pulse * 0.05 });
-    }
-
-    // Neon cove lighting along back wall
-    for (let x = bounds.x0; x <= bounds.x1; x += 1) {
-      const a = worldToScreen(x, bounds.y0);
-      g.rect(a.sx - 10, a.sy - 44, 20, 3);
-      g.fill({ color: 0xff40c8, alpha: 0.25 + pulse * 0.2 });
-      g.circle(a.sx, a.sy - 42, 8);
-      g.fill({ color: 0xff40c8, alpha: 0.06 * pulse });
-    }
-    // Magenta side coves
-    for (let y = bounds.y0; y <= bounds.y1; y += 2) {
-      const L = worldToScreen(bounds.x0, y);
-      const R = worldToScreen(bounds.x1, y);
-      g.rect(L.sx - 8, L.sy - 30, 4, 18);
-      g.fill({ color: 0xff2080, alpha: 0.2 * pulse });
-      g.rect(R.sx + 4, R.sy - 30, 4, 18);
-      g.fill({ color: 0x40e0ff, alpha: 0.15 * pulse });
-    }
-
-    // Raised stages + chrome poles
-    const stageSpots = [
-      { x: 40, y: 4.2 },
-      { x: 43.5, y: 4.0 },
-      { x: 46, y: 5.2 },
-    ];
-    for (const s of stageSpots) {
-      const { sx, sy } = worldToScreen(s.x, s.y);
-      void clubPropTexture("stage");
-      g.ellipse(sx, sy + 6, 24, 11);
-      g.fill({ color: 0x000000, alpha: 0.45 });
-      g.ellipse(sx, sy + 4, 20, 9);
-      g.fill({ color: 0x1a0814, alpha: 0.95 });
-      g.ellipse(sx, sy + 4, 20, 9);
-      g.stroke({ color: 0xffd070, width: 1.8, alpha: 0.45 + pulse * 0.25 });
-      g.ellipse(sx, sy + 2, 14, 6);
-      g.fill({ color: 0x3a1830, alpha: 0.7 });
-      // Chrome pole
-      g.rect(sx - 1.5, sy - 48, 3, 52);
-      g.fill({ color: 0xc0c8d8, alpha: 0.9 });
-      g.rect(sx - 0.5, sy - 48, 1, 52);
-      g.fill({ color: 0xffffff, alpha: 0.4 });
-      g.circle(sx, sy - 50, 4);
-      g.fill({ color: 0xff60c0, alpha: 0.55 * pulse });
-      g.circle(sx, sy - 50, 10);
-      g.fill({ color: 0xff40aa, alpha: 0.08 * pulse });
-    }
-
-    // VIP booths — leather + gold
-    for (const spot of [
-      { x: 36.5, y: 6.5 },
-      { x: 38.5, y: 7.2 },
-      { x: 45.5, y: 7.0 },
-    ]) {
-      const { sx, sy } = worldToScreen(spot.x, spot.y);
-      g.ellipse(sx, sy + 4, 18, 8);
-      g.fill({ color: 0x000000, alpha: 0.4 });
-      g.roundRect(sx - 20, sy - 12, 40, 18, 8);
-      g.fill({ color: 0x2a0c18, alpha: 0.95 });
-      g.roundRect(sx - 20, sy - 12, 40, 18, 8);
-      g.stroke({ color: 0xc9a227, width: 1.5, alpha: 0.55 + pulse * 0.15 });
-      // Cushion
-      g.roundRect(sx - 16, sy - 8, 32, 8, 4);
-      g.fill({ color: 0x5a1830, alpha: 0.8 });
-      // Bottle service table
-      g.ellipse(sx, sy - 2, 8, 4);
-      g.fill({ color: 0x1a1018 });
-      g.rect(sx - 1, sy - 10, 2, 6);
-      g.fill({ color: 0x80e0ff, alpha: 0.5 });
-      g.circle(sx, sy - 12, 3);
-      g.fill({ color: 0xffd070, alpha: 0.45 * pulse });
-    }
-
-    // Exclusive bar — marble top + bottles
-    const bar = worldToScreen(36.5, 3.2);
-    g.ellipse(bar.sx, bar.sy + 6, 28, 10);
-    g.fill({ color: 0x000000, alpha: 0.35 });
-    g.roundRect(bar.sx - 30, bar.sy - 8, 60, 16, 3);
-    g.fill({ color: 0x1a1018, alpha: 0.95 });
-    g.roundRect(bar.sx - 28, bar.sy - 10, 56, 5, 2);
-    g.fill({ color: 0xd0c8c0, alpha: 0.7 }); // marble
-    g.roundRect(bar.sx - 30, bar.sy - 8, 60, 16, 3);
-    g.stroke({ color: 0xc9a227, width: 1.2, alpha: 0.5 });
-    for (let i = -3; i <= 3; i++) {
-      g.rect(bar.sx + i * 7 - 1, bar.sy - 22, 2.5, 12);
-      g.fill({
-        color: [0xff60c0, 0x40e0ff, 0xffd070, 0x80ff80][(i + 3) % 4]!,
-        alpha: 0.45,
-      });
-    }
-    g.ellipse(bar.sx, bar.sy + 4, 24, 8);
-    g.fill({ color: 0xff40aa, alpha: 0.1 * pulse });
-
-    // "MEMBERS" neon plaque
-    const plaque = worldToScreen((bounds.x0 + bounds.x1) / 2, bounds.y0 + 0.4);
-    g.roundRect(plaque.sx - 28, plaque.sy - 52, 56, 14, 2);
-    g.fill({ color: 0x0a0810, alpha: 0.9 });
-    g.roundRect(plaque.sx - 26, plaque.sy - 50, 52, 10, 1);
-    g.fill({ color: 0xff40c8, alpha: 0.4 + pulse * 0.2 });
-  }
-
   private drawZoneDivider(g: Graphics): void {
     const y = SAFE_Y_MAX;
     // Iso diagonal: constant world-y → screen runs down-right (not screen-vertical)
@@ -2742,18 +2632,9 @@ export class WorldView {
 
     const pulse = 0.55 + Math.sin(this.time * 6) * 0.3;
 
-    if (this.hover.kind === "unit") {
-      const u = snap.units.find((x) => x.id === this.hover!.id);
-      if (!u) return;
-      const v = this.visuals.get(u.id) ?? u;
-      const { sx, sy } = worldToScreen(v.x, v.y);
-      const mine = u.posseId === snap.you.posseId;
-      const isNpc = u.kind === "npc";
-      const col = mine ? 0xffe080 : isNpc ? 0x60d0ff : 0xff6060;
-      g.ellipse(sx, sy + 6, 19, 9);
-      g.stroke({ color: col, width: 2, alpha: pulse });
-      if (!snap.shootout) this.showHoverTip(sx, sy - 98, `${this.hover.label} — ${this.hover.action}`, col);
-    } else if (this.hover.kind === "building") {
+    // A character already has a single label in drawUnit. Only scenery uses a tooltip.
+    if (this.hover.kind === "unit") return;
+    if (this.hover.kind === "building") {
       const b =
         snap.buildings.find((x) => x.id === this.hover!.id) ??
         (snap.you.insideBuildingId === this.hover!.id ? this.getInteriorBuilding(snap) : null);
@@ -2909,6 +2790,10 @@ export class WorldView {
     const color = posse?.color ?? 0xaaaaaa;
     const mine = u.posseId === snap.you.posseId;
     const marked = u.id === snap.mission?.targetUnitId;
+    const targeted = !mine && u.id === snap.you.orders?.targetId;
+    const selected = mine && u.id === snap.you.selectedUnitId;
+    const hover = this.hover?.kind==="unit" && this.hover.id===u.id && !snap.dialogue ? this.hover : null;
+    const focusName = hover ? u.name + (selected || snap.shootout ? "" : " · "+hover.action) : null;
     const bulk = armorBulk(u.armor);
     const threat = threatPips(u);
     const isNpc = u.kind === "npc";
@@ -2922,7 +2807,8 @@ export class WorldView {
     const sway = walk.swayX;
     const flip = facingFlip(vis.facing);
     const lean = facingLean(vis.facing, vis.moving && !isDancer) + (isDancer ? 0 : walk.rock);
-    const { sx, sy: baseSy } = worldToScreen(vis.x, vis.y);
+    const { sx, sy: floorY } = worldToScreen(vis.x, vis.y);
+    const baseSy = floorY - (isDancer ? TWISTER.rise+6 : 0);
     const sy = baseSy + bob;
 
     // Contact shadows stay visible when the player hides the HUD.
@@ -2977,48 +2863,23 @@ export class WorldView {
         this.labels.addChild(lab);
       }
       lab.visible = true;
-      lab.text = u.name;
-      lab.style.fill = silCol;
+      lab.text = focusName ?? u.name;
+      lab.style.fill = hover ? 0xfff2d2 : selected ? 0xffcc33 : silCol;
       lab.x = sx - lab.width / 2;
       lab.y = baseSy - 36;
       used.add(u.id);
       return;
     }
 
-    // Team / threat rings under feet (aligned with contact shadow)
-    if (isNpc && !mine && !isDancer) {
-      g.ellipse(sx, baseSy + 5, 14, 6);
-      g.stroke({ color: 0x60e0ff, width: 1.2, alpha: 0.35 + Math.sin(this.time * 3 + u.x) * 0.1 });
-    }
-    if (isDancer) {
-      // Pink stage glow under dancers
-      const glow = 0.25 + Math.sin(this.time * 3 + u.x * 2) * 0.1;
-      g.ellipse(sx, baseSy + 6, 15, 5);
-      g.fill({ color: 0xff40aa, alpha: glow });
-      g.circle(sx, baseSy + 5, 14);
-      g.stroke({ color: 0xff60c0, width: 1.2, alpha: 0.45 + glow });
-    }
-    if (!mine && !isNpc && (marked || snap.shootout || posse?.hostile || threat >= 2)) {
-      if (snap.shootout || marked || snap.mission?.instanced && posse?.hostile) {
-        const radius = 19 + (this.combat.reduced ? 0 : Math.sin(this.time * 5) * 2);
-        g.ellipse(sx, baseSy + 6, radius, radius * .45).fill({ color: 0xf71330, alpha: .25 });
-        g.ellipse(sx, baseSy + 6, radius, radius * .45).stroke({ color: 0xff5447, width: 2 });
-        if (marked) {
-          for (const side of [-1,1]) {
-            const x = sx+side*25;
-            g.poly([x,baseSy+5,x+side*9,baseSy-2,x+side*9,baseSy+12])
-              .fill(0xffcb49).stroke({color:0x160a0a,width:1.8});
-          }
-        }
-      } else {
-        g.circle(sx, baseSy + 5, 14);
-        g.stroke({ color: 0xff4060, width: 1.4, alpha: 0.4 });
+    // Reserve brackets for the current attack order. Names carry ordinary hover and affiliation.
+    if (targeted) {
+      for (const side of [-1,1]) {
+        const x=sx+side*20;
+        g.moveTo(x,baseSy-22).lineTo(x-side*5,baseSy-16).lineTo(x,baseSy-10)
+          .stroke({color:0xff4b48,width:2.5});
       }
     }
     if (mine) {
-      const selected = u.id === snap.you.selectedUnitId;
-      g.ellipse(sx, baseSy + 6, selected ? 16 : 12, selected ? 7 : 5);
-      g.stroke({ color: selected ? 0xffcc33 : 0xffe080, width: selected ? 1.8 : 1.2, alpha: selected ? .92 : .46 });
       const orders = snap.you.orders;
       if (orders?.engaged && !u.incapacitated) {
         const time = this.combat.reduced ? 0 : this.time;
@@ -3092,15 +2953,16 @@ export class WorldView {
       }
       if (spr.texture !== tex) spr.texture = tex;
       spr.anchor.set(0.5, modelTex ? MODEL_UNIT_ANCHOR_Y : 0.98);
-      const targetH = modelTex ? (snap.shootout || this.crossing.layer.visible ? 94 : MODEL_UNIT_SPRITE_H) : isDancer ? DANCER_SPRITE_H : UNIT_SPRITE_H;
+      const targetH = modelTex ? (snap.shootout || this.crossing.layer.visible ? 94 : MODEL_UNIT_SPRITE_H)
+        : isDancer ? DANCER_SPRITE_H + (u.revealStage===2 ? 7 : 0) : UNIT_SPRITE_H;
       const scale = targetH / Math.max(1, tex.height);
-      // Dancers: slight idle sway / hip roll (keep feet planted — no walk bob)
-      const danceSway = isDancer ? Math.sin(this.time * 2.8 + u.x) * 2.2 : 0;
+      const step = this.combat.reduced ? 0 : this.time*(snap.you.clubTrack==="action" ? 4.2 : snap.you.clubTrack==="sunset" ? 2.4 : 3.3);
+      const dance = isDancer && step ? Math.sin(step + vis.x*1.2 + vis.y*.8) : 0;
       const sxMul = isDancer ? 1 : walk.scaleX;
       const syMul = isDancer ? 1 : walk.scaleY;
       spr.scale.set(modelTex ? scale : flip * scale * sxMul, modelTex ? scale : scale * syMul);
-      spr.rotation = modelTex ? 0 : isDancer ? Math.sin(this.time * 2.8 + u.x) * 0.04 : lean * flip;
-      spr.x = sx + (modelTex ? 0 : isDancer ? danceSway : sway);
+      spr.rotation = modelTex ? 0 : isDancer ? dance*.045 : lean * flip;
+      spr.x = sx + (modelTex || isDancer ? 0 : sway);
       // Plant feet on the iso ground point (shadow sits just under)
       // Mild bob on body only — full bob floats sprites off the street
       spr.y = baseSy + 7 + (modelTex || isDancer ? 0 : bob * 0.45);
@@ -3109,7 +2971,7 @@ export class WorldView {
       // Team tint: posse color wash (keep readable) × day/district atmosphere
       const lightTint = this.look.entityTint;
       if (mine) spr.tint = mulTint(0xffffff, lightTint);
-      else if (isDancer) spr.tint = mulTint(0xffffff, lightTint);
+      else if (isDancer) spr.tint = 0xffffff;
       else if (isNpc) spr.tint = mulTint(0xe8f4ff, lightTint);
       else if (posse?.hostile) spr.tint = mulTint(0xffd0d0, lightTint);
       else spr.tint = mulTint(0xffffff, lightTint);
@@ -3117,7 +2979,7 @@ export class WorldView {
       if(modelTex)this.wetFooting.reflect(spr, this.crossing.layer.visible ? 1 : this.look.wet);
       if (u.incapacitated) spr.tint = 0x99767b;
       // The baked model contains transparent headroom. Anchor the gauges to the figure.
-      bh = targetH * (modelTex ? .5 : .85);
+      bh = targetH * (modelTex ? .5 : isDancer ? .92 : .85);
       used.add(u.id);
     } else {
       // Hide any stale sprite
@@ -3238,14 +3100,14 @@ export class WorldView {
     } else if (attachment) attachment.visible = false;
 
     // Threat pips / HP / labels (shared)
-    if (threat > 0 && !isNpc && !snap.shootout) {
+    if (threat > 0 && !mine && !isNpc && !snap.shootout) {
       for (let i = 0; i < threat; i++) {
         g.rect(sx - threat * 3 + i * 6, sy - bh - 14, 4, 3);
         g.fill({ color: i < 3 ? 0x60c080 : 0xffcc33 });
       }
     }
 
-    if (snap.shootout || snap.mission?.instanced || u.health < u.maxHealth || posse?.hostile) {
+    if (snap.shootout || snap.mission?.instanced || posse?.hostile || (u.health < u.maxHealth && (!mine || !snap.you.inSafeZone || hover))) {
       const hp = Math.max(0, Math.min(1, u.health / u.maxHealth));
       const bar = sy-bh-19;
       const tint = mine ? hp < .26 ? 0xffaa3a : 0x59ecae : 0xff5350;
@@ -3255,8 +3117,8 @@ export class WorldView {
     }
 
     // Indoors: hide own-posse name tags — small rooms get unreadable with 4 labels
-    const hideOwnNameIndoors = mine && !!snap.you.insideBuildingId && !u.incapacitated;
-    const name = u.incapacitated ? "✚ DOWN" : snap.shootout ? u.name : u.name.replace(/^The /, "").split(" ")[0] ?? u.name;
+    const hideOwnNameIndoors = mine && !!snap.you.insideBuildingId && !u.incapacitated && !hover;
+    const name = u.incapacitated ? "✚ DOWN" : focusName ?? (snap.shootout ? u.name : u.name.replace(/^The /, "").split(" ")[0] ?? u.name);
     let lab = this.labelPool.get(u.id);
     if (!lab) {
       lab = new Text({
@@ -3278,10 +3140,15 @@ export class WorldView {
     } else {
       lab.visible = true;
       if (lab.text !== name) lab.text = name;
-      lab.style.fill = u.incapacitated ? 0xff6f5d : marked ? 0xffcf49 : mine ? 0xffe080 : isNpc ? 0x90d8ff : snap.shootout || threat >= 3 ? 0xffa0a0 : 0xe8e8e8;
-      lab.scale.set((snap.shootout || snap.mission?.instanced) ? Math.max(1,Math.min(1.23,1/this.zoom)) : 1);
+      lab.style.fill = u.incapacitated ? 0xff6f5d : hover ? 0xfff1c9 : marked ? 0xffcf49
+        : mine ? 0xffe080 : isDancer ? 0xffefcf : isNpc ? 0x90d8ff
+        : snap.shootout || targeted || posse?.hostile || threat>=3 ? 0xffa0a0 : 0xe8e8e8;
+      lab.scale.set((snap.you.clubTrack || snap.shootout || snap.mission?.instanced) ? Math.max(1,Math.min(snap.you.clubTrack ? 1.64 : 1.25,1/this.zoom)) : 1);
       lab.x = sx - lab.width / 2;
-      lab.y = sy - bh - 18 - lab.height;
+      lab.y = sy - bh - (isDancer ? 6 : 18) - lab.height;
+      if (hover) {
+        g.roundRect(lab.x-5,lab.y-1,lab.width+10,lab.height+2,4).fill({color:0x090912,alpha:.86});
+      }
       used.add(u.id);
     }
 
@@ -3335,13 +3202,13 @@ export class WorldView {
       used.add(gid);
     }
 
-    if (mine && u.id === snap.you.selectedUnitId) {
-      const top = hideOwnNameIndoors ? sy-bh-21 : lab.y;
+    if (selected) {
+      const top = hideOwnNameIndoors ? sy-bh-8 : lab.y-2;
       g.moveTo(sx, top);
       g.lineTo(sx - 5, top - 7);
       g.lineTo(sx + 5, top - 7);
       g.closePath();
-      g.fill({ color: 0xffcc33 });
+      g.fill({ color: 0xffcc33 }).stroke({color:0x21171a,width:1.3});
     }
   }
 
@@ -3464,6 +3331,12 @@ export class WorldView {
   private interiorFit(bounds: { x0: number; y0: number; x1: number; y1: number }): number {
     const span = bounds.x1 - bounds.x0 + bounds.y1 - bounds.y0 + 2;
     const mobile = this.app.screen.width <= 900;
+    if(this.lastSnap?.you.insideBuildingId==="club_neon") {
+      const {width,height}=this.app.screen;
+      // Keep the bar and the entire jukebox tappable at opposite sides on a phone.
+      if (width < 520) return Math.min(.77, width/686);
+      return Math.max(MIN_ZOOM, Math.min(1.65, (width-(mobile?15:300))/825, (height-118)/586));
+    }
     if(this.lastSnap?.mission?.id==="neon_crossfire") {
       const {width,height}=this.app.screen;
       const fit=Math.max(width/CROSSING_WIDTH, height/(CROSSING_WIDTH*.5));
@@ -3502,7 +3375,8 @@ export class WorldView {
     let x = this.followX, y = this.followY;
     if (bounds) {
       if (this.interiorZoomLocked) this.zoomTarget = this.interiorFit(bounds);
-      const weight = snap?.shootout || snap?.mission?.instanced ? 1 : .72;
+      const weight = snap?.you.clubTrack ? (this.interiorZoomLocked ? 1 : .34)
+        : snap?.shootout || snap?.mission?.instanced ? 1 : .72;
       x += ((bounds.x0 + bounds.x1 + 1) / 2 - x) * weight;
       y += ((bounds.y0 + bounds.y1 + 1) / 2 - y) * weight;
     }
@@ -3517,7 +3391,7 @@ export class WorldView {
     this.root.scale.set(this.zoom);
     const crossing = snap?.mission?.id==="neon_crossfire";
     this.root.x = w / 2 + (indoors && w > 900 && !crossing ? 95 : 0) - this.focusX * this.zoom;
-    const lift = crossing ? 9*this.zoom : snap?.shootout ? 48 * this.zoom - (w <= 900 ? 16 : 0) : snap?.mission?.instanced ? (snap.mission.vault ? 39 : 51)*this.zoom + (w <= 500 && h >= 720 ? 20 : 0) : 0;
+    const lift = snap?.you.clubTrack ? (w>720 ? 70 : 18)*this.zoom : crossing ? 9*this.zoom : snap?.shootout ? 48 * this.zoom - (w <= 900 ? 16 : 0) : snap?.mission?.instanced ? (snap.mission.vault ? 39 : 51)*this.zoom + (w <= 500 && h >= 720 ? 20 : 0) : 0;
     this.root.y = h / 2 + lift - this.focusY * this.zoom;
 
     if (this.viewportW !== w || this.viewportH !== h ||
@@ -3562,12 +3436,31 @@ export class WorldView {
     return id;
   }
 
+  pickStation(clientX:number, clientY:number) {
+    if (!this.lastSnap?.you.clubTrack) return;
+    const point=this.screenToWorld(clientX,clientY);
+    const {sx,sy}=worldToScreen(point.x,point.y);
+    return CLUB_STATIONS.find((s,i)=>{
+      const p=worldToScreen(s.x,s.y);
+      return Math.abs(sx-p.sx)<(i ? 45 : 28) && sy>p.sy-88 && sy<p.sy+12;
+    });
+  }
+
   pickUnit(clientX: number, clientY: number, radius = 1.35): string | null {
     const snap = this.lastSnap;
     if (!snap) return null;
     const w = this.screenToWorld(clientX, clientY);
     let best: UnitPublic | null = null;
     let bestD = radius;
+    if (snap.you.clubTrack) {
+      const point=worldToScreen(w.x,w.y);
+      for (const u of snap.units) {
+        if (!u.dancerKey) continue;
+        const p=worldToScreen(u.x,u.y);
+        const z=p.sy-TWISTER.rise-point.sy;
+        if (Math.abs(point.sx-p.sx)<Math.max(25,17/this.zoom) && z>=-11 && z<=DANCER_SPRITE_H+23) return u.id;
+      }
+    }
     for (const u of snap.units) {
       if (!u.alive || (this.riding.has(u.posseId) && !u.ride)) continue;
       const v = this.visuals.get(u.id) ?? u;
@@ -3685,6 +3578,10 @@ export class WorldView {
     return best;
   }
 
+  clearHover(): void {
+    this.hover=null;
+  }
+
   /** Update hover target from pointer; returns cursor CSS hint. */
   updateHover(clientX: number, clientY: number, offerRex = false): string {
     const snap = this.lastSnap;
@@ -3697,7 +3594,7 @@ export class WorldView {
       return "default";
     }
 
-    if ((offerRex && this.pickRex(clientX, clientY)) || this.pickTraffic(clientX, clientY)) {
+    if ((offerRex && this.pickRex(clientX, clientY)) || this.pickTraffic(clientX, clientY) || this.pickStation(clientX,clientY)) {
       this.hover = null;
       return "pointer";
     }
@@ -3710,7 +3607,7 @@ export class WorldView {
           return "pointer";
         }
         if (u.kind === "npc") {
-          this.hover = { kind: "unit", id: u.id, label: u.name, action: "Talk / Recruit" };
+          this.hover = { kind: "unit", id: u.id, label: u.name, action: u.dancerKey ? "Meet" : u.npcRole === "thug" ? "Recruit" : "Talk" };
           return "pointer";
         }
         // Rival / other player
@@ -3720,7 +3617,7 @@ export class WorldView {
           kind: "unit",
           id: u.id,
           label: u.name,
-          action: ally ? "Party" : inSafe ? "Rival (safe — no fire)" : u.kind.startsWith("ai_") ? "Fire" : "RMB Attack",
+          action: ally ? "Party" : inSafe ? "Safe zone" : u.kind.startsWith("ai_") ? "Fire" : "RMB Attack",
         };
         return ally || inSafe ? "help" : "crosshair";
       }

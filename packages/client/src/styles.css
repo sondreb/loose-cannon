@@ -5167,3 +5167,24 @@ body:has(.tutorial-hud:not(.hidden)) .mission-hud:not(.hidden) {
 @media (prefers-reduced-motion: reduce) {
   .login-cta, .posse-card { transition: none; }
 }
+
+#game.at-twister #tutorialHud { display:none; }
+#game.at-twister #dialogueModal .dialogue-card:not(.has-portrait) {
+  background: radial-gradient(ellipse at top, #392035, #140e19 75%);
+  border: 1px solid #bd875d;
+}
+#game.at-twister #dlgChoices button[data-choice="take"] { color:#84ffd0; }
+#game.at-twister #dlgChoices button[data-choice="tip_dancer"] {
+  background: linear-gradient(110deg,#962350,#58204b);
+  border-color:#ff83bf;
+}
+@media (max-width: 900px) {
+  #game.at-twister #notifyToasts, #game.at-twister #eventLog:not(.pinned) {
+    top:auto; bottom:calc(145px + env(safe-area-inset-bottom)); max-height:min(9vh,58px);
+  }
+  #game.at-twister #eventLog:not(.pinned),
+  #game.at-twister #eventLog:not(.pinned) * { pointer-events:none; }
+  @media (max-height:640px) {
+    #game.at-twister #eventLog:not(.pinned) { display:none; }
+  }
+}

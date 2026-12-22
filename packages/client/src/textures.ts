@@ -24,6 +24,7 @@ const URLS: Record<string, string> = {
   shop: "/art/city/shop.webp",
   clinic: "/art/city/clinic.webp",
   velvet: "/art/city/velvet.webp",
+  lounge: "/art/club/show/lounge.webp",
   debris: "/art/textures/debris.jpg",
   brick: "/art/textures/brick.jpg",
   roof: "/art/city/roof.webp",

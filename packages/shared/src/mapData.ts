@@ -1,3 +1,4 @@
+import { DANCERS, TWISTER, onStage } from "./club.js";
 import type { TileType } from "./protocol.js";
 
 export type BuildingKind =
@@ -86,7 +87,7 @@ export interface WorldMapDef {
       | "icehand";
     buildingId?: string;
     /** Gentleman's club dancer art variant */
-    dancerKey?: "a" | "b" | "c";
+    dancerKey?: typeof DANCERS[number]["key"];
   }>;
   aiPosseSpawns: Array<{
     id: string;
@@ -286,13 +287,14 @@ export function createSkidrowMap(): WorldMapDef {
   rect(tiles, 23, 83, 31, 87, "floor");
   tiles[82][27] = "door";
 
-  // The Titty Twister (gentleman's club) — larger lounge floor
-  rect(tiles, 34, 1, 48, 9, "floor");
-  outline(tiles, 34, 1, 48, 9, "wall");
-  rect(tiles, 35, 2, 47, 8, "floor");
-  tiles[9][41] = "door";
-  tiles[3][36] = "bar";
-  tiles[3][37] = "bar";
+  const club = TWISTER;
+  const right = club.x+club.w, bottom = club.y+club.h;
+  outline(tiles, club.x-1, club.y-1, right, bottom, "wall");
+  for (let x=0; x<club.w; x++) for (let y=0; y<club.h; y++) {
+    tiles[club.y+y]![club.x+x] = onStage(x,y) ? "wall" : "floor";
+  }
+  tiles[bottom]![club.x+6] = "door";
+  tiles[club.y+10]![club.x+2] = "bar";
 
   // Garage
   rect(tiles, 46, 82, 56, 88, "floor");
@@ -509,17 +511,17 @@ export function createSkidrowMap(): WorldMapDef {
       ex1: 102,
       ey1: 36,
       stories: 3,
-      ix0: 35,
-      iy0: 2,
-      ix1: 47,
-      iy1: 8,
-      spawnX: 41,
-      spawnY: 7,
-      exitX: 41,
-      exitY: 9,
+      ix0: club.x,
+      iy0: club.y,
+      ix1: right-1,
+      iy1: bottom-1,
+      spawnX: club.x+6,
+      spawnY: bottom-2,
+      exitX: club.x+6,
+      exitY: bottom,
       exteriorSpawnX: 96,
       exteriorSpawnY: 27,
-      blurb: "Gentlemen's club · tip the talent",
+      blurb: "Five floor shows · High Low · jukebox",
       wallColor: 0x2a1020,
       roofColor: 0x100810,
       accentColor: 0xff40aa,
@@ -764,37 +766,13 @@ export function createSkidrowMap(): WorldMapDef {
       { id: "npc_frost", name: "Frost Ida", x: 85, y: 85, role: "icehand", buildingId: "coldstore" },
       { id: "npc_gun", name: "Caliber Kate", x: 74, y: 85, role: "dealer", buildingId: "shop_gun" },
       { id: "npc_booze", name: "Bottle Bob", x: 86, y: 3, role: "dealer", buildingId: "shop_liquor" },
-      { id: "npc_club", name: "Venus Static", x: 36.5, y: 3.2, role: "bartender", buildingId: "club_neon" },
+      { id: "npc_club", name: "Venus Static", x: club.x+2.5, y: club.y+10.7, role: "bartender", buildingId: "club_neon" },
       // Outdoor fence hustle (no shop building — dialogue deals only)
       { id: "npc_fence", name: "Fence Frankie", x: 36, y: 20, role: "dealer" },
-      // The Titty Twister — stage talent (tip for progressive reveal)
-      {
-        id: "npc_dancer_a",
-        name: "Cherry Bomb",
-        x: 40,
-        y: 4.5,
-        role: "dancer",
-        buildingId: "club_neon",
-        dancerKey: "a",
-      },
-      {
-        id: "npc_dancer_b",
-        name: "Sable Sin",
-        x: 43.5,
-        y: 4.2,
-        role: "dancer",
-        buildingId: "club_neon",
-        dancerKey: "b",
-      },
-      {
-        id: "npc_dancer_c",
-        name: "Lola Cash",
-        x: 46,
-        y: 5.5,
-        role: "dancer",
-        buildingId: "club_neon",
-        dancerKey: "c",
-      },
+      ...DANCERS.map(d => ({
+        id: "npc_dancer_"+d.key, name:d.name, dancerKey:d.key,
+        x:club.x+d.x, y:club.y+d.y, role:"dancer" as const, buildingId:"club_neon",
+      })),
       // Recruitable street meat — SAFE DOWNTOWN only (y well below SAFE_Y_MAX≈38).
       // Never place hireables in the war zone; deep-war specials are mission NPCs / AI gangs.
       // Walkable road/sidewalk/grass; clear of phone1(28,22) / fence(36,20) / mail1(46,18).

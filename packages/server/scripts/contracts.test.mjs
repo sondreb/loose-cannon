@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { GameWorld } from "../src/game.ts";
-import { FLASH, TICK_HZ, listMissionOffers, TRAFFIC, trafficX } from "@loose-cannon/shared";
+import { CLUB_STATIONS, DANCERS, TWISTER, FLASH, TICK_HZ, listMissionOffers, TRAFFIC, trafficX } from "@loose-cannon/shared";
 
 function player(world = new GameWorld("contract-test"), name = "Contract Boss") {
   const messages = [];
@@ -872,4 +872,66 @@ test("Lights Out requires a stunned takedown after catching two, pays once on ex
     p.send({type:"intent.exit"});
     assert.equal(p.posse.cash, cash + result.totalCash);
   }
+});
+
+test("Twister stage keeps guests below the five artists and tips are personal", () => {
+  const p=player(), q=player(p.world,"Other guest");
+  for(const guest of [p,q]) p.world.enterBuilding(guest.posse,"club_neon",guest.session);
+  const boss=p.world.leader(p.posse);
+  const choice=choiceId=>p.send({type:"dialogue.choice",choiceId});
+  assert.equal(DANCERS.length,5);
+  for(const artist of DANCERS) {
+    const targetUnitId="npc_dancer_"+artist.key;
+    const dancer=p.world.units.get(targetUnitId);
+    assert.ok(artist.age>=18);
+    assert.equal(p.world.canWalk(dancer.x,dancer.y,"club_neon"),false);
+    boss.x=Math.max(TWISTER.x+3.5,dancer.x);
+    boss.y=Math.max(TWISTER.y+3.5,dancer.y);
+    assert.equal(p.world.canWalk(boss.x,boss.y,"club_neon"),true);
+    p.send({type:"intent.interact",targetUnitId});
+    assert.equal(p.posse.dialogue.dancerKey,artist.key);
+    const before=p.posse.cash;
+    choice("story_dancer");
+    assert.ok(p.posse.dialogue.text.includes(artist.story));
+    choice("tip_dancer");choice("tip_dancer");choice("tip_dancer");
+    assert.equal(p.posse.cash,before-170);
+    assert.equal(p.posse.dialogue.revealStage,2);
+    assert.equal(q.world.buildSnapshot(q.session).units.find(u=>u.id===targetUnitId).revealStage,0);
+    choice("bye");
+  }
+});
+
+test("club activities validate proximity, preserve bets and only pay a pot once", t => {
+  const p=player(),q=player(p.world,"Guest");
+  const boss=p.world.leader(p.posse);
+  const [box,table]=CLUB_STATIONS;
+  const choice=choiceId=>p.send({type:"dialogue.choice",choiceId});
+  const use=station=>p.send({type:"intent.interact",propId:station.id});
+  const visit=station=>{boss.x=station.x;boss.y=station.y;use(station);};
+  use(table);
+  assert.equal(p.posse.dialogue,null);
+  for(const guest of [p,q]) p.world.enterBuilding(guest.posse,"club_neon",guest.session);
+  use(box);
+  assert.equal(p.posse.dialogue,null);
+  visit(box);choice("action");choice("invalid");
+  assert.equal(p.world.buildSnapshot(p.session).you.clubTrack,"action");
+  assert.equal(p.world.buildSnapshot(q.session).you.clubTrack,"neon");
+  choice("bye");
+  visit(table);
+  const cash=p.posse.cash;
+  const random=t.mock.method(Math,"random",()=>.15);
+  choice("deal");choice("deal");choice("take");
+  assert.equal(p.posse.cash,cash-25);
+  const first=p.posse.hand.card;
+  choice("higher");
+  assert.equal(p.posse.hand.wins,0,"tie replays");
+  choice("bye");visit(table);
+  assert.equal(p.posse.hand.card,first);
+  boss.x-=5;
+  random.mock.mockImplementation(()=>.9);
+  choice("higher");
+  assert.equal(p.posse.hand.wins,0,"cannot play remotely");
+  boss.x+=5;choice("higher");choice("take");choice("take");choice("deal");
+  assert.equal(p.posse.cash,cash+25);
+  assert.equal(p.posse.hand,undefined);
 });

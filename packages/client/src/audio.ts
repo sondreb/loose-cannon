@@ -517,6 +517,7 @@ export class MusicBus {
     inSafeZone: boolean;
     instancedMission: boolean;
     shootout?: boolean;
+    clubTrack?: import("@loose-cannon/shared").ClubTrack;
     combatFx: boolean;
     districtId?: string;
     dialogue?: boolean;
@@ -529,7 +530,9 @@ export class MusicBus {
     if (state.combatFx) this.noteCombatActivity();
     const action = this.isActionHeld() || !state.inSafeZone || state.instancedMission;
     const district = state.districtId;
-    if (state.shootout) {
+    if (state.clubTrack) {
+      this.setGameMood(state.clubTrack);
+    } else if (state.shootout) {
       // The Rex keeps its arrangement through the countdown and intermissions.
       this.setGameMood("repo");
     } else if (action) {

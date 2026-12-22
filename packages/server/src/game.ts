@@ -1,4 +1,6 @@
+import { highLow, jukebox, type ClubPlayer } from "./club.js";
 import {
+  CLUB_STATIONS, CLUB_TRACKS, DANCERS, type ClubTrack,
   ARMORS,
   CHAT_RANGE,
   COMBAT,
@@ -317,7 +319,7 @@ function armorScore(a: ArmorId): number {
 
 const STARTER_WEAPONS: WeaponId[] = ["pipe", "pistol", "tommy"];
 
-interface Posse {
+interface Posse extends ClubPlayer {
   /** One contract per named recruit in this crew's lifetime, even after a wipe. */
   signed?: Recruit["id"][];
   id: string;
@@ -3317,6 +3319,15 @@ export class GameWorld {
     const leader = this.leader(posse);
     if (!leader || !leader.alive) return;
 
+    if (posse.insideBuildingId === "club_neon" && !targetUnitId && !leader.incapacitated) {
+      const station = CLUB_STATIONS.find(p => (propId === undefined || p.id===propId) &&
+        dist(leader.x,leader.y,p.x,p.y) <= INTERACT_RANGE+.4);
+      if (station) {
+        this.cmdStop(posse);
+        posse.dialogue = station.id==="club_cards" ? highLow(posse,this.tick) : jukebox(posse);
+        return;
+      }
+    }
     if (propId !== undefined) {
       if (posse.insideBuildingId || leader.incapacitated || posse.dialogue || posse.shop || posse.jobBoard || posse.stashOpen) return;
       const car = TRAFFIC.find(c => c.id === propId);
@@ -4766,32 +4777,17 @@ export class GameWorld {
     if (role === "dancer") {
       const stage = playerPosse?.dancerStages[npc.id] ?? 0;
       const tip = dancerTipCost(stage);
-      const stageBlurb =
-        stage <= 0
-          ? "She's in a glamorous stage dress — smiling like your wallet already said yes."
-          : stage === 1
-            ? "Outfit's getting thinner. The room feels warmer."
-            : "Almost nothing left but attitude, heels, and neon. The house still wants more tips… for the memory.";
-      const tipLabel =
-        tip == null
-          ? "She's as undressed as the stage allows."
-          : `Tip her. Reveal more. ($${tip})`;
+      const artist = DANCERS.find(d => d.key===npc.dancerKey)!;
       return {
-        npcId: npc.id,
-        npcName: npc.name,
-        text: `${npc.name} rolls her hips on the edge of the stage. ${stageBlurb} "Tip sweet, sugar. Clothes are optional. Cash isn't."`,
+        npcId: npc.id, npcName: npc.name,
+        text: `“${artist.intro}”`,
         voiceLineId,
-        gender: "female",
-        dancerKey: npc.dancerKey,
-        revealStage: stage,
+        gender: "female", dancerKey: npc.dancerKey, revealStage: stage,
         choices: [
-          {
-            id: "tip_dancer",
-            label: tipLabel,
-            tone: "business",
-          },
-          { id: "flirt_dancer", label: "You're killing me.", tone: "smooth" },
-          { id: "bye", label: "Maybe later.", tone: "smooth" },
+          ...(tip==null ? [] : [{ id:"tip_dancer", label:`Tip for the ${stage ? "finale" : "second set"} · $${tip}`, tone:"business" as const }]),
+          { id:"story_dancer", label:"How did you end up here?", tone:"smooth" },
+          { id:"flirt_dancer", label:"You're killing me.", tone:"smooth" },
+          { id:"bye", label:"Enjoy the show.", tone:"smooth" },
         ],
       };
     }
@@ -4867,12 +4863,37 @@ export class GameWorld {
 
   private cmdDialogueChoice(session: CharacterSession, posse: Posse, choiceId: string): void {
     const d = posse.dialogue;
-    if (!d) return;
+    if (!d || typeof choiceId!=="string") return;
     const npc = this.units.get(d.npcId);
 
     if (choiceId === "bye") {
       posse.dialogue = null;
       return;
+    }
+
+    const station = CLUB_STATIONS.find(s => s.id===d.npcId);
+    if (station) {
+      const boss = this.leader(posse);
+      if (posse.insideBuildingId!=="club_neon" || !boss?.alive || boss.incapacitated ||
+          dist(boss.x,boss.y,station.x,station.y)>INTERACT_RANGE+.4 ||
+          !d.choices.some(c=>c.id===choiceId)) return;
+      if (station.id==="club_cards") posse.dialogue = highLow(posse,this.tick,choiceId);
+      else if (Object.hasOwn(CLUB_TRACKS,choiceId)) {
+        posse.clubTrack = choiceId as ClubTrack;
+        posse.dialogue = jukebox(posse);
+      }
+      return;
+    }
+    if (npc?.npcRole==="dancer" || choiceId.endsWith("_dancer")) {
+      const boss = this.leader(posse);
+      if (!npc?.dancerKey || npc.npcRole!=="dancer" || posse.insideBuildingId!=="club_neon" ||
+          !boss?.alive || boss.incapacitated || dist(boss.x,boss.y,npc.x,npc.y)>INTERACT_RANGE+.55 ||
+          !d.choices.some(c=>c.id===choiceId)) return;
+      if (choiceId==="story_dancer") {
+        d.text = "“"+DANCERS.find(a=>a.key===npc.dancerKey)!.story+"”";
+        this.setDialogueVoice(d,undefined);
+        return;
+      }
     }
 
     if (d.npcId.startsWith("wire_")) {
@@ -4896,14 +4917,7 @@ export class GameWorld {
     if (choiceId === "tip_dancer" && npc) {
       const stage = posse.dancerStages[npc.id] ?? 0;
       const cost = dancerTipCost(stage);
-      if (cost == null) {
-        const line = "dancer_tip_max";
-        d.text = `${npc.name} blows a kiss, almost wearing nothing but confidence. "That's the floor show, daddy. Anything else is a fairy tale."`;
-        this.setDialogueVoice(d, line);
-        session.conn?.send({ type: "voice.play", lineId: line });
-        this.log(session, `${npc.name}: max reveal. Your wallet is lighter; your memory is not.`);
-        return;
-      }
+      if (cost == null) return;
       if (posse.cash < cost) {
         const line = "dancer_broke";
         d.text = `${npc.name} tugs a strap back up and smirks. "Empty pockets? Cute. Come back when you can afford the view."`;
@@ -4916,27 +4930,15 @@ export class GameWorld {
       const next = Math.min(DANCER_MAX_STAGE, stage + 1);
       posse.dancerStages[npc.id] = next;
       const line = next >= DANCER_MAX_STAGE ? "dancer_tip_max" : next === 1 ? "dancer_tip_1" : "dancer_tip_2";
-      const look =
-        next === 1
-          ? "She peels the dress like a promise — crop top, tiny shorts, way more skin."
-          : "Micro bikini, neon sweat, and a smile that bills interest. The stage is hers.";
+      const look = next===1 ? "The lights dip. She comes back in sequins and fringe."
+        : "A shower of gold catches her costume as she takes the spotlight for the finale.";
       d.text = `${npc.name} takes the cash with two fingers and a wicked grin. ${look}`;
       d.revealStage = next;
       d.dancerKey = npc.dancerKey;
       d.gender = "female";
       this.setDialogueVoice(d, line);
       session.conn?.send({ type: "voice.play", lineId: line });
-      // Refresh choices for next tip
-      const tip = dancerTipCost(next);
-      d.choices = [
-        {
-          id: "tip_dancer",
-          label: tip == null ? "She's as undressed as the stage allows." : `Tip her. Reveal more. ($${tip})`,
-          tone: "business",
-        },
-        { id: "flirt_dancer", label: "You're killing me.", tone: "smooth" },
-        { id: "bye", label: "I need air.", tone: "smooth" },
-      ];
+      d.choices = this.buildDialogue(npc,posse).choices;
       this.log(session, `Tipped ${npc.name} $${cost}. Reveal stage ${next}/${DANCER_MAX_STAGE}.`);
       return;
     }
@@ -7897,6 +7899,7 @@ export class GameWorld {
         characterId: session.characterId,
         posseId: session.posseId,
         wire: session.wire,
+        clubTrack: posse.insideBuildingId==="club_neon" ? posse.clubTrack ?? "neon" : undefined,
         autoUpgrade: !!posse.autoUpgrade,
         orders: posse.orders && {
           ...posse.orders,

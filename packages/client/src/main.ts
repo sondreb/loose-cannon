@@ -1,5 +1,6 @@
 import {
   ARMORS,
+  CLUB_STATIONS, DANCERS, TWISTER,
   TICK_HZ,
   RECRUITS,
   TRADES,
@@ -162,11 +163,11 @@ const dlgProfileRole = $("dlgProfileRole");
 const dlgProfileStage = $("dlgProfileStage");
 const dlgProfileHeader = $("dlgProfileHeader");
 
-/** Realistic (clothed) profile photos for Titty Twister talent — stage 0..2 */
 function dancerProfileUrl(key: string, stage: number): string {
-  const k = ["a", "b", "c"].includes(key) ? key : "a";
+  const k = DANCERS.find(d=>d.key===key)?.key ?? "a";
   const s = Math.max(0, Math.min(2, Math.floor(stage)));
-  return `/art/club/profiles/portrait-${k}-${s}.jpg`;
+  return k==="d" || k==="e" ? `/art/club/show/portrait-${k}-${s}.webp`
+    : `/art/club/profiles/portrait-${k}-${s}.jpg`;
 }
 
 function dialoguePortraitUrl(
@@ -183,9 +184,9 @@ function dialoguePortraitUrl(
 }
 
 const DANCER_STAGE_LABELS = [
-  "Stage look · full dress",
-  "After tips · more skin",
-  "Floor show · max stagewear",
+  "Opening number · Satin",
+  "Second set · Fringe",
+  "Finale · Diamonds",
 ] as const;
 const shopModal = $("shopModal");
 const shopTitle = $("shopTitle");
@@ -613,6 +614,12 @@ function handlePrimaryPointer(clientX: number, clientY: number, asAttack: boolea
       fireInteract(undefined, false, car.id);
       return;
     }
+  }
+
+  const station = view.pickStation(clientX,clientY);
+  if (station && !s.dialogue) {
+    clickInteractAt(station.x,station.y,undefined,false,station.id);
+    return;
   }
 
   // Indoors: slightly larger pick so counters/bar NPCs are easy to talk to
@@ -1683,19 +1690,20 @@ function renderDialogue(): void {
     dancerKey: d.dancerKey,
     revealStage: d.revealStage,
   });
-  dlgPortraitWrap.classList.remove("hidden");
-  if (dlgPortrait.getAttribute("src") !== portrait) {
+  const station = CLUB_STATIONS.some(v=>v.id===d.npcId);
+  dlgPortraitWrap.classList.toggle("hidden",station);
+  if (!station && dlgPortrait.getAttribute("src") !== portrait) {
     dlgPortrait.src = portrait;
   }
   dlgPortrait.alt = d.npcName;
   const card = dialogueModal.querySelector(".dialogue-card");
-  card?.classList.add("has-portrait");
+  card?.classList.toggle("has-portrait",!station);
   const isDancer = !!d.dancerKey;
   card?.classList.toggle("is-dancer", isDancer);
   if (isDancer) {
     dlgProfileHeader.classList.remove("hidden");
     dlgProfileMeta.classList.remove("hidden");
-    dlgProfileRole.textContent = "Featured talent";
+    dlgProfileRole.textContent = `Featured talent · ${DANCERS.find(a=>a.key===d.dancerKey)?.age ?? ""}`;
     const st = Math.max(0, Math.min(2, Math.floor(d.revealStage ?? 0)));
     dlgProfileStage.textContent = DANCER_STAGE_LABELS[st] ?? DANCER_STAGE_LABELS[0]!;
   } else {
@@ -1717,7 +1725,8 @@ function renderDialogue(): void {
           ? "💋"
           : "·"
       : `[${c.tone}]`;
-    b.textContent = isDancer ? `${toneTag} ${c.label}` : `[${c.tone}] ${c.label}`;
+    b.dataset.choice = c.id;
+    b.textContent = station ? c.label : isDancer ? `${toneTag} ${c.label}` : `[${c.tone}] ${c.label}`;
     b.addEventListener("click", (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
@@ -2384,6 +2393,7 @@ function updateActionBanner(s: WorldSnapshot): void {
 
 /** Fixed top-of-HUD place name (not drawn in world space). */
 function updateInteriorPlaceHud(s: WorldSnapshot): void {
+  $("game").classList.toggle("at-twister",!!s.you.clubTrack);
   if (!interiorPlace || !interiorPlaceName) return;
   if (!s.you.insideBuildingId) {
     interiorPlace.classList.add("hidden");
@@ -2515,6 +2525,7 @@ function onSnapshot(s: WorldSnapshot): void {
     inSafeZone: s.you.inSafeZone,
     instancedMission: !!s.shootout || !!s.mission?.instanced,
     shootout: !!s.shootout,
+    clubTrack: s.you.clubTrack,
     districtId: s.you.insideBuildingId ? undefined : s.you.districtId,
     dialogue: !!s.dialogue,
     combatFx,
@@ -2659,6 +2670,11 @@ function clickInteractAt(x: number, y: number, targetUnitId?: string, exit = fal
     return;
   }
   pendingInteract = { x, y, targetUnitId, exit, propId };
+  if (targetUnitId && snap.you.clubTrack && snap.units.find(u=>u.id===targetUnitId)?.dancerKey) {
+    // Walk to the audience side of the stage. Measure talk range to the actual performer.
+    x = Math.max(x,TWISTER.x+3.5);
+    y = Math.max(y,TWISTER.y+3.5);
+  }
   view.predictClickMove(x, y);
   socket.send({ type: "intent.move", x, y });
 }
@@ -3005,6 +3021,7 @@ async function startGame(): Promise<void> {
 function bindInput(): void {
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
+  canvas.addEventListener("mouseleave", () => view?.clearHover());
   canvas.addEventListener("mousemove", (e) => {
     if (!view || !snap || isCoarsePointer()) return;
     const cursor = view.updateHover(e.clientX, e.clientY, rex.available);
@@ -3063,7 +3080,7 @@ function bindInput(): void {
         id: t.identifier,
         cancelled: false,
       };
-      if (view) view.updateHover(t.clientX, t.clientY);
+      view?.clearHover();
     },
     { passive: true },
   );

@@ -6,6 +6,7 @@ export * from "./recruits.js";
 export * from "./protocol.js";
 export * from "./weapons.js";
 export * from "./mapData.js";
+export * from "./club.js";
 export * from "./missions.js";
 export * from "./tutorial.js";
 export * from "./progression.js";

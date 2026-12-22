@@ -19,6 +19,10 @@ Newest entries at the top. Each autonomous or interactive overseer cycle should 
 
 ## Entries
 
+### 2026-12-22 — Twister floor show and quieter selectors
+
+Shared projection and targeting across the stage and street. Added per-crew music and server-owned card play. Build, smoke, 62 contracts and desktop/mobile venue checks passed, including both tips for each performer and the exit.
+
 ### 2026-12-22 — Street rides and breakable props
 
 Added timed, server-owned rides, shared traffic routes, exact prop taps, collision feedback and mobile parking. Build, 60 contracts, desktop/mobile presentation and ride checks passed. Retained the existing chop shop economy.

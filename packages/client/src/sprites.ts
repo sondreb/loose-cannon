@@ -2,6 +2,7 @@
  * Combat-scene style pixel sprites (Grok Imagine) for units & street props.
  * Magenta-keyed PNGs under /art/sprites/.
  */
+import { DANCERS } from "@loose-cannon/shared";
 import { Assets, Texture } from "pixi.js";
 
 const GOON_M = [
@@ -26,8 +27,7 @@ const PROP_TEX: Record<string, string> = {
   hydrant: "/art/sprites/prop-cone.png",
 };
 
-/** Titty Twister dancer outfits: key a|b|c × stage 0..2 */
-const DANCER_KEYS = ["a", "b", "c"] as const;
+const DANCER_KEYS = DANCERS.map(d=>d.key);
 const DANCER_STAGES = [0, 1, 2] as const;
 
 const CLUB_PROP_TEX = {
@@ -38,7 +38,7 @@ const CLUB_PROP_TEX = {
 function dancerUrl(key: string, stage: number): string {
   const k = DANCER_KEYS.includes(key as (typeof DANCER_KEYS)[number]) ? key : "a";
   const s = Math.max(0, Math.min(2, Math.floor(stage)));
-  return `/art/sprites/club/dancer-${k}-${s}.png`;
+  return `/art/club/show/dancer-${k}-${s}.webp`;
 }
 
 let ready = false;
@@ -137,6 +137,6 @@ export function dancerPortraitUrl(key: string | undefined, stage: number): strin
 /** Display height in screen pixels for unit chips */
 export const UNIT_SPRITE_H = 52;
 /** Taller chips for club dancers */
-export const DANCER_SPRITE_H = 64;
+export const DANCER_SPRITE_H = 78;
 /** Display height for large props (cars, dumpsters) */
 export const PROP_SPRITE_H = 48;
