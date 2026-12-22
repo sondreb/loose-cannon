@@ -1,5 +1,6 @@
 import type { DayPhase, WeatherKind } from "./lighting.js";
 import type { CrewOrders, RaidFlash, Trade } from "./crew.js";
+import type { BossLook } from "./appearance.js";
 import type { CrewPortrait } from "./portraits.js";
 import type { NamedPortrait } from "./recruits.js";
 import type { ContractRank } from "./missions.js";
@@ -60,6 +61,7 @@ export interface UnitPublic {
   /** Presentation / portrait (street mix ~40% female) */
   gender?: "male" | "female";
   portrait?: CrewPortrait;
+  look?: BossLook;
   /** Present for your own posse units */
   ownedWeapons?: WeaponId[];
   trade?: Trade;
@@ -527,6 +529,7 @@ export type ClientMessage =
   | { type: "intent.park" }
   | { type: "intent.exit" }
   /** Rename boss / display name (2–20 chars, unique on this realm). */
+  | { type: "settings.look"; look: BossLook }
   | { type: "settings.rename"; name: string }
   | { type: "dialogue.choice"; choiceId: string }
   | { type: "dialogue.close" }

@@ -183,6 +183,10 @@ Full design: [realms.md](./realms.md). Friend groups on one beta/in-memory serve
 - [x] Keep mobile raid exits clear during loot drops
 - [x] Expand the Titty Twister with a raised stage, five performers, a jukebox and High Low. Simplify selection and hover across free roam, interiors and raids.
 
+### M6/M7 extension — Boss style and crew loadout (2026-12-22)
+
+- [x] Customize the player's face, build, outfit and colors. Match the 3D preview to the street, retain cosmetic preferences in the browser and separate crew duties from equipment on desktop and touch.
+
 ### M8 — Explicitly deferred (do not start unless user asks)
 
 - [ ] Postgres / durable accounts

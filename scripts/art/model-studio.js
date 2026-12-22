@@ -468,7 +468,37 @@ async function generateCast(proof) {
   await window.saveAsset(proof?'cast-proof.png':'models/cast-preview.webp',board.toDataURL(proof?'image/png':'image/webp',.93).split(',')[1]);
   if(!proof)await window.saveAsset('sprites/models/cast.json',b64(new TextEncoder().encode(JSON.stringify(portraits,null,2))));
 }
-window.generateAssets=async({cast,proof}={})=>{
+// One compact contact sheet instead of loading sixteen full animation atlases.
+async function wardrobeSheet(){
+  const sheet=document.createElement("canvas");
+  sheet.width=8*128;
+  sheet.height=2*128;
+  const ctx=sheet.getContext("2d");
+  renderer.shadowMap.enabled=false;
+  ground.visible=false;
+  renderer.setSize(128,128);
+  camera.left=camera.bottom=-.51;
+  camera.right=camera.top=.51;
+  camera.position.set(2.4,2.55,9);
+  camera.lookAt(0,1.18,0);
+  camera.updateProjectionMatrix();
+  for(const [i,p] of profiles.slice(0,16).entries()){
+    const {root}=await createActor(p);
+    root.getObjectByName("sidearm").visible=false;
+    root.getObjectByName("head").visible=false;
+    for (const side of ["L","R"]){
+      root.getObjectByName("arm"+side).rotation.set(-.04,0,side==="L"?-.16:.16);
+      root.getObjectByName("elbow"+side).rotation.x=-.08;
+    }
+    scene.add(root);
+    renderer.render(scene,camera);
+    ctx.drawImage(renderer.domElement,(i%8)*128,Math.floor(i/8)*128,128,128);
+    scene.remove(root);
+  }
+  await window.saveAsset("crew/wardrobe.webp",sheet.toDataURL("image/webp",.96).split(",")[1]);
+}
+window.generateAssets=async({cast,proof,wardrobe}={})=>{
+  if(wardrobe)return wardrobeSheet();
   if(proof||cast)return generateCast(proof);
   const models=[];
   for(const style of ['leather','bruiser','enforcer','runner'])models.push(await bake(style,character(style)));

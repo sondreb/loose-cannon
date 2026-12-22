@@ -1,6 +1,6 @@
 import { conversation, exchange, highLow, guestHistory, jukebox, ROUND_COST, SIGNING_FEE, type ClubPlayer } from "./club.js";
 import {
-  CLUB_STATIONS, CLUB_TRACKS, DANCERS, REGULARS, type ClubTrack, type Regular,
+  parseLook, CLUB_STATIONS, CLUB_TRACKS, DANCERS, REGULARS, type ClubTrack, type Regular,
   ARMORS,
   CHAT_RANGE,
   COMBAT,
@@ -221,6 +221,8 @@ interface Unit {
   incapacitated: boolean;
   gender: Gender;
   portrait?: UnitPublic["portrait"];
+  look?: UnitPublic["look"];
+  lastStyleTick?: number;
   ownedWeapons: Set<WeaponId>;
   ownedArmors: Set<ArmorId>;
   /** Limited-weapon rounds remaining (players only; AI ignores ammo) */
@@ -1166,6 +1168,17 @@ export class GameWorld {
       case "intent.exit":
         this.cmdExitBuilding(session, posse);
         break;
+      case "settings.look": {
+        const boss = this.leader(posse);
+        const look = parseLook(msg.look);
+        if (!look || !boss?.isPlayerLeader || boss.ownerId!==characterId) return;
+        if (boss.lastStyleTick!=null && this.tick-boss.lastStyleTick<TICK_HZ) return;
+        boss.lastStyleTick=this.tick;
+        boss.look=look;
+        boss.portrait=look.face;
+        boss.gender=look.face.startsWith("goon-f") ? "female" : "male";
+        break;
+      }
       case "settings.rename":
         this.cmdRename(session, posse, msg.name);
         break;
@@ -8128,6 +8141,7 @@ export class GameWorld {
         incapacitated: u.incapacitated || undefined,
         gender: u.gender,
         portrait: u.portrait,
+        look: u.look,
       };
       if (u.burn) pub.burning = true;
       if (up?.ride && up.leaderId === u.id) pub.ride = up.ride;

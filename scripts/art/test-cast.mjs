@@ -50,9 +50,11 @@ try {
   await page.keyboard.press("c");
   await page.waitForSelector('.crew-model-preview [aria-label="Show full outfit"]:enabled');
   await shot("editor");
+  await page.locator('.crew-sections [data-section="kit"]').click();
   await page.locator('#crewWeaponBar [data-item-id="tommy"]').click();
   await page.waitForSelector('.crew-model-preview[data-weapon="tommy"]');
   await shot("armed");
+  await page.locator('.crew-sections [data-section="crew"]').click();
   await page.locator(".vince-hire").click();
   await page.locator(".crew-roster-card").nth(2).waitFor();
   const cast=await page.evaluate(()=>window.frame.units.filter(u=>u.posseId===window.frame.you.posseId).map(u=>u.portrait));

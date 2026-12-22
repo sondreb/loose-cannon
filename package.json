@@ -21,6 +21,7 @@
     "art:build": "node scripts/art/generate-models.mjs",
     "art:cast": "node scripts/art/generate-models.mjs --cast",
     "test:recruits": "node --import tsx scripts/playtest/recruits.mjs",
+    "test:style": "node scripts/playtest/style.mjs",
     "test:cast": "node scripts/art/test-cast.mjs",
     "art:check": "node scripts/art/verify-models.mjs",
     "test:club": "node --import tsx scripts/playtest/club.mjs",

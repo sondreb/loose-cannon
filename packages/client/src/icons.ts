@@ -2,32 +2,8 @@ import type { ArmorId, WeaponId } from "@loose-cannon/shared";
 
 const cache = new Map<string, string>();
 
-function canvas(size = 40): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  const c = document.createElement("canvas");
-  c.width = size;
-  c.height = size;
-  const ctx = c.getContext("2d")!;
-  ctx.imageSmoothingEnabled = false;
-  return [c, ctx];
-}
-
-function px(ctx: CanvasRenderingContext2D, x: number, y: number, color: string, s = 2): void {
-  ctx.fillStyle = color;
-  ctx.fillRect(x * s, y * s, s, s);
-}
-
-function frame(
-  ctx: CanvasRenderingContext2D,
-  size: number,
-  active: boolean,
-  locked: boolean,
-): void {
-  ctx.fillStyle = locked ? "#151515" : active ? "#2a2410" : "#12121a";
-  ctx.fillRect(0, 0, size, size);
-  ctx.strokeStyle = active ? "#ffcc33" : locked ? "#2a2a2a" : "#4a4a55";
-  ctx.lineWidth = active ? 2 : 1;
-  ctx.strokeRect(1, 1, size - 2, size - 2);
-}
+const gradient=(name:string,a:string,b:string,c:string)=>
+  `<linearGradient id="${name}" x2="0" y2="1"><stop stop-color="${a}"/><stop offset=".42" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient>`;
 
 /** High contrast side profiles, laid diagonally to keep both ammo corners clear. */
 function arsenal(id: WeaponId): string {
@@ -71,8 +47,6 @@ export function weaponIconDataUrl(id:WeaponId, opts?:{active?:boolean;locked?:bo
   const key=`w:${id}:${!!active}:${!!locked}`;
   const cached=cache.get(key);
   if(cached) return cached;
-  const gradient=(name:string,a:string,b:string,c:string)=>
-    `<linearGradient id="${name}" x2="0" y2="1"><stop stop-color="${a}"/><stop offset=".42" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient>`;
   const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
     <defs>${gradient("steel","#ffffff","#b9d9ec","#59647b")}${gradient("blue","#a2aec0","#536278","#141625")}
     ${gradient("walnut","#ffd594","#b85b25","#55221a")}${gradient("tank","#ffba65","#ff4225","#981124")}
@@ -86,69 +60,51 @@ export function weaponIconDataUrl(id:WeaponId, opts?:{active?:boolean;locked?:bo
   return url;
 }
 
-export function armorIconDataUrl(
-  id: ArmorId,
-  opts?: { active?: boolean; locked?: boolean },
-): string {
-  const active = !!opts?.active;
-  const locked = !!opts?.locked;
-  const key = `a:${id}:${active}:${locked}`;
-  const hit = cache.get(key);
-  if (hit) return hit;
-
-  const size = 40;
-  const [c, ctx] = canvas(size);
-  frame(ctx, size, active, locked);
-
-  const ink = locked ? "#3a3a3a" : "#e0d8c8";
-  const mid = locked ? "#2a2a2a" : "#5a6558";
-  const leather = locked ? "#2a2a2a" : "#6a4a30";
-  const accent = locked ? "#333" : active ? "#ffcc33" : "#8faf8f";
-  const p = (x: number, y: number, col = ink) => px(ctx, x, y, col);
-
-  switch (id) {
-    case "none":
-      for (let x = 5; x <= 14; x++) for (let y = 7; y <= 14; y++) p(x, y, mid);
-      p(4, 7, mid);
-      p(3, 8, mid);
-      p(15, 7, mid);
-      p(16, 8, mid);
-      p(9, 6, ink);
-      p(10, 6, ink);
-      break;
-    case "leather":
-      for (let x = 4; x <= 15; x++) for (let y = 6; y <= 14; y++) p(x, y, leather);
-      p(3, 7, leather);
-      p(16, 7, leather);
-      p(8, 9, accent);
-      p(11, 9, accent);
-      p(9, 5, ink);
-      p(10, 5, ink);
-      break;
-    case "kevlar":
-      for (let x = 5; x <= 14; x++) for (let y = 6; y <= 14; y++) p(x, y, mid);
-      for (let x = 6; x <= 13; x++) {
-        p(x, 8, accent);
-        p(x, 11, accent);
-      }
-      p(9, 5, ink);
-      p(10, 5, ink);
-      break;
-    case "plate":
-      for (let x = 4; x <= 15; x++) for (let y = 5; y <= 14; y++) p(x, y, mid);
-      for (let x = 5; x <= 14; x++) for (let y = 7; y <= 12; y++) p(x, y, accent);
-      p(9, 4, ink);
-      p(10, 4, ink);
-      break;
+/** A different silhouette for each armor tier, down to the small HUD slots. */
+function armorArt(id:ArmorId):string {
+  switch(id){
+    case "none": return `
+      <path fill="url(#cotton)" d="M37 13L18 21 5 43 24 53 29 42 26 86Q50 92 74 86L71 42 76 53 95 43 82 21 63 13Q51 24 37 13Z"/>
+      <path fill="#232b35" d="M37 13Q50 20 63 13 61 30 50 30T37 13Z"/>
+      <path fill="none" stroke="#ffedbe" d="M35 14Q49 51 65 14M10 41L24 48M90 41L76 48"/>
+      <path fill="#566376" stroke="none" d="M29 42L37 51 32 78 31 61 27 72ZM71 54L61 79 70 72 72 85Z"/>
+      <path fill="#b44733" d="M54 37H67L66 48 60 52 55 48Z"/> `;
+    case "leather":return `
+      <path fill="url(#hide)" d="M32 13L16 21 10 40 6 77 20 81 29 48 25 87 49 90 75 87 71 48 80 81 94 77 90 40 84 21 68 13Z"/>
+      <path fill="#251a1b" d="M35 11L50 48 65 11Z"/>
+      <path fill="#c4783e" d="M35 10L23 26 35 28 30 37 50 51ZM65 10L77 26 65 28 70 37 50 51Z"/>
+      <path fill="none" stroke="#ffe2a3" d="M50 49V88M30 55L42 62M70 55L58 62M8 69L22 73M92 69L78 73"/>
+      <path fill="#311d19" d="M25 78H75V87H25Z"/><rect x="44" y="78" width="12" height="9" rx="2" fill="#ecb165"/> `;
+    case "kevlar":return `
+      <path fill="#293437" d="M23 9H38V23H62V9H77L76 30 87 41 85 81 68 90H32L15 81 13 41 24 30Z"/>
+      <path fill="url(#olive)" d="M28 10H36L39 28H61L64 10H72L70 35 80 43 77 81 64 86H36L23 81 20 43 30 35Z"/>
+      <path fill="#1f3434" d="M31 37H69V52H31Z"/><path stroke="#f2dc94" stroke-width="5" d="M39 44H61"/>
+      ${[25,43,61].map(x=>`<rect x="${x}" y="55" width="15" height="24" rx="3" fill="url(#olive)"/><path d="M${x} 62h15" stroke-width="4"/>`).join("")}`;
+    case "plate":return `
+      <path fill="#263344" d="M32 10L12 23 5 42 19 48 21 80 36 91H64L79 80 81 48 95 42 88 23 68 10Q50 29 32 10Z"/>
+      <path fill="url(#steel)" d="M29 12L13 19 5 39 20 43 34 21ZM71 12L87 19 95 39 80 43 66 21Z"/>
+      <path fill="url(#steel)" d="M34 23L50 29 66 23 79 42 69 59 50 65 31 59 21 42Z"/>
+      <path fill="#52647a" d="M50 30L66 24 78 42 68 57 50 63Z"/>
+      <path fill="url(#steel)" d="M27 60L50 68 73 60 71 71 50 78 29 71ZM29 74L50 81 71 74 68 84 50 90 32 84Z"/>
+      <path stroke="#e9b95d" stroke-width="5" fill="none" d="M39 42L50 48 61 42"/> `;
   }
+}
 
-  if (locked) {
-    ctx.fillStyle = "rgba(0,0,0,0.4)";
-    ctx.fillRect(0, 0, size, size);
-  }
-
-  const url = c.toDataURL("image/png");
-  cache.set(key, url);
+export function armorIconDataUrl(id:ArmorId, opts?:{ active?:boolean; locked?:boolean }):string {
+  const {active,locked}=opts??{};
+  const key="a:"+id+":"+!!active+":"+!!locked;
+  const hit=cache.get(key);
+  if(hit)return hit;
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+    <defs>${gradient("steel","#f4fbff","#b4d2ed","#50657c")}${gradient("hide","#ecae6b","#904125","#422026")}
+    ${gradient("cotton","#ffedbb","#d1c3a8","#7d7982")}${gradient("olive","#aac499","#71906e","#35463e")}
+    ${gradient("bg",active?"#654323":"#313747",active?"#36251c":"#1e2331","#101019")}</defs>
+    <rect x="2" y="2" width="96" height="96" rx="9" fill="url(#bg)" stroke="${active?"#ffcb58":"#576070"}" stroke-width="${active?4:2}"/>
+    <g stroke="#10121b" stroke-width="2.7" stroke-linejoin="round" opacity="${locked?.39:1}">${armorArt(id)}</g>
+    ${locked?'<path stroke="#e9e1da" stroke-width="3" d="M73 74l15 15m0-15L73 89"/>':""}
+  </svg>`;
+  const url="data:image/svg+xml,"+encodeURIComponent(svg);
+  cache.set(key,url);
   return url;
 }
 

@@ -1,5 +1,6 @@
 import { REGULARS, TRADES, type DialogueState, type WorldSnapshot } from "@loose-cannon/shared";
 import { castAsset, modelCrewSkin } from "./crewPortraits";
+import { bossFightSheet } from "./modelSprites";
 import { sfx } from "./audio";
 import "./clubEncounter.css";
 
@@ -33,7 +34,14 @@ export function renderEncounter(card:Element, d:DialogueState, snap:WorldSnapsho
     <div class="bout-call" aria-live="polite">${banner}</div>`;
   const left=panel.querySelector<HTMLElement>(".boss")!;
   const right=panel.querySelector<HTMLElement>(".rival")!;
-  if(player) left.style.backgroundImage="url("+castAsset(modelCrewSkin(player),"sprite")+")";
+  if(player) {
+    const sheet=player.look && bossFightSheet(player.look);
+    left.style.backgroundImage="url("+(sheet ?? castAsset(modelCrewSkin(player),"sprite"))+")";
+    if(sheet) {
+      left.style.backgroundPositionY="0px";
+      left.style.backgroundSize="1200% 100%";
+    }
+  }
   right.style.backgroundImage="url("+castAsset(guest.portrait,"sprite")+")";
   if (f.landed!==undefined) {
     const [striker,target]=f.landed ? [left,right] : [right,left];

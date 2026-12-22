@@ -40,6 +40,7 @@ import { createRecruitBook } from "./recruits";
 import { voice } from "./voice.js";
 import { statBonus, upgradeTier } from "./avatar.js";
 import "./auto-upgrade.css";
+import { createBossStyle, savedLook, storeLook } from "./bossStyle";
 import { renderEncounter } from "./clubEncounter";
 import { unitFaceUrl } from "./crewPortraits.js";
 import {
@@ -1182,7 +1183,7 @@ function renderPosse(): void {
   const key = units
     .map(
       (u) =>
-        `${u.id}:${u.trade}:${u.takedowns}:${u.health}:${u.weapon}:${u.armor}:${u.alive}:${u.incapacitated ? 1 : 0}:${u.stats.aim},${u.stats.guts},${u.stats.muscle},${u.stats.speed},${u.stats.maxHealth}`,
+        `${u.id}:${u.name}:${u.portrait}:${JSON.stringify(u.look)}:${u.trade}:${u.takedowns}:${u.health}:${u.weapon}:${u.armor}:${u.alive}:${u.incapacitated ? 1 : 0}:${u.stats.aim},${u.stats.guts},${u.stats.muscle},${u.stats.speed},${u.stats.maxHealth}`,
     )
     .join("|") + `|sel:${snap.you.selectedUnitId}`;
   if (key === lastPosseKey) {
@@ -1284,6 +1285,7 @@ function fillWeaponBar(
       (active ? " active" : "") +
       (!has ? " locked" : "") +
       (dry ? " ammo-empty" : low ? " ammo-low" : "");
+    btn.setAttribute("aria-pressed", String(active));
     btn.dataset.equip = "weapon";
     btn.dataset.itemId = id;
     btn.disabled = !has;
@@ -1338,6 +1340,7 @@ function fillArmorBar(
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "icon-btn" + (active ? " active" : "") + (!has ? " locked" : "");
+    btn.setAttribute("aria-pressed", String(active));
     btn.dataset.equip = "armor";
     btn.dataset.itemId = id;
     btn.disabled = !has;
@@ -1391,6 +1394,12 @@ function statBarHtml(
 
 let lastGearKey = "";
 let crewEditorOpen = false;
+let pendingStyle: {look: NonNullable<UnitPublic["look"]>; at:number; retry:boolean} | undefined;
+const bossStyle=createBossStyle(()=>myUnits().find(u=>u.isPlayerLeader),look=>{
+  pendingStyle={look,at:snap!.tick,retry:true};
+  socket.send({type:"settings.look",look});
+  sfx.play("ui");
+},renderCrewEditor);
 /** Unit id for open posse profile dossier (null = closed) */
 let goonProfileUnitId: string | null = null;
 
@@ -1416,7 +1425,7 @@ function renderGear(): void {
     .map(([k, v]) => `${k}:${v}`)
     .join(",");
   const editorKey = crewEditorOpen ? [lastPosseKey, snap.you.orders?.canAssign, snap.you.orders?.hire, snap.you.cash].join("|") : "";
-  const key = `${u.id}|${u.weapon}|${u.armor}|${ownedW}|${ownedA}|${ammoKey}|${u.stats.aim},${u.stats.guts},${u.stats.muscle},${u.stats.brains},${u.stats.speed},${u.stats.maxHealth}|${u.health}|${crewEditorOpen}|${editorKey}`;
+  const key = `${u.id}|${u.portrait}|${u.weapon}|${u.armor}|${ownedW}|${ownedA}|${ammoKey}|${u.stats.aim},${u.stats.guts},${u.stats.muscle},${u.stats.brains},${u.stats.speed},${u.stats.maxHealth}|${u.health}|${crewEditorOpen}|${editorKey}`;
   if (key === lastGearKey) return;
   lastGearKey = key;
 
@@ -1558,7 +1567,7 @@ function renderGoonProfile(): void {
 }
 
 function renderCrewEditor(): void {
-  if (!snap || !crewEditorOpen) return;
+  if (!snap || !crewEditorOpen || bossStyle.active) return;
   const u = selectedUnit();
   if (!u) return;
   const units = myUnits();
@@ -1634,6 +1643,8 @@ function renderCrewEditor(): void {
 
 function openCrewEditor(): void {
   crewEditorOpen = true;
+  keys.up = keys.down = keys.left = keys.right = false;
+  clearSteer();
   lastGearKey = "";
   crewEditorModal.classList.remove("hidden");
   renderCrewEditor();
@@ -1643,6 +1654,7 @@ function closeCrewEditor(): void {
   recruits.close();
   syncCrewModelPreview(crewEditorModel, null, false);
   crewEditorOpen = false;
+  bossStyle.close();
   crewEditorModal.classList.add("hidden");
 }
 
@@ -2516,6 +2528,21 @@ function onSnapshot(s: WorldSnapshot): void {
   if (flash?.stunned && !snap?.mission?.flash?.stunned) sfx.play("flashbang");
   if (flash?.earned && !snap?.mission?.flash?.earned) sfx.play("wire");
   snap = s;
+  if (pendingStyle) {
+    const boss=myUnits().find(u=>u.isPlayerLeader);
+    const elapsed=s.tick-pendingStyle.at;
+    if(boss?.look && JSON.stringify(boss.look)===JSON.stringify(pendingStyle.look)) {
+      pendingStyle=undefined;
+      pushEvent(storeLook(myName,boss.look) ? "Boss style saved on this device." : "Boss style applied for this session.");
+    } else if (elapsed>3*TICK_HZ) {
+      pendingStyle=undefined;
+      pushEvent("Couldn’t save your look. Open Boss style to retry.");
+    } else if (pendingStyle.retry && elapsed>1.2*TICK_HZ) {
+      // A second quick save can land inside the server’s one-second cooldown.
+      pendingStyle.retry=false;
+      socket.send({type:"settings.look",look:pendingStyle.look});
+    }
+  }
   view.applySnapshot(s);
   sfx.syncFromWorld(s);
   // Combat VFX SFX (visuals applied inside WorldView.applySnapshot)
@@ -2936,6 +2963,8 @@ function submitRename(): void {
     return;
   }
   socket.send({ type: "settings.rename", name });
+  const look=savedLook(myName);
+  if(look)storeLook(name,look);
   myName = name;
   saveDisplayName(name);
   if (nameInput) nameInput.value = name;
@@ -2988,6 +3017,9 @@ async function startGame(): Promise<void> {
 
   socket = new GameSocket({
     onAuthOk: (_characterId, _posseId, realmId) => {
+      pendingStyle=undefined;
+      const look=savedLook(myName);
+      if(look)socket.send({type:"settings.look",look});
       sfx.play("ui");
       updateRealmHud(realmId);
       const label = realmLabel(realmId);
@@ -3213,7 +3245,7 @@ function bindInput(): void {
   window.addEventListener("keydown", (e) => {
     // How-to-play guide owns arrows / Esc / Space while open
     if (isOnboardOpen() || rex.open || recruits.open || goonProfileUnitId) return;
-    if (e.key === "Enter" && e.target instanceof HTMLButtonElement && crewEditorOpen) return;
+    if (crewEditorOpen && e.key!=="Escape" && e.code!=="KeyC") return;
     if (chatFocused) {
       if (e.key === "Escape") {
         chatInput.blur();

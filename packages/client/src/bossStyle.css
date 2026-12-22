@@ -1,0 +1,100 @@
+#crewEditorModal .crew-editor-header { margin-bottom: 9px; }
+#crewEditorModal .crew-editor-card { background: linear-gradient(125deg,#1b241f,#111714 56%); }
+.crew-sections, .style-actions { display:flex; gap:6px; flex:none; }
+.crew-sections { margin-bottom:12px; }
+.crew-sections button,.style-actions button,#bossStyle button {
+  cursor:pointer; border:1px solid #405046; color:#eee3ca; background:#232c27;
+  font:800 13px/1.15 system-ui,sans-serif; border-radius:4px;
+}
+.crew-sections button,.style-actions button { flex:1; min-height:40px; }
+.crew-sections button[aria-pressed=true] { background:#45331d; color:#ffd595; border-color:#c38b44; }
+.crew-sections button[data-section=style] { color:#97efcb; }
+.crew-sections button[data-section=style][aria-pressed=true] { border-color:#62c99f; background:#153a30; }
+#crewEditorModal:not([data-section=kit]) :is(.crew-editor-main>.equip-section,#crewEditorStats),
+#crewEditorModal[data-section=kit] #crewEditorProfile,
+#crewEditorModal:not([data-section=style]) :is(#bossStyle,#styleCaption,.style-actions),
+#crewEditorModal[data-section=style] :is(#crewEditorRoster,#crewEditorProfile,#crewAutoUpgrade,#browseRecruits) { display:none; }
+#crewEditorModal[data-section=kit] #crewAutoUpgrade { margin-top:0; }
+#crewEditorModal[data-section=kit] .equip-section { padding:12px; border:1px solid #42483b; border-radius:4px; background:#101612; margin:8px 0; }
+#crewEditorModal[data-section=kit] .equip-label { color:#e9bf82; margin-bottom:6px; }
+#crewEditorModal[data-section=kit] .equip-detail { margin-top:7px; font-size:13px; }
+#crewEditorModal .crew-editor-main { min-width:0; scrollbar-gutter:stable; }
+#crewEditorModal .crew-editor-gallery { gap:8px; }
+#crewEditorModal .crew-roster-card .name { line-height:1.22; }
+#crewEditorModal .crew-roster-card .muted { font-size:11px; color:#c6c1b2; margin-top:4px; }
+#crewEditorModal .crew-roster-card img { border-radius:3px; object-fit:cover; }
+#crewEditorModal .crew-editor-body { flex:1 1 auto; }
+#crewEditorModal[data-section=style] .crew-editor-body { grid-template-columns: minmax(230px,35%) 1fr; }
+#crewEditorModal[data-section=style] .crew-model-preview__viewport {
+  height:clamp(236px,43vh,420px);
+  background: radial-gradient(ellipse at 50% 38%, #626254, #283934 56%, #101916 93%);
+}
+#styleCaption { font:700 13px system-ui,sans-serif; text-align:center; color:#e5c495; }
+#bossStyle { display:grid; gap:10px; }
+#bossStyle section h3 {
+  margin:0 0 5px; display:flex; align-items:center; justify-content:space-between;
+  font:850 12px system-ui,sans-serif; text-transform:uppercase; color:#dfc192; letter-spacing:.08em;
+}
+#bossStyle h3 span { text-transform:none; color:#97efcb; font-weight:600; letter-spacing:0; }
+#bossStyle section>div { display:grid; gap:5px; grid-template-columns:repeat(8,1fr); }
+#bossStyle .pick-build>div { grid-template-columns:repeat(4,1fr); }
+#bossStyle :is(.pick-coat,.pick-pants)>div { grid-template-columns:repeat(10,1fr); }
+#bossStyle button { padding:2px; overflow:hidden; min-height:36px; position:relative; min-width:0; }
+#bossStyle button[aria-pressed=true] { border-color:#85edbb; background:#254838; color:white; box-shadow:inset 0 0 0 1px #85edbb; }
+#bossStyle button[aria-pressed=true]:has(i,img)::after {
+  content:"✓"; position:absolute; bottom:0;right:0; font:900 12px/16px system-ui; width:17px; color:#0e261a; background:#85edbb; border-top-left-radius:6px;
+}
+#bossStyle img { display:block; width:100%; height:clamp(38px,5.6vh,58px); object-fit:cover; object-position:50% 32%; }
+#bossStyle i { display:block; height:30px; background:var(--dye,linear-gradient(135deg,#564433 49%,#e3c596 51%)); border-radius:2px; }
+#bossStyle [data-value="Original"] i { background:linear-gradient(135deg,#423b31 47%,#ece0bd 49%,#969a9b); }
+#bossStyle .pick-outfit i {
+  height:clamp(40px,5.9vh,60px); background:#171e1e url("/art/crew/wardrobe.webp") no-repeat;
+  background-size:800% 200%;
+}
+.style-actions { justify-content:flex-end; margin-top:10px; padding-top:10px; border-top:1px solid #765830; }
+.style-actions button { max-width:130px; min-height:44px; }
+#saveStyle { background:#90edbd; border-color:#90edbd; color:#0e2e22; }
+.style-actions button:disabled { opacity:.5; cursor:default; }
+@media (hover:hover) {
+  #crewEditorModal :is(.crew-sections,.style-actions,#bossStyle) button:enabled:hover { border-color:#fed293; filter:brightness(1.2); }
+}
+@media (max-width:900px) {
+  #crewEditorModal .crew-editor-card { padding:12px; width:100vw!important; max-height:100dvh; }
+  #crewEditorModal .crew-editor-header .tiny-btn { min-height:36px; min-width:54px; }
+  #crewEditorModal .crew-editor-header { margin-bottom:7px; padding-bottom:6px; }
+  #crewEditorModal .crew-sections { margin-bottom:7px; }
+  #crewEditorModal .crew-sections button { min-height:43px; font-size:12px; padding:3px; }
+  #crewEditorModal .crew-editor-main { scrollbar-gutter:auto; }
+  #crewEditorModal .crew-editor-roster { padding:0 0 3px; }
+  #crewEditorModal .crew-editor-roster .crew-roster-card { min-width:46%; flex-direction:row; align-items:center; gap:6px; }
+  #crewEditorModal .crew-roster-card>div { min-width:0; }
+  #crewEditorModal .crew-roster-card .name { font-size:12px; }
+  #crewEditorModal .crew-roster-card .muted { font-size:10px; }
+  #crewEditorModal[data-section=style] .crew-editor-body { overflow:hidden; }
+  #crewEditorModal[data-section=style] .crew-editor-main { overflow-y:auto; flex:1 1 auto; }
+  #crewEditorModal[data-section=style] .crew-model-preview__viewport { height:clamp(134px,22dvh,202px); }
+  #crewEditorModal[data-section=style] #styleCaption { display:none; }
+  #bossStyle section>div { gap:4px; }
+  #bossStyle button { min-height:42px; font-size:12px; }
+  #bossStyle :is(.pick-coat,.pick-pants)>div { grid-template-columns:repeat(5,1fr); }
+  #bossStyle i { height:36px; }
+  #bossStyle img { height:40px; }
+  .style-actions { margin-top:6px; padding-top:6px; }
+  #crewEditorModal #crewWeaponBar, #crewEditorModal #crewArmorBar {
+    display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); justify-items:center; gap:6px;
+  }
+  #crewEditorModal :is(#crewWeaponBar,#crewArmorBar) .icon-btn { width:min(15vw,60px); height:min(15vw,60px); }
+  #possePanel .posse-card .name { width:100%; max-width:100%; }
+  #possePanel .posse-card .combat-preview { display:none; }
+  #possePanel .posse-card .name-row { row-gap:3px; }
+  #possePanel .posse-card .hp { height:5px; }
+  #possePanel .posse-card .badge { font-size:9px; }
+  #possePanel .posse-card .badge.up-tier { display:none; }
+  #game:has(#possePanel:not(.collapsed)) #eventLog:not(.pinned),
+  #game:has(#possePanel:not(.collapsed)) #topStatusBar:has(#actionBanner.idle) { visibility:hidden; }
+  #possePanel:not(.collapsed) #posseList .posse-card { min-width:44%; max-width:50%; flex:1 0 44%; }
+}
+@media (max-height:510px) {
+  #crewEditorModal[data-section=style] .crew-editor-body { overflow:auto; }
+  #crewEditorModal[data-section=style] .crew-editor-main { overflow:visible; flex:none; }
+}

@@ -41,7 +41,7 @@ import { Storefronts } from "./storefronts";
 import { Crossfire, CROSSING_WIDTH, WetFooting, warmCrossfire } from "./crossfire";
 import { Junctions } from "./junctions";
 import { StreetMotion, drawPier } from "./streetMotion";
-import { loadModelSprites, warmActor, modelUnitTexture, modelPropTexture, modelPropStyle, MODEL_UNIT_ANCHOR_Y, MODEL_UNIT_SPRITE_H } from "./modelSprites";
+import { syncBossLooks, loadModelSprites, warmActor, modelUnitTexture, modelPropTexture, modelPropStyle, MODEL_UNIT_ANCHOR_Y, MODEL_UNIT_SPRITE_H } from "./modelSprites";
 import { modelCrewSkin } from "./crewPortraits";
 import { StreetLighting, drawStreetLamp, isStreetLamp } from "./streetLighting";
 import { isoDetailBox, buildingHeight, drawArchitecture, loadArchitecture } from "./architecture";
@@ -587,6 +587,7 @@ export class WorldView {
   }
 
   applySnapshot(snap: WorldSnapshot): void {
+    syncBossLooks(snap);
     if (!this.lastSnap) {
       for (const u of snap.units) if (u.posseId === snap.you.posseId) warmActor(modelCrewSkin(u));
     }
@@ -2925,7 +2926,7 @@ export class WorldView {
     // ——— Painted combat-scene sprite when available ———
     const guest = u.npcRole==="regular" ? this.twister.guestPose(u.id,this.combat.reduced) : undefined;
     const poseFacing = guest?.facing ?? this.combat.aim(u.id) ?? vis.facing;
-    const modelTex = isDancer ? null : modelUnitTexture(modelCrewSkin(u), poseFacing, guest?.phase ?? vis.phase, guest?.dance ?? vis.moving);
+    const modelTex = isDancer ? null : modelUnitTexture(modelCrewSkin(u), poseFacing, guest?.phase ?? vis.phase, guest?.dance ?? vis.moving,u.look);
     let tex = modelTex ?? unitTexture({
       id: u.id,
       name: u.name,

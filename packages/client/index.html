@@ -144,17 +144,23 @@
         </div>
 
         <!-- Full-screen crew editor (Syndicate-style loadout) -->
-        <div id="crewEditorModal" class="modal hidden">
+        <div id="crewEditorModal" class="modal hidden" data-section="crew">
           <div class="modal-card crew-editor-card">
             <div class="crew-editor-header">
               <h2>CREW LOADOUT</h2>
               <button type="button" id="browseRecruits" class="tiny-btn" aria-haspopup="dialog">+ HIRE CREW</button>
               <button type="button" id="crewEditorClose" class="tiny-btn">CLOSE</button>
             </div>
+            <nav class="crew-sections" aria-label="Crew editor">
+              <button data-section="crew" aria-pressed="true">Crew</button>
+              <button data-section="kit" aria-pressed="false">Gear &amp; stats</button>
+              <button data-section="style" aria-pressed="false">Boss style</button>
+            </nav>
             <div class="crew-editor-body">
               <div class="crew-editor-gallery">
                 <div class="crew-editor-roster" id="crewEditorRoster"></div>
                 <div id="crewEditorModel"></div>
+                <div id="styleCaption" aria-live="polite"></div>
               </div>
               <div class="crew-editor-main">
                 <div id="crewEditorProfile"></div>
@@ -175,7 +181,13 @@
                   <div id="crewArmorDetail" class="equip-detail"></div>
                 </div>
                 <div id="crewEditorStats" class="crew-editor-stats"></div>
+                <div id="bossStyle"></div>
               </div>
+            </div>
+            <div class="style-actions">
+              <button id="randomStyle">Shuffle</button>
+              <button id="undoStyle">Revert</button>
+              <button id="saveStyle">Save look</button>
             </div>
           </div>
         </div>

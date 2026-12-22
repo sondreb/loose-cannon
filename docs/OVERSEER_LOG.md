@@ -810,3 +810,7 @@ Applied continuous street materials and framed architectural panels. Build, 56 c
 
 - A fading, scrollable loot card could intercept a tap on the warehouse EXIT sign. Raid messages now sit just above the joystick. On short screens, raid and club notifications let taps through. Notification durations are unchanged.
 - The warehouse check uses the boss’s equipped weapon in the preview, taps the actual sign on a 390×844 viewport and checks the payout. Local desktop and emulated phone runs both paid $730. Build passed. Next verify extraction on a physical phone.
+
+### 2026-12-22 — Boss style and crew loadout
+
+- Added server-validated cosmetics, a live dressing room, custom street and bar fight sprites, a separate equipment view and illustrated armor. Build and 72 contract tests passed. The new browser check exercises shuffle, revert, saving, animation transparency and returning under the same name in a new realm.

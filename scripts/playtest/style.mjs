@@ -1,0 +1,104 @@
+import {chromium} from "playwright";
+import {existsSync,mkdirSync} from "node:fs";
+import assert from "node:assert/strict";
+mkdirSync("playtest-out",{recursive:true});
+const edge="C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
+const browser=await chromium.launch({executablePath:existsSync(edge)?edge:undefined,args:["--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
+try{
+for (const mobile of [false,true]){
+ const tag=mobile?"mobile":"desktop";
+ const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1366,height:850},hasTouch:mobile,isMobile:mobile});
+ const errors=[];
+ page.on("pageerror",e=>errors.push(e.message));
+ page.on("console",m=>{if(m.type()==="error")errors.push(m.text().slice(0,350))});
+ const shot=async name=>{await page.waitForTimeout(350);await page.screenshot({path:"playtest-out/style-"+tag+"-"+name+".png"})};
+ const click=sel=>mobile?page.locator(sel).tap({timeout:6500}):page.locator(sel).click({timeout:6500});
+ page.setDefaultTimeout(15000);
+ await page.addInitScript(()=>{
+ window.Worker=class extends Worker {
+  constructor(...args){
+    super(...args);
+    this.addEventListener("message",e=>{
+      if(e.data?.error) console.error(e.data.error);
+      const bitmap=e.data?.bitmap;
+      if(!bitmap || bitmap.width!==1152) return;
+      const c=document.createElement("canvas");
+      c.width=bitmap.width;c.height=bitmap.height;
+      const ctx=c.getContext("2d");ctx.drawImage(bitmap,0,0);
+      const pixels=ctx.getImageData(0,0,c.width,c.height).data;
+      window.framesReady=Array.from({length:96},(_,i)=>{
+        let count=0;
+        for(let y=0;y<128;y++)for(let x=0;x<96;x++){
+          const p=4*((Math.floor(i/12)*128+y)*1152+(i%12)*96+x);
+          if(pixels[p+3]>100)count++;
+        }
+        return count;
+      });
+    });
+  }
+ };
+
+ localStorage.setItem("lc_onboard_v1","1");
+ const send=WebSocket.prototype.send;
+ WebSocket.prototype.send=function(data){
+  if(typeof data==="string" && data.includes('"auth"'))this.addEventListener("message",e=>{
+    const m=JSON.parse(e.data); if(m.type==="snapshot")window.frame=m.data;
+  });
+  return send.call(this,data);
+ };
+ });
+ await page.goto(process.env.PLAYTEST_URL??"http://localhost:5173");
+ await page.locator("#nameInput").fill("Dusty");
+ await page.locator("#realmInput").fill("style-"+Date.now().toString(36));
+ await click("#joinBtn");
+ await page.waitForFunction(()=>window.frame?.you);
+ await page.waitForTimeout(1200);
+ if(mobile)await click("#possePanelToggle");
+ await shot("street");
+ await click("#openFullEditor");
+ await page.locator(".crew-model-preview[data-weapon]").waitFor();
+ await shot("crew");
+
+ await click(".crew-sections [data-section=kit]");
+ await page.waitForFunction(()=>[...document.querySelectorAll("#crewArmorBar img")].filter(i=>i.complete&&i.naturalWidth).length===4);
+ await shot("kit");
+ await click(".crew-sections [data-section=style]");
+ await page.locator("#bossStyle .pick-face button").first().waitFor();
+ assert.equal(await page.locator(".pick-face button").count(),16);
+ await page.evaluate(()=>{window.firstCanvas=document.querySelector(".crew-model-preview canvas")});
+ await click("#randomStyle");
+ await click("#undoStyle");
+ assert.equal(await page.locator("#saveStyle").isDisabled(),true);
+ const look={face:"goon-f-06",outfit:"goon-m-01",build:"Power",coat:"Jade",pants:"Scarlet"};
+ for(const [field,value] of Object.entries(look))await click('[data-field="'+field+'"][data-value="'+value+'"]');
+ await page.waitForFunction(look=>document.querySelector(".crew-model-preview")?.dataset.style===JSON.stringify(look),look);
+ assert.ok(await page.evaluate(()=>window.firstCanvas===document.querySelector(".crew-model-preview canvas")));
+ await shot("outfit");
+ await page.locator(".pick-face").scrollIntoViewIfNeeded();
+ await shot("faces");
+ await click("#saveStyle");
+ await page.waitForFunction(()=>localStorage.getItem("lc_boss_v1:dusty"));
+ await page.waitForFunction(()=>window.framesReady,null,{timeout:30000});
+ const frames=await page.evaluate(()=>window.framesReady);
+ console.log("Street frame coverage",Math.min(...frames),Math.max(...frames));
+ assert.ok(Math.min(...frames)>700 && Math.max(...frames)<6000,"expected visible characters with transparent backgrounds");
+ assert.deepEqual(await page.evaluate(()=>window.frame.units.find(u=>u.isPlayerLeader&&u.posseId===window.frame.you.posseId).look),look);
+ await click("#crewEditorClose");
+ if(mobile)await click("#possePanelToggle");
+ else {
+  await page.mouse.move(680,420);
+  await page.mouse.wheel(0,-940);
+  await page.waitForTimeout(800);
+ }
+ await shot("custom");
+ await page.reload();
+ assert.equal(await page.locator("#nameInput").inputValue(),"Dusty");
+ await page.locator("#realmInput").fill("fresh-"+Date.now().toString(36));
+ await click("#joinBtn");
+ await page.waitForFunction(()=>window.frame?.units.some(u=>u.isPlayerLeader && u.posseId===window.frame.you.posseId && u.look?.coat==="Jade"),null,{timeout:30000});
+ await page.waitForFunction(()=>window.framesReady,null,{timeout:30000});
+ assert.deepEqual(errors,[]);
+ await page.close();
+ console.log(tag,"PASS");
+}
+}finally{await browser.close()}

@@ -4,25 +4,8 @@ import type * as Three from "three";
 import { castAsset, modelCrewSkin, type ModelCrewSkin } from "./crewPortraits.js";
 import "./crew-model-preview.css";
 
-type Preview = { equip: (id: UnitPublic["weapon"]) => void; panel: HTMLElement; skin: ModelCrewSkin; name: HTMLElement; dispose: () => void };
+type Preview = { fit:(skin:ModelCrewSkin,look:UnitPublic["look"])=>void; equip: (id: UnitPublic["weapon"]) => void; panel: HTMLElement; name: HTMLElement; dispose: () => void };
 const previews = new WeakMap<HTMLElement, Preview>();
-
-function disposeObject(root: Three.Object3D): void {
-  const textures = new Set<Three.Texture>();
-  const materials = new Set<Three.Material>();
-  const geometry = new Set<Three.BufferGeometry>();
-  root.traverse(object => {
-    const mesh = object as Three.Mesh;
-    if (mesh.geometry) geometry.add(mesh.geometry);
-    if (mesh.material) for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-      materials.add(material);
-      for (const value of Object.values(material)) if (value && typeof value === "object" && (value as Three.Texture).isTexture) textures.add(value as Three.Texture);
-    }
-  });
-  for (const texture of textures) texture.dispose();
-  for (const material of materials) material.dispose();
-  for (const value of geometry) value.dispose();
-}
 
 /** Dedicated nested panel; existing profile content is never replaced.
  * Call with open=false when the editor closes to release its WebGL context.
@@ -34,8 +17,9 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     previews.delete(host);
     return;
   }
-  const skin = modelCrewSkin(unit);
-  if (current?.skin === skin) {
+  let skin = modelCrewSkin(unit);
+  if (current && !current.panel.querySelector(".is-fallback")) {
+    current.fit(skin,unit.look);
     current.name.textContent = unit.name;
     current.equip(unit.weapon);
     if (!host.contains(current.panel)) host.append(current.panel);
@@ -89,10 +73,26 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
   let disposed = false;
   let cleanup = (): void => {};
   const controller = new AbortController();
+  let look=unit.look;
+  let refit:(()=>void)|undefined;
+  let reload:(()=>void)|undefined;
+  let version=0;
   let weapon = unit.weapon;
   let equip: (() => void) | undefined;
   const state: Preview = {
-    panel, skin, name: title,
+    panel, name: title,
+    fit(nextSkin,next) {
+      if(nextSkin===skin && JSON.stringify(next)===JSON.stringify(look)) return;
+      const changeModel=nextSkin!==skin || next?.outfit!==look?.outfit;
+      skin=nextSkin;
+      look=next;
+      if(changeModel) {
+        version++;
+        delete panel.dataset.style;
+        delete panel.dataset.look;
+        reload?.();
+      } else refit?.();
+    },
     equip(id) {
       if (id === weapon) return;
       weapon = id;
@@ -109,7 +109,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
   previews.set(host, state);
 
   // These imports execute only when an editor actually opens.
-  void Promise.all([import("three"), import("three/addons/loaders/GLTFLoader.js"), import("./weaponModels")]).then(async ([THREE, { GLTFLoader }, { weaponModel }]) => {
+  void Promise.all([import("three"), import("./tailor"), import("./weaponModels")]).then(async ([THREE, { loadActor, fitActor, disposeObject }, { weaponModel }]) => {
     if (disposed) return;
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "low-power" });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -118,7 +118,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.25;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.domElement.setAttribute("aria-hidden", "true");
     viewport.append(renderer.domElement);
     const scene = new THREE.Scene();
@@ -255,29 +255,51 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
       event.stopPropagation();
       wake();
     }, { signal: controller.signal });
-    const gltf = await new GLTFLoader().loadAsync(castAsset(skin, "model"));
-    if (disposed) { disposeObject(gltf.scene); return; }
-    model = gltf.scene;
-    model.traverse(object => {
-      if (!(object as Three.Mesh).isMesh) return;
-      object.castShadow = object.name !== "portrait";
-      object.receiveShadow = object.name !== "portrait";
-    });
-    const grip = model.getObjectByName("sidearm");
-    if (grip) {
-      equip = () => {
+    let clips:Three.AnimationClip[]=[];
+    const swap=async ()=>{
+      const request=version;
+      const gltf=await loadActor(skin,look);
+      if(disposed || version!==request) { disposeObject(gltf.scene); return; }
+      if(model){
+        mixer?.stopAllAction();
+        mixer?.uncacheRoot(model);
+        scene.remove(model);
+        disposeObject(model);
+      }
+      activeAction=undefined;
+      clips=gltf.animations;
+      model=gltf.scene;
+      panel.dataset.look=skin;
+      refit=()=>{
+        if(request!==version || !model || !look) return;
+        fitActor(model,look);
+        panel.dataset.style=JSON.stringify(look);
+        wake();
+      };
+      refit();
+      model.traverse(object=>{
+        if (!(object as Three.Mesh).isMesh) return;
+        object.castShadow=object.receiveShadow=object.name!=="portrait";
+      });
+      const grip=model.getObjectByName("sidearm");
+      equip=()=>{
+        if(!grip) return;
         disposeObject(grip);
         grip.clear().add(weaponModel(weapon));
-        panel.dataset.weapon = weapon;
+        panel.dataset.weapon=weapon;
         wake();
       };
       equip();
-    }
-    scene.add(model);
-    mixer = new THREE.AnimationMixer(model);
+      scene.add(model);
+      mixer=new THREE.AnimationMixer(model);
+      for (const button of [idle,walk,framing,zoomOut,zoomIn,reset]) button.disabled=false;
+      status.remove();
+      play(walking);
+      resize();
+    };
     const play = (walkCycle: boolean): void => {
       walking = walkCycle;
-      const clip = gltf.animations.find(animation => animation.name === (walkCycle ? "Street walk" : "Armed idle"));
+      const clip = clips.find(animation => animation.name === (walkCycle ? "Street walk" : "Armed idle"));
       if (clip && mixer) {
         const next = mixer.clipAction(clip);
         if (next !== activeAction) {
@@ -292,10 +314,17 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     };
     idle.addEventListener("click", () => play(false), { signal: controller.signal });
     walk.addEventListener("click", () => { zoom(full - targetDistance); play(true); }, { signal: controller.signal });
-    for (const button of [idle, walk, framing, zoomOut, zoomIn, reset]) button.disabled = false;
-    status.remove();
-    play(false);
-    resize();
+    // Keep camera, pose and WebGL context when comparing styles. Ignore stale loads.
+    reload=()=>{
+      const request=version;
+      void swap().catch(error=>{
+        if (disposed || version!==request) return;
+        console.warn("[crew preview] Outfit unavailable",error);
+        status.textContent="Preview unavailable";
+        viewport.append(status);
+      });
+    };
+    await swap();
   }).catch(error => {
     if (disposed) return;
     cleanup();

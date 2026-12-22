@@ -2,6 +2,7 @@
  * Sources + local regeneration: scripts/art/generate-models.mjs.
  * Frames have true alpha, four idle poses and eight walking poses per direction.
  */
+import type { BossLook, WorldSnapshot } from "@loose-cannon/shared";
 import { Assets, Rectangle, Texture } from "pixi.js";
 import { castAsset, type CastSheet } from "./crewPortraits";
 
@@ -70,13 +71,78 @@ export function warmActor(skin: CastSheet) {
   }).catch(error => console.warn("Unable to load character", skin, error));
 }
 
+// Only bake looks currently in the realm. One worker renders at a time and
+// drops superseded requests. A pre-rendered face remains usable during loading.
+const readyLooks = new Map<string, Texture[]>();
+const failedLooks = new Set<string>();
+let maker:Worker | undefined, busy=false, disabled=false;
+let wanted=new Map<string,BossLook>();
+let idleTimer=0;
+export function syncBossLooks(snap:WorldSnapshot) {
+  const next=new Map<string,BossLook>();
+  for(const u of snap.units) if(u.look && u.posseId===snap.you.posseId) next.set(JSON.stringify(u.look),u.look);
+  for(const u of snap.units) if(u.look && next.size<12) next.set(JSON.stringify(u.look),u.look);
+  wanted=next;
+  for (const key of failedLooks) if(!next.has(key)) failedLooks.delete(key);
+  for (const [key,sheet] of readyLooks) if(!next.has(key)) {
+    readyLooks.delete(key);
+    sheet[0].source.destroy();
+  }
+  if(busy || disabled) return;
+  for(const [key,look] of next) {
+    if(readyLooks.has(key) || failedLooks.has(key)) continue;
+    clearTimeout(idleTimer);
+    try {
+      maker ??= new Worker(new URL("./bossAtlas.worker.ts",import.meta.url),{type:"module"});
+      busy=true;
+      maker.onerror=e=>{
+        console.warn("Street model unavailable",e.message);
+        maker?.terminate();
+        maker=undefined;
+        busy=false;
+        disabled=true;
+      };
+      maker.onmessage=({data})=>{
+        busy=false;
+        if(data.error){
+          console.warn("Could not dress street model",data.error);
+          failedLooks.add(key);
+        } else if(wanted.has(key)) {
+          const atlas=Texture.from(data.bitmap as ImageBitmap,true);
+          atlas.source.scaleMode="linear";
+          readyLooks.set(key,sliceAtlas(atlas,96,128,12));
+        } else data.bitmap.close();
+        idleTimer=window.setTimeout(()=>{maker?.terminate(); maker=undefined;},15000);
+      };
+      maker.postMessage(look);
+    } catch { disabled=true; }
+    break;
+  }
+}
+
+/** CSS fighters use only the side-facing row of the current street atlas. */
+let fightRow:{key:string; url:string}|undefined;
+export function bossFightSheet(look:BossLook) {
+  const key=JSON.stringify(look);
+  if (fightRow?.key===key) return fightRow.url;
+  const sheet=readyLooks.get(key);
+  if(!sheet) return;
+  const canvas=document.createElement("canvas");
+  canvas.width=1152;
+  canvas.height=128;
+  canvas.getContext("2d")!.drawImage(sheet[0].source.resource,0,384,1152,128,0,0,1152,128);
+  fightRow={key,url:canvas.toDataURL()};
+  return fightRow.url;
+}
+
 /** `phase` uses existing walkCycle radians; direction is the server 0–7 octant. */
-export function modelUnitTexture(skin: CastSheet, direction: number, phase = 0, walking = false): Texture | null {
+export function modelUnitTexture(skin: CastSheet, direction: number, phase = 0, walking = false, look?:BossLook): Texture | null {
   if (!frames.has(skin)) { warmActor(skin); return null; }
   const octant = ((Math.round(direction) % 8) + 8) % 8;
   const cycle = ((phase / (Math.PI * 2)) % 1 + 1) % 1;
   const frame = walking ? 4 + Math.floor(cycle * 8) : Math.floor(cycle * 4);
-  return frames.get(skin)?.[octant * 12 + frame] ?? null;
+  const sheet=look && readyLooks.get(JSON.stringify(look));
+  return (sheet ?? frames.get(skin))?.[octant * 12 + frame] ?? null;
 }
 
 export function modelPropKind(kind: string, id = ""): ModelPropKind | null {

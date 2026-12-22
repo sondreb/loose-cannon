@@ -19,6 +19,37 @@ function fixture(world = new GameWorld("orders", false), name = "Lou") {
   return { world, p, boss, hand, send, snapshot, order, start };
 }
 
+test("boss style is cosmetic, visible to nearby players and survives a wipe",()=>{
+  const {world,boss,hand,p,send,snapshot}=fixture();
+  const observer=fixture(world,"May");
+  const before=[p.cash,boss.health,boss.armor,boss.weapon,hand.portrait];
+  const look={face:"goon-f-01",outfit:"goon-m-06",build:"Lean",coat:"Jade",pants:"Ink"};
+  send({type:"settings.look",look:{...look,health:800,weapon:"tommy"},unitId:hand.id});
+  assert.deepEqual(boss.look,look);
+  assert.equal(boss.gender,"female");
+  assert.equal(boss.portrait,look.face);
+  assert.deepEqual(observer.snapshot().units.find(u=>u.id===boss.id).look,look);
+  assert.deepEqual([p.cash,boss.health,boss.armor,boss.weapon,hand.portrait],before);
+  assert.equal(hand.look,undefined);
+  world.killUnit(hand,"ai_dogs");
+  world.killUnit(boss,"ai_dogs");
+  for(let i=0;i<4*TICK_HZ;i++)world.step(1/TICK_HZ);
+  assert.deepEqual(snapshot().units.find(u=>u.id===boss.id).look,look);
+});
+
+test("boss style rejects unknown assets, invalid dyes and rapid changes",()=>{
+  const {boss,send}=fixture();
+  const valid={face:"goon-m-06",outfit:"goon-f-08",build:"Power",coat:"Violet",pants:"Cream"};
+  for(const look of [null,{}, {...valid,face:"../fake"},{...valid,build:5},{...valid,outfit:"rita"},
+    {...valid,coat:"__proto__"},{...valid,pants:["Rose"]}]) {
+    send({type:"settings.look",look});
+    assert.equal(boss.look,undefined);
+  }
+  send({type:"settings.look",look:valid});
+  send({type:"settings.look",look:{...valid,face:"goon-f-01"}});
+  assert.deepEqual(boss.look,valid);
+});
+
 test("beta armory provisions only the boss, including after a wipe", () => {
   const { world, boss, hand, send } = fixture(new GameWorld("armory", true));
   function fullKit() {
