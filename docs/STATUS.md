@@ -1,7 +1,12 @@
 # Implementation Status
 
-Last updated: 2026-12-22 (Twister choreography, customers and flame spread)
+Last updated: 2026-12-22 (Single interior exit sign)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Single interior exit sign (2026-12-22)
+
+- Replaced the indoor pink glow, duplicate hover tooltip and movement marker with one mint door sign. It changes contrast in place, stays legible as the camera zooms and accepts taps across its full width with at least 44 screen pixels of height. The mission lintel and door tile still accept clicks.
+- The club browser check now covers the desktop hover cursor and taps near the edge on an emulated phone. Next check guest selection near the exit.
 
 ## Twister choreography, customers and flame spread (2026-12-22)
 

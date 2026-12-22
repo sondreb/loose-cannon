@@ -111,7 +111,14 @@ try {
       await choice("higher");
       await close();
       await shot("finale");
-      await tap(...project({x:room.exitX+.5,y:room.exitY+.5},0));
+      const [exitX,exitY]=project({x:room.exitX+.5,y:room.exitY+.5},4);
+      if(!mobile){
+        await page.mouse.move(exitX,exitY);
+        await page.waitForFunction(()=>document.querySelector("canvas").style.cursor==="pointer");
+        await shot("exit");
+      }
+      // Tap near the edge, outside the tile itself on a narrow screen.
+      await tap(exitX+(mobile?27:0),exitY);
       await page.waitForFunction(()=>!window.frame.you.insideBuildingId,null,{timeout:8500});
       assert.deepEqual(errors,[]);
       console.log(label,"PASS five performers, both tips, jukebox, cards, exit");

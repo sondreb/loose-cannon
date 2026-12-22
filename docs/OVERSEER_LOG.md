@@ -794,3 +794,8 @@ Applied continuous street materials and framed architectural panels. Build, 56 c
 - Individual routines for Cherry, Sable, Lola, Nova and Violet use articulated limbs, three costume stages and the live playhead of each jukebox track. Nine ambient guests watch, mingle or dance. With music muted the show follows the local clock. Reduced motion keeps the original stills.
 - The flame jet also ignites exposed members of the targeted gang in a short cone. Only the primary target takes direct damage. Other crews and bystanders are excluded from spread.
 - Verified the build, 67 server tests and audio lifecycle. The desktop club test exercises playback on all three tracks. The mobile run covers muted play. Next check choreography and legibility on physical phones.
+
+### 2026-12-22 — Single interior exit sign
+
+- Replaced the indoor pink glow, duplicate hover tooltip and movement marker with one mint door sign. It changes contrast in place, stays legible as the camera zooms and accepts taps across its full width with at least 44 screen pixels of height. The mission lintel and door tile still accept clicks.
+- The club browser check now covers the desktop hover cursor and taps near the edge on an emulated phone. Next check guest selection near the exit.

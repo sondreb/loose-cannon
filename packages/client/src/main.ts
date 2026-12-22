@@ -2686,7 +2686,7 @@ function clickInteractAt(x: number, y: number, targetUnitId?: string, exit = fal
     x = Math.max(x,TWISTER.x+3.5);
     y = Math.max(y,TWISTER.y+3.5);
   }
-  view.predictClickMove(x, y);
+  view.predictClickMove(x, y, !exit);
   socket.send({ type: "intent.move", x, y });
 }
 

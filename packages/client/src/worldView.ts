@@ -197,6 +197,12 @@ export class WorldView {
   private rainGfx = new Graphics();
   private labels = new Container();
   private overlayLayer = new Container();
+  private exitSign = new Container();
+  private exitPlate = new Graphics();
+  private exitWord = new Text({text:"EXIT",resolution:3,style:{
+    fontSize:13, fontFamily:"system-ui,sans-serif",fontWeight:"900",letterSpacing:1,
+  }});
+  private exitFocused?: boolean;
   /** Screen-space day/night + district wash (not under camera zoom) */
   private atmosphereGfx = new Graphics();
   private streetLights = new StreetLighting();
@@ -306,6 +312,9 @@ export class WorldView {
     );
     this.mapLayer.addChild(this.tileGfx, this.terrain, this.junctions.floor, this.street.wake);
     this.buildingLayer.addChild(this.buildingGfx, this.raidRoom.layer, this.crossing.layer, this.twister.layer);
+    this.exitWord.anchor.set(.5);
+    this.exitWord.position.set(9,-.5);
+    this.exitSign.addChild(this.exitPlate,this.exitWord);
     this.unitSpriteLayer.sortableChildren = true;
     this.entityLayer.addChild(
       this.vault.layer,
@@ -504,7 +513,7 @@ export class WorldView {
   }
 
   /** Instant click-to-move prediction toward world point */
-  predictClickMove(wx: number, wy: number): void {
+  predictClickMove(wx: number, wy: number, marker = true): void {
     if (!this.lastSnap || !this.localPosseId) return;
     // Boss to center; bodyguards predict circle around him (matches server formation)
     const mine = this.lastSnap.units.filter(
@@ -540,7 +549,7 @@ export class WorldView {
       v.predDirY = 0;
       v.moving = true;
     });
-    this.moveMarker = { x: wx, y: wy, life: 2.5 };
+    this.moveMarker = marker ? { x: wx, y: wy, life: 2.5 } : null;
   }
 
   clearLocalPrediction(): void {
@@ -966,14 +975,6 @@ export class WorldView {
         this.drawGroundTile(g, b.x, b.y, b.type, true);
       }
 
-      // Exit door glow
-      if (insideB.exitX != null && insideB.exitY != null) {
-        const door = worldToScreen(insideB.exitX + 0.5, insideB.exitY + 0.5);
-        g.circle(door.sx, door.sy + 2, 14);
-        g.stroke({ color: 0xff60c0, width: 2, alpha: 0.5 });
-        g.circle(door.sx, door.sy + 2, 5);
-        g.fill({ color: 0xff40aa, alpha: 0.3 });
-      }
       return;
     }
 
@@ -1104,7 +1105,7 @@ export class WorldView {
     } else if (type === "wall") color = indoor ? 0x2a221c : 0x2c2638;
     else if (type === "floor")
       color = indoor ? ((x + y) % 2 === 0 ? 0x3a2e38 : 0x322830) : 0x342c38;
-    else if (type === "door") color = indoor ? 0xb07030 : 0x9a6230;
+    else if (type === "door") color = indoor ? 0x183733 : 0x9a6230;
     else if (type === "bar") color = 0x5a2848;
     else if (type === "shop") color = 0x283858;
     else if (type === "hospital") color = 0x304858;
@@ -1226,7 +1227,7 @@ export class WorldView {
         g.ellipse(cx, cy + 1, 8, 3.5);
         g.fill({ color: 0x2a2418, alpha: 0.28 });
       }
-    } else if (type === "door") {
+    } else if (type === "door" && !indoor) {
       g.roundRect(sx - 5, sy + 2, 10, 12, 1);
       g.fill({ color: 0x5a3018 });
     }
@@ -1642,31 +1643,30 @@ export class WorldView {
     else if (kind === "church") this.drawChurchInteriorDecor(bounds);
     else this.drawGenericInteriorDecor(bounds);
 
-    // Small EXIT marker on the door tile only (not the room title)
     if (b.exitX != null && b.exitY != null) {
-      const backDoor = snap.mission?.instanced && b.exitY < bounds.y0;
-      const door = worldToScreen(b.exitX + 0.5, b.exitY + (backDoor ? 1 : .5));
-      const exit = new Text({
-        text: "EXIT",
-        style: {
-          fontSize: 12,
-          fill: 0x70d090,
-          fontWeight: "800",
-          fontFamily: "system-ui, sans-serif",
-          dropShadow: {
-            color: 0x000000,
-            blur: 2,
-            distance: 1,
-            alpha: 0.8,
-          },
-        },
-      });
-      exit.x = door.sx - exit.width / 2;
-      exit.y = door.sy - (backDoor ? 80 : snap.mission?.instanced ? 14 : 36);
-      exit.resolution = 2;
-      this.overlayLayer.addChild(exit);
-      this.buildingLabelPool.push(exit);
+      const back = snap.mission?.instanced && b.exitY < bounds.y0;
+      const p = worldToScreen(b.exitX+.5, b.exitY+(back ? 1 : .5));
+      this.exitSign.position.set(p.sx,p.sy-(back ? 60 : 4));
+      this.overlayLayer.addChild(this.exitSign);
     }
+  }
+
+  /** One sign for pointer, touch and keyboard users, including private rooms. */
+  private updateExitSign(): void {
+    if (!this.exitSign.parent) return;
+    this.exitSign.scale.set(Math.max(.52,1/this.zoom));
+    const focused = this.hover?.kind === "building";
+    if (focused === this.exitFocused) return;
+    this.exitFocused = focused;
+    const ink = focused ? 0x08231e : 0xc2ffdc;
+    this.exitWord.style.fill = ink;
+    const plate = this.exitPlate.clear();
+    plate.roundRect(-33,-11,66,26,6).fill({color:0x080d12,alpha:.8});
+    plate.roundRect(-33,-13,66,26,6).fill(focused ? 0x83ffbd : 0x102d29)
+      .stroke({color:focused ? 0xe4ffec : 0x6be5a8,width:1.4});
+    plate.moveTo(-19,-7).lineTo(-25,-7).lineTo(-25,7).lineTo(-19,7)
+      .moveTo(-21,0).lineTo(-11,0).moveTo(-15,-4).lineTo(-11,0).lineTo(-15,4)
+      .stroke({width:1.9,color:ink,join:"round",cap:"round"});
   }
 
   /**
@@ -2626,6 +2626,7 @@ export class WorldView {
   }
 
   private drawHoverOverlay(snap: WorldSnapshot): void {
+    this.updateExitSign();
     const g = this.hoverGfx;
     g.clear();
     const tip = this.labelPool.get("hoverTip");
@@ -2637,16 +2638,11 @@ export class WorldView {
     // A character already has a single label in drawUnit. Only scenery uses a tooltip.
     if (this.hover.kind === "unit") return;
     if (this.hover.kind === "building") {
-      const b =
-        snap.buildings.find((x) => x.id === this.hover!.id) ??
-        (snap.you.insideBuildingId === this.hover!.id ? this.getInteriorBuilding(snap) : null);
+      if (snap.you.insideBuildingId) return;
+      const b = snap.buildings.find(x => x.id === this.hover!.id);
       if (!b) return;
-      const indoors = !!snap.you.insideBuildingId;
-      const ringCol = indoors ? 0x70d090 : 0xffcc66;
-      // Ground marker: approach tile in front of door (sidewalk), not mid-façade
-      const ap = indoors
-        ? { x: (b.exitX ?? b.doorX) + 0.5, y: (b.exitY ?? b.doorY) + 0.5 }
-        : this.doorApproachWorld(b);
+      const ringCol = 0xffcc66;
+      const ap = this.doorApproachWorld(b);
       const ground = worldToScreen(ap.x, ap.y);
       // Door visual anchor (matches drawIsoBuilding door)
       const door = worldToScreen(b.doorX + 0.5, b.doorY + 0.5);
@@ -2665,13 +2661,9 @@ export class WorldView {
       g.closePath();
       g.fill({ color: ringCol, alpha: 0.18 * pulse });
       // Stem up to the door on the façade so the ring and door read as one target
-      if (!indoors) {
-        g.moveTo(ground.sx, ground.sy);
-        g.lineTo(door.sx, door.sy - 8);
-        g.stroke({ color: ringCol, width: 1.4, alpha: 0.35 * pulse });
-        g.circle(door.sx, door.sy - 8, 5);
-        g.stroke({ color: ringCol, width: 1.5, alpha: 0.55 * pulse });
-      }
+      g.moveTo(ground.sx,ground.sy).lineTo(door.sx,door.sy-8)
+        .stroke({ color:ringCol, width:1.4, alpha:.35*pulse });
+      g.circle(door.sx,door.sy-8,5).stroke({ color:ringCol,width:1.5,alpha:.55*pulse });
       this.showHoverTip(
         ground.sx,
         ground.sy - 36,
@@ -3488,15 +3480,16 @@ export class WorldView {
     if (snap.you.insideBuildingId) {
       const b = this.getInteriorBuilding(snap);
       if (b?.exitX != null && b.exitY != null) {
-        if (snap.mission?.instanced && b.iy0 != null && b.exitY < b.iy0) {
-          // Include the projected green lintel and EXIT lettering above the
-          // actual extraction tile. Keep the world-space door check below.
-          const door = worldToScreen(b.exitX+.5, b.exitY+1);
-          const p = worldToScreen(w.x,w.y);
-          if (Math.abs(p.sx-door.sx) < 22 && p.sy >= door.sy-83 && p.sy <= door.sy+8) return b;
-        }
-        const d = Math.hypot(b.exitX + 0.5 - w.x, b.exitY + 0.5 - w.y);
-        if (d < 2.15) return b;
+        const point = worldToScreen(w.x,w.y);
+        const sign = this.exitSign;
+        const dx = Math.abs(point.sx-sign.x);
+        const dy = point.sy-sign.y;
+        // Keep the entire sign and a 44 CSS pixel high target hittable at phone zoom.
+        if (sign.parent && dx <= 35*sign.scale.x && Math.abs(dy) <= 22*sign.scale.y) return b;
+        if (snap.mission?.instanced && b.iy0 != null && b.exitY < b.iy0 &&
+            dx < 22 && dy > -23 && dy < 68) return b;
+        const tile = worldToScreen(b.exitX+.5,b.exitY+.5);
+        if (Math.abs(point.sx-tile.sx)/32 + Math.abs(point.sy-tile.sy)/16 <= 1.1) return b;
       }
       return null;
     }
@@ -3597,6 +3590,11 @@ export class WorldView {
       return "default";
     }
 
+    const exit = snap.you.insideBuildingId && this.pickBuilding(clientX,clientY);
+    if (exit && !snap.dialogue) {
+      this.hover = {kind:"building",id:exit.id,label:"EXIT",action:""};
+      return "pointer";
+    }
     if ((offerRex && this.pickRex(clientX, clientY)) || this.pickTraffic(clientX, clientY) || this.pickStation(clientX,clientY)) {
       this.hover = null;
       return "pointer";
@@ -3626,15 +3624,9 @@ export class WorldView {
       }
     }
 
-    const b = this.pickBuilding(clientX, clientY);
+    const b = !snap.you.insideBuildingId && this.pickBuilding(clientX,clientY);
     if (b) {
-      const indoors = !!snap.you.insideBuildingId;
-      this.hover = {
-        kind: "building",
-        id: b.id,
-        label: indoors ? "Exit" : b.name,
-        action: indoors ? "Leave" : "Enter",
-      };
+      this.hover = {kind:"building",id:b.id,label:b.name,action:"Enter"};
       return "pointer";
     }
 
