@@ -84,5 +84,32 @@ export function weaponModel(id: WeaponId): T.Group {
       }
     }
   }
+  // Small hardware catches the moving key light in the crew viewer.
+  if(id!=="pipe" && id!=="switchblade"){
+    const small=id==="pistol" || id==="uzi";
+    const rim=small?.051:.067;
+    for(const side of [-1,1]){
+      for(const z of [-.04,.045,.182]) {
+        mesh(new T.CylinderGeometry(.009,.009,.006,8),steel,side*rim,.04,z).rotation.z=Math.PI/2;
+      }
+      for(let i=0;i<5;i++) {
+        mesh(new T.BoxGeometry(.007,.044,.008),black,side*rim,.05,-.07+.015*i).rotation.x=.24;
+      }
+    }
+    if(id==="shotgun")for(let i=0;i<7;i++)block(black,.005,.31+i*.026,.114,.081,.007);
+    if(id==="minigun")for(let i=0;i<9;i++){
+      const round=barrel(brass,.05-.023*i,.133,.013,.12,.14+.018*Math.sin(i*.53));
+      round.rotation.y=.14;
+    }
+    if(id==="flamethrower"){
+      const hose=new T.CatmullRomCurve3([new T.Vector3(.07,0,-.18),new T.Vector3(.15,-.24,.12),
+        new T.Vector3(.085,-.16,.38),new T.Vector3(.025,.02,.46)]);
+      mesh(new T.TubeGeometry(hose,18,.018,8,false),black,0,0,0);
+      for(let i=0;i<4;i++)barrel(black,.06,.575+i*.025,.079,.012);
+      barrel(brass,.034,.383,.016,.38,.055);
+      block(black,.172,.15,.04,.035,.18);
+      for(const z of [.07,.23])block(steel,.148,z,.032,.06,.03);
+    }
+  }
   return gun;
 }

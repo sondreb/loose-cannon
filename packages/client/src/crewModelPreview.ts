@@ -147,10 +147,11 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     let frame = 0;
     let lastTime = 0;
     let visible = false;
-    let yaw = -.2;
+    let yaw = .62;
     let pitch = .1;
     const close = 1.69, full = 3.84;
-    let distance = close, targetDistance = distance;
+    const inspection = full;
+    let distance = inspection, targetDistance = distance;
     let mixer: Three.AnimationMixer | undefined;
     let model: Three.Group | undefined;
     let activeAction: Three.AnimationAction | undefined;
@@ -216,10 +217,11 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
       framing.setAttribute("aria-label", targetDistance < 2.75 ? "Show full outfit" : "Show face");
       wake();
     };
+    zoom(0);
     framing.addEventListener("click", () => zoom((targetDistance < 2.75 ? full : close) - targetDistance), { signal: controller.signal });
     zoomIn.addEventListener("click", () => zoom(-.35), { signal: controller.signal });
     zoomOut.addEventListener("click", () => zoom(.35), { signal: controller.signal });
-    reset.addEventListener("click", () => { yaw = -.2; pitch = .1; zoom(close - targetDistance); }, { signal: controller.signal });
+    reset.addEventListener("click", () => { yaw = .62; pitch = .1; zoom(inspection - targetDistance); }, { signal: controller.signal });
     let pointer: { id: number; x: number; y: number } | undefined;
     viewport.addEventListener("pointerdown", event => {
       if (event.button !== 0) return;

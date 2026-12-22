@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { GameWorld } from "../src/game.ts";
-import { RECRUITS, SAFE_Y_MAX, TICK_HZ, TRADES, crewRank } from "@loose-cannon/shared";
+import { WEAPONS, ARMORS, RECRUITS, SAFE_Y_MAX, TICK_HZ, TRADES, crewRank } from "@loose-cannon/shared";
 
-function fixture(world = new GameWorld("orders"), name = "Lou") {
+function fixture(world = new GameWorld("orders", false), name = "Lou") {
   const joined = world.join(name, { characterId: null, send() {} });
   assert.ok(joined.ok);
   const p = world.posses.get(joined.posseId);
@@ -18,6 +18,54 @@ function fixture(world = new GameWorld("orders"), name = "Lou") {
   };
   return { world, p, boss, hand, send, snapshot, order, start };
 }
+
+test("beta armory provisions only the boss, including after a wipe", () => {
+  const { world, boss, hand, send } = fixture(new GameWorld("armory", true));
+  function fullKit() {
+    assert.deepEqual(boss.ownedWeapons, new Set(Object.keys(WEAPONS)));
+    assert.deepEqual(boss.ownedArmors, new Set(Object.keys(ARMORS)));
+    for (const w of Object.values(WEAPONS)) if (w.maxAmmo) assert.equal(boss.weaponAmmo.get(w.id), w.maxAmmo);
+  }
+  fullKit();
+  assert.ok(!hand.ownedWeapons.has("flamethrower"));
+  send({ type:"posse.setWeapon", unitId:boss.id, weaponId:"flamethrower" });
+  assert.equal(boss.weapon,"flamethrower");
+  world.killUnit(hand, "ai_dogs");
+  world.killUnit(boss, "ai_dogs");
+  assert.ok(!boss.alive);
+  for (let i=0;i<4*TICK_HZ;i++) world.step(1/TICK_HZ);
+  assert.ok(boss.alive);
+  fullKit();
+});
+
+test("fuel refreshes one burn, delayed damage counts once and cannot execute a downed boss", t => {
+  const { world, boss, start } = fixture(new GameWorld("burn", true));
+  const enemy = start();
+  t.mock.method(Math,"random",()=>.24);
+  boss.weapon = "flamethrower";
+  boss.x = enemy.x - .6;
+  boss.y = enemy.y;
+  enemy.health = 200;
+  boss.fireCd = 0;
+  world.resolveShot(boss,enemy);
+  assert.ok(enemy.burn);
+  const first = enemy.burn.next;
+  world.tick++;
+  boss.fireCd = 0;
+  world.resolveShot(boss,enemy);
+  assert.equal(enemy.burn.next,first);
+  assert.equal(boss.weaponAmmo.get("flamethrower"),48);
+  const hp = enemy.health;
+  world.tick = first;
+  world.updateBurn(enemy);
+  assert.equal(enemy.health,hp-5);
+  world.tick += TICK_HZ/2;
+  enemy.health = 3;
+  world.updateBurn(enemy);
+  assert.ok(!enemy.alive || enemy.incapacitated);
+  assert.ok(!enemy.burn);
+  assert.equal(boss.takedowns,1);
+});
 
 function lootFeed({ world, p }) {
   const receipts = [];

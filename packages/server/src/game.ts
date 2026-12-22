@@ -215,6 +215,7 @@ interface Unit {
   alive: boolean;
   fireCd: number;
   stunnedUntil?: number;
+  burn?: { source: string; next: number; until: number };
   isPlayerLeader: boolean;
   /** Boss is too hurt to fight; stays alive until the rest of the posse falls */
   incapacitated: boolean;
@@ -547,9 +548,20 @@ export class GameWorld {
   /** Throttle spammy combat-log lines: `${posseId}:${key}` -> tick */
   private logThrottleAt = new Map<string, number>();
 
-  constructor(realmId: string = DEFAULT_REALM_ID) {
+  // Beta only. Keep normal progression available for balance tests and release.
+  constructor(realmId: string = DEFAULT_REALM_ID, private readonly testArmory = process.env.TEST_ARMORY !== "0") {
     this.realmId = realmId;
     this.seedWorld();
+  }
+
+  private issueTestGear(boss: Unit): void {
+    if (!this.testArmory || !boss.isPlayerLeader) return;
+    for (const id of Object.keys(WEAPONS) as WeaponId[]) {
+      boss.ownedWeapons.add(id);
+      const max = WEAPONS[id].maxAmmo;
+      if (max != null && !isUnlimitedAmmo(WEAPONS[id])) boss.weaponAmmo.set(id, max);
+    }
+    for (const id of Object.keys(ARMORS) as ArmorId[]) boss.ownedArmors.add(id);
   }
 
   private pushCombatFx(source: Unit, fx: CombatFxEvent): void {
@@ -956,6 +968,7 @@ export class GameWorld {
       lastHitByPosseId: null,
     });
 
+    this.issueTestGear(this.units.get(leaderId)!);
     const starterSlot = this.circleSlot(spawn.x, spawn.y, 0, 1, 1.0);
     const starter = randomRecruitProfile();
     this.units.set(goon1, {
@@ -2595,6 +2608,13 @@ export class GameWorld {
     if (this.orderActive(victim, "heavy")) dmg *= .5;
     dmg = Math.max(1, Math.round(dmg));
 
+    // Repeated jets extend one burn without resetting its damage clock or re-stunning.
+    const ignite = isFlame && !isAi && !victim?.isPlayer && !target.burn;
+    if (isFlame && !isAi && !victim?.isPlayer) {
+      target.burn = { source: shooter.id, next: target.burn?.next ?? this.tick + TICK_HZ / 2,
+        until: this.tick + 1.5 * TICK_HZ };
+      if (ignite) target.fireCd = Math.max(target.fireCd, .48);
+    }
     target.health -= dmg;
     if (victim?.isPlayer) victim.hurtAt = this.tick;
     target.lastHitByPosseId = shooter.posseId;
@@ -2612,6 +2632,7 @@ export class GameWorld {
       y1: target.y,
       weapon,
       crit,
+      ignite: ignite || undefined,
       dmg,
     });
     if (session && !isAi) {
@@ -2625,7 +2646,31 @@ export class GameWorld {
       this.log(session, `${shooter.name} ${tag}hit ${target.name} for ${dmg}${crit ? "!" : "."}`);
     }
 
-    if (target.health <= 0) {
+    if (target.health <= 0) this.finishHit(shooter, target, session);
+  }
+
+  private updateBurn(target: Unit): void {
+    const burn = target.burn!;
+    const source = this.units.get(burn.source);
+    if (!source?.alive || source.buildingId !== target.buildingId || target.incapacitated ||
+        this.unitInSafeZone(source) || this.unitInSafeZone(target)) {
+      delete target.burn;
+      return;
+    }
+    if (this.tick < burn.next) return;
+    burn.next += TICK_HZ / 2;
+    if (burn.next > burn.until) delete target.burn;
+    const dmg = 5;
+    target.health -= dmg;
+    target.lastHitByPosseId = source.posseId;
+    this.pushCombatFx(source, { kind:"hit", weapon:"flamethrower", dmg,
+      x0:source.x, y0:source.y, x1:target.x, y1:target.y });
+    if (target.health <= 0) this.finishHit(source, target, this.sessionForPosse(source.posseId));
+  }
+
+  private finishHit(shooter: Unit, target: Unit, session?: CharacterSession): void {
+      delete target.burn;
+      const attacker = this.posses.get(shooter.posseId);
       // A boss going down counts once. Finishing a helpless boss awards nothing.
       if (attacker?.isPlayer && (target.kind === "ai_boss" || target.kind === "ai_goon")) {
         const flash = attacker.mission?.flash;
@@ -2644,7 +2689,6 @@ export class GameWorld {
         return;
       }
       this.killUnit(target, shooter.posseId, session);
-    }
   }
 
   /**
@@ -7398,6 +7442,10 @@ export class GameWorld {
     // Movement (free dir OR click target — sub-tile continuous)
     for (const u of this.units.values()) {
       if (!u.alive) continue;
+      if (u.burn) {
+        this.updateBurn(u);
+        if (!u.alive) continue;
+      }
       if (u.fireCd > 0) u.fireCd = Math.max(0, u.fireCd - dt);
       if ((u.stunnedUntil ?? 0) > now) continue;
 
@@ -7746,6 +7794,7 @@ export class GameWorld {
       u.dirX = 0;
       u.dirY = 0;
       delete u.respawnT;
+      this.issueTestGear(u);
 
       const posse = this.posses.get(u.posseId);
       if (posse) {
@@ -7867,6 +7916,7 @@ export class GameWorld {
         gender: u.gender,
         portrait: u.portrait,
       };
+      if (u.burn) pub.burning = true;
       if (up?.ride && up.leaderId === u.id) pub.ride = up.ride;
       if (u.id === posse.leaderId && u.moveMode === "target" && posse.moveLabel === "GOING") {
         pub.route = u.path.length ? u.path.slice(0, 12) : [{ x: u.tx, y: u.ty }];

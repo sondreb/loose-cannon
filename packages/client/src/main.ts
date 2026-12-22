@@ -2610,6 +2610,7 @@ function playCombatFxAudio(events: CombatFxEvent[]): void {
         shots++;
       }
     } else if (e.kind === "hit") {
+      if (e.ignite) sfx.play("scream", sound);
       if (hits < 5) {
         sfx.play(e.crit ? "crit" : "hit", sound);
         hits++;

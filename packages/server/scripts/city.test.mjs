@@ -70,7 +70,7 @@ test("every entrance, story stop and district center has a route from spawn with
 });
 
 function player() {
-  const world = new GameWorld("city");
+  const world = new GameWorld("city", false);
   // Remove roaming enemies so travel tests isolate movement from random combat.
   for (const { id } of world.map.aiPosseSpawns) {
     const gang = world.posses.get(id);

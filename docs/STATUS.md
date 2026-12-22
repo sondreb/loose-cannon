@@ -1,7 +1,13 @@
 # Implementation Status
 
-Last updated: 2026-12-22 (Twister floor show and quieter selectors)
+Last updated: 2026-12-22 (Beta armory and flamethrower reactions)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Beta armory and flamethrower reactions (2026-12-22)
+
+- Bosses receive every weapon and armor with full reserves on spawn and respawn. Set TEST_ARMORY=0 on the server to play normal progression. Recruits, ammo use and stash rules stay live.
+- Crew inspection opens wider with detailed models and new SVG equipment art. Flame hits on enemies cause a brief stagger, a positional synthesized cry and three half-second ticks of five damage. Repeated hits refresh one burn. The burn stops across safe zones and instance boundaries.
+- Verified the eight weapon selections in the client, the audio lifecycle and 64 server tests. Next check burn balance against heavier gangs.
 
 ## Twister floor show and quieter selectors (2026-12-22)
 

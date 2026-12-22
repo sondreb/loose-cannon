@@ -175,6 +175,7 @@ Full design: [realms.md](./realms.md). Friend groups on one beta/in-memory serve
 
 ### M6/M7 extension — Twister floor show and quieter selectors (2026-12-22)
 
+- [x] Beta armory and flamethrower reactions
 - [x] Expand the Titty Twister with a raised stage, five performers, a jukebox and High Low. Simplify selection and hover across free roam, interiors and raids.
 
 ### M8 — Explicitly deferred (do not start unless user asks)

@@ -1158,6 +1158,14 @@ img.photo {
   image-rendering: crisp-edges;
 }
 
+.icon-btn[data-equip="weapon"] img, img.shop-item-icon[src^="data:image/svg"] {
+  image-rendering: auto;
+}
+.icon-bar.large .icon-btn[data-equip="weapon"] {
+  width: clamp(48px, 13vw, 66px);
+  height: clamp(48px, 13vw, 66px);
+}
+
 .icon-btn:hover:not(:disabled) {
   filter: brightness(1.15);
 }

@@ -40,6 +40,7 @@ export type Sfx =
   | "melee"
   | "blade"
   | "flame"
+  | "scream"
   | "hit"
   | "crit"
   | "miss"
@@ -160,7 +161,7 @@ export class SfxBus {
    */
   play(name: Sfx, opts?: SoundOptions): void {
     const now = performance.now();
-    const minGap =
+    const minGap = name === "scream" ? 770 :
       name === "minigun"
         ? 28
         : name === "uzi" || name === "tommy"
@@ -243,11 +244,21 @@ export class SfxBus {
         this.tone(ctx, out, t, 520, 0.04, "sawtooth", 0.1);
         this.tone(ctx, out, t + 0.02, 280, 0.05, "triangle", 0.08);
         break;
+      case "scream": {
+        // A voiced "aaah" with a rising attack, imperfect pitch and a breathy break.
+        const source = ctx.createBufferSource();
+        source.buffer = this.cry(ctx, Math.floor(Math.random()*3));
+        source.playbackRate.value = .94 + Math.random()*.12;
+        source.connect(out);
+        source.start(t);
+        source.onended = () => source.disconnect();
+        break;
+      }
       case "flame":
-        this.noiseBurst(ctx, out, t, 0.2, 0.4, 600);
-        this.tone(ctx, out, t, 55, 0.18, "sawtooth", 0.22);
-        this.tone(ctx, out, t + 0.03, 110, 0.14, "sawtooth", 0.12);
-        this.noiseBurst(ctx, out, t + 0.05, 0.12, 0.2, 1200);
+        this.noiseBurst(ctx, out, t, .46, .8, 900);
+        this.noiseBurst(ctx, out, t+.06, .28, .32, 4100);
+        this.tone(ctx, out, t, 65, .38, "triangle", .65);
+        this.tone(ctx, out, t+.04, 46, .32, "sine", .5);
         break;
       case "hit":
         this.noiseBurst(ctx, out, t, 0.04, 0.28, 900);
@@ -386,6 +397,33 @@ export class SfxBus {
     o.start(t);
     o.stop(t + dur + 0.03);
     o.onended = () => { o.disconnect(); g.disconnect(); };
+  }
+
+  private cries = new Map<number,AudioBuffer>();
+  private cry(ctx: AudioContext, variant: number): AudioBuffer {
+    const cached = this.cries.get(variant);
+    if (cached) return cached;
+    const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate*(.72+.075*variant)), ctx.sampleRate);
+    const samples = buf.getChannelData(0);
+    let phase=0, breath=0;
+    for (let i=0;i<samples.length;i++) {
+      const s=i/samples.length, t=i/ctx.sampleRate;
+      const pitch=(205+variant*48)*(1 + .82*Math.sin(Math.PI*Math.pow(s,.57)) - .38*s)
+        + 12*Math.sin(42*t)+6*Math.sin(95*t)+9*(Math.random()-.5);
+      phase += pitch*2*Math.PI/ctx.sampleRate;
+      breath = .62*breath + .38*(Math.random()-.5);
+      // Vowel resonances, plus a subharmonic as the voice cracks.
+      let voice = .15*Math.sin(phase)+.09*Math.sin(.5*phase)+.38*breath;
+      for(let h=1;h<=14;h++) {
+        const hz=h*pitch;
+        const peak=(f:number,w:number)=>1/(1+((hz-f)/w)**2);
+        voice += Math.sin(h*phase)*(.37*peak(830-210*s,115)+.21*peak(1240,140)+.09*peak(2850,240));
+      }
+      const env=Math.min(1,s*24)*(1-s**2)*(.84+.12*Math.sin(53*t)+.04*Math.sin(106*t));
+      samples[i]=Math.tanh(voice*2.3)*env*.63;
+    }
+    this.cries.set(variant,buf);
+    return buf;
   }
 
   /**

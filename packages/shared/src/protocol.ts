@@ -35,6 +35,7 @@ export interface UnitStats {
 }
 
 export interface UnitPublic {
+  burning?: boolean;
   id: string;
   name: string;
   kind: "player" | "goon" | "npc" | "ai_boss" | "ai_goon";
@@ -366,6 +367,8 @@ export interface MissionRuntime {
 
 /** Visual combat event for one tick (muzzle, tracer, hit, etc.) */
 export interface CombatFxEvent {
+  /** First hit of a fresh ignition. */
+  ignite?: boolean;
   /**
    * shot / melee / flame = attack start;
    * hit / miss / blocked / death = outcome (blocked = wall/cover LoS).

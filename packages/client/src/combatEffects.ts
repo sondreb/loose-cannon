@@ -96,6 +96,7 @@ export class CombatEffects {
   clear(): void {
     this.bursts.length = this.calls.length = 0;
     this.actors.clear();
+    this.burning.clear();
     this.ground.clear();
     this.layer.visible = false;
   }
@@ -229,14 +230,19 @@ export class CombatEffects {
     }
   }
 
-  private fire(f: Burst): void {
-    const {x,y,dx,dy,length} = f, g = this.trails;
+  private fire(f: Burst, gun?: Sprite): void {
+    const tip = gun?.visible ? barrelTip(gun, f.weapon) : f;
+    const x=tip.x, y=tip.y, g=this.trails;
+    const vx=f.x+f.dx*f.length-x, vy=f.y+f.dy*f.length-y;
+    const length=Math.hypot(vx,vy), dx=vx/(length||1), dy=vy/(length||1);
     const t = f.age / f.life;
     const n = this.narrow || this.reduced ? 7 : 13;
     const a = 1-t*t;
     // An unbroken hot core with curling tongues of progressively cooler flame.
     const endX = x + dx*length, endY = y + dy*length;
     g.poly([x,y,endX-dy*13,endY+dx*13,endX+dy*13,endY-dx*13]).fill({color:0xff8823,alpha:a});
+    this.light(x,y,48,40,0xffb346,a*.9);
+    g.poly([x-2*dy,y+2*dx,x+vx*.72,y+vy*.72,x+2*dy,y-2*dx]).fill({color:0xffffd8,alpha:a});
     for (let i=n;i>=1;i--) {
       const u = i/n, s = this.reduced ? u : Math.min(1,u*.85+t*.43);
       const sway = this.reduced ? 0 : Math.sin(i*5+t*13)*u*8;
@@ -254,6 +260,34 @@ export class CombatEffects {
       if (i%2 && !this.reduced) {
         g.circle(px+sway,py-tail-t*16,1.5).fill({color:GOLD,alpha:a});
       }
+    }
+  }
+
+  private burning = new Map<string, Sprite>();
+  private clock = 0;
+
+  scorch(id:string, sprite:Sprite):void {
+    this.burning.set(id,sprite);
+    sprite.tint=0xff9952;
+    if (!this.reduced) sprite.rotation += .12*Math.sin(this.clock*24);
+  }
+
+  private embers(sprite: Sprite):void {
+    const g=this.trails, x=sprite.x, y=sprite.y-5;
+    this.light(x,y-10,78,92,0xff4711,.95);
+    this.light(x,y,100,32,0xff8c17,.62);
+    for(let i=0;i<9;i++){
+      const t=this.reduced ? i/9 : (this.clock*(1.2+i*.08)+i*.381)%1;
+      const px=x+Math.sin(i*13.5+t*4)*12, py=y-48*t;
+      const r=6*(1-t), sway=Math.sin(t*7+i)*6;
+      if (t>.64) {
+        g.circle(px,py,1.4).fill({color:0xffdd71,alpha:1-t*t});
+        if (!this.reduced) g.circle(px+sway,py-8,8*t).fill({color:0x362339,alpha:.5*(1-t)});
+        continue;
+      }
+      g.moveTo(px-r,py).quadraticCurveTo(px,py-r,px+sway,py-3*r)
+        .quadraticCurveTo(px+2*r,py+r,px-r,py).fill({color:0xff4114,alpha:.93-t});
+      g.circle(px,py-2,r*.58).fill({color:0xffdd58,alpha:1-t});
     }
   }
 
@@ -361,8 +395,9 @@ export class CombatEffects {
 
   draw(dt: number, zoom: number, narrow: boolean, tags: Map<string, Text>, guns: ReadonlyMap<string, Sprite>): void {
     this.narrow = narrow;
-    if (!this.layer.visible && !this.bursts.length && !this.calls.length) return;
-    this.layer.visible = this.bursts.length + this.calls.length > 0;
+    this.clock += dt;
+    if (!this.layer.visible && !this.bursts.length && !this.calls.length && !this.burning.size) return;
+    this.layer.visible = this.bursts.length + this.calls.length + this.burning.size > 0;
     this.ground.clear();
     this.trails.clear();
     if (!this.layer.visible) return;
@@ -370,10 +405,12 @@ export class CombatEffects {
       if ((r.age += dt) >= .22) this.actors.delete(id);
     }
     this.active = 0;
+    for (const sprite of this.burning.values()) this.embers(sprite);
+    this.burning.clear();
     for (const f of this.bursts) {
       if (f.kind === "shot") this.gun(f, f.shooter ? guns.get(f.shooter) : undefined);
       else if (f.kind === "melee") this.melee(f);
-      else if (f.kind === "flame") this.fire(f);
+      else if (f.kind === "flame") this.fire(f, f.shooter ? guns.get(f.shooter) : undefined);
       else if (f.kind === "hydrant_spray") this.spray(f);
       else this.impact(f);
     }

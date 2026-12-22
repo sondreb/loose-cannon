@@ -777,3 +777,9 @@ Applied continuous street materials and framed architectural panels. Build, 56 c
 - Verify: n/a
 - Next: M1 harden or M2 job board (first incomplete content-spine item)
 - Blocked: none
+
+### 2026-12-22 — Beta armory and flamethrower reactions
+
+- Bosses receive every weapon and armor with full reserves on spawn and respawn. Set TEST_ARMORY=0 on the server to play normal progression. Recruits, ammo use and stash rules stay live.
+- Crew inspection opens wider with detailed models and new SVG equipment art. Flame hits on enemies cause a brief stagger, a positional synthesized cry and three half-second ticks of five damage. Repeated hits refresh one burn. The burn stops across safe zones and instance boundaries.
+- Verified the eight weapon selections in the client, the audio lifecycle and 64 server tests. Next check burn balance against heavier gangs.
