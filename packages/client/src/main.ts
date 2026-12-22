@@ -2568,6 +2568,16 @@ function onSnapshot(s: WorldSnapshot): void {
   }
   // Auto-complete click-to-interact using the server position.
   if (pendingInteract && view) {
+    // Follow a walking pedestrian in short hops. Stop when the contact leaves the layer.
+    if (pendingInteract.targetUnitId?.startsWith("ped_")) {
+      const u=s.units.find(u=>u.id===pendingInteract?.targetUnitId);
+      if (!u?.alive) { pendingInteract=null; return; }
+      if (Math.hypot(u.x-pendingInteract.x,u.y-pendingInteract.y)>.9) {
+        pendingInteract.x=u.x;
+        pendingInteract.y=u.y;
+        socket.send({type:"intent.move",x:u.x,y:u.y});
+      }
+    }
     const d = interactionDistance(pendingInteract.x, pendingInteract.y);
     // Slightly tighter than server (INTERACT_RANGE+0.55) so we don't fire one frame too early
     if (d <= (pendingInteract.targetUnitId || s.you.insideBuildingId ? INTERACT_RANGE + 0.35 : INTERACT_RANGE - 0.1)) {

@@ -7,6 +7,63 @@ import {
 } from "@loose-cannon/shared";
 import { GameWorld } from "../src/game.ts";
 
+test("one wallet per civilian, shared across players, with no downtown violence",()=>{
+  const {world,send,boss,posse}=player();
+  const u=world.units.get("ped_courier");
+  const joined=world.join("Joe",{characterId:null,send(){}});
+  const other=world.posses.get(joined.posseId);
+  const talk={type:"intent.interact",targetUnitId:u.id};
+  const rob={type:"dialogue.choice",choiceId:"rob"};
+  for(const p of [posse,other]) Object.assign(world.leader(p),{x:u.x,y:u.y});
+  send(talk);
+  world.handle(joined.characterId,talk);
+  assert.ok(posse.dialogue.choices.some(c=>c.id==="rob"));
+  send({type:"dialogue.choice",choiceId:"attack_ped"});
+  send({type:"intent.fire",targetId:u.id});
+  assert.equal(posse.attackTargetId,null);
+  const before=posse.cash, second=other.cash;
+  send(rob);
+  assert.ok(posse.cash>=before+20 && posse.cash<=before+80);
+  assert.equal(posse.heat,6);
+  world.handle(joined.characterId,rob);
+  assert.equal(other.cash,second);
+  assert.ok(u.pedestrian.fleeUntil>world.tick);
+  const after=posse.cash;
+  send(rob);
+  assert.equal(posse.cash,after);
+  world.tick+=91*TICK_HZ;
+  send(talk);
+  boss.x+=7;
+  send(rob);
+  assert.equal(posse.cash,after);
+});
+
+test("outdoor assault, explicit lethal order, heat and recovery with no crew loot",t=>{
+  const {world,send,boss,posse}=player();
+  const u=world.units.get("ped_valet");
+  Object.assign(boss,{x:u.x-.2,y:u.y,fireCd:0});
+  t.mock.method(Math,"random",()=>.25);
+  const talk={type:"intent.interact",targetUnitId:u.id};
+  send(talk);
+  send({type:"dialogue.choice",choiceId:"swing"});
+  assert.equal(u.health,u.stats.maxHealth-28);
+  assert.ok(u.alive);
+  assert.equal(posse.heat,8);
+  boss.fireCd=0;
+  u.health=1;
+  const cash=posse.cash;
+  send(talk);
+  send({type:"dialogue.choice",choiceId:"attack_ped"});
+  assert.equal(u.alive,false);
+  assert.equal(posse.cash,cash);
+  assert.equal(posse.heat,36);
+  assert.ok(!boss.takedowns);
+  world.tick+=60*TICK_HZ;
+  world.step(1/TICK_HZ);
+  assert.ok(u.alive);
+  assert.equal(u.health,u.stats.maxHealth);
+});
+
 test("district edges cover the city continuously, including the fractional part of each tile", () => {
   const { map } = new GameWorld("districts");
   for (let y = 0; y < map.height; y++) {

@@ -232,6 +232,7 @@ interface Unit {
   lastHitByPosseId: string | null;
   /** NPC spawn role for dialogue / client art */
   npcRole?: string;
+  pedestrian?: { homeX:number; homeY:number; robbedUntil:number; fleeUntil:number; returnAt:number };
   /** Gentleman's club dancer art key */
   dancerKey?: string;
   /** Hostile AI fight style (shooter / rusher / coward) */
@@ -622,7 +623,7 @@ export class GameWorld {
         ...emptyPartyFields(),
       });
       // Named NPC genders (bartenders, coaches, street meat, dancers)
-      const femaleNpc = /rita|kate|may|sally|jazz|rosa|pepper|cookie|venus|lola|sable|cherry|roxy|nova|storm|ivy|jade|foxy|candy|maid|bomb|sin|ida|frost/i.test(
+      const femaleNpc = /betty|rita|kate|may|sally|jazz|rosa|pepper|cookie|venus|lola|sable|cherry|roxy|nova|storm|ivy|jade|foxy|candy|maid|bomb|sin|ida|frost/i.test(
         n.name,
       );
       const street = n.role === "thug";
@@ -681,6 +682,7 @@ export class GameWorld {
         buildingId: n.buildingId ?? null,
         lastHitByPosseId: null,
         npcRole: n.role,
+        pedestrian: n.role==="civilian" ? { homeX:sx, homeY:sy, robbedUntil:0, fleeUntil:0, returnAt:0 } : undefined,
         dancerKey: n.dancerKey,
       });
     }
@@ -2223,6 +2225,7 @@ export class GameWorld {
 
   /** Full posse goes hostile when shot at / engaged. */
   private aggroPossePair(attacker: Posse, defender: Posse, seconds = 22): void {
+    if (this.units.get(defender.leaderId)?.pedestrian) return;
     if (attacker.id === defender.id) return;
     const until = this.tick + TICK_HZ * seconds;
     attacker.hostile = true;
@@ -2321,13 +2324,13 @@ export class GameWorld {
 
     let target: Unit | undefined;
     if (targetId) target = this.units.get(targetId);
-    if (target && target.buildingId !== posse.insideBuildingId) return;
+    if (target && (target.buildingId !== posse.insideBuildingId || target.kind==="npc")) return;
     if (!target && x !== undefined && y !== undefined) {
       // nearest living enemy near point (generous pick radius for RMB)
       let best: Unit | undefined;
       let bestD = 2.2;
       for (const u of this.units.values()) {
-        if (!u.alive || u.posseId === posse.id) continue;
+        if (!u.alive || u.kind==="npc" || u.posseId === posse.id) continue;
         // same layer only
         const up = this.posses.get(u.posseId);
         const ub = up?.insideBuildingId ?? u.buildingId;
@@ -2531,6 +2534,13 @@ export class GameWorld {
           this.log(session, `${shooter.name}'s shot eats brick — no line of sight.`);
         }
         return;
+      }
+    }
+
+    if (!shooter.buildingId && !isMelee) {
+      for (const bystander of this.units.values()) {
+        if (bystander.pedestrian && bystander.alive && dist(bystander.x,bystander.y,target.x,target.y)<5)
+          this.scatter(bystander,shooter);
       }
     }
 
@@ -2946,6 +2956,14 @@ export class GameWorld {
   private onUnitDown(unit: Unit, killerPosseId: string | null): void {
     const posse = this.posses.get(unit.posseId);
     if (!posse) return;
+
+    if (unit.pedestrian) {
+      delete unit.burn;
+      unit.pedestrian.returnAt = this.tick + 60*TICK_HZ;
+      const killer=killerPosseId && this.posses.get(killerPosseId);
+      if (killer && killer.isPlayer) this.addHeat(killer,18,this.sessionForPosse(killer.id),"civilian killed");
+      return; // Never count bystanders as gang wipes, contract kills or loot.
+    }
 
     // Street heat: player kills raise the thermometer
     const killerId = killerPosseId ?? unit.lastHitByPosseId;
@@ -3433,6 +3451,7 @@ export class GameWorld {
     };
     const npcPick = pickNpcInRange();
     const explicitNpc = !!targetUnitId && npcPick?.unit.id === targetUnitId;
+    if (targetUnitId && this.units.get(targetUnitId)?.pedestrian && !explicitNpc) return;
 
     // 1) Mission instance exit / seal (private warehouse etc.)
     if (posse.mission?.instanceLayerId && posse.insideBuildingId === posse.mission.instanceLayerId) {
@@ -3458,7 +3477,7 @@ export class GameWorld {
     }
 
     // 1b) Outdoor enter door
-    if (!posse.insideBuildingId) {
+    if (!posse.insideBuildingId && !explicitNpc) {
       for (const b of this.map.buildings) {
         if (dist(leader.x, leader.y, b.doorX + 0.5, b.doorY + 0.5) <= INTERACT_RANGE) {
           this.enterBuilding(posse, b.id, session);
@@ -4605,7 +4624,84 @@ export class GameWorld {
     else delete d.voiceLineId;
   }
 
+  private scatter(u: Unit, threat: Unit): void {
+    const state=u.pedestrian!;
+    if (state.fleeUntil>this.tick) return;
+    state.fleeUntil=this.tick+TICK_HZ*3;
+    u.aiWanderT=5;
+    const angle=Math.atan2(u.y-threat.y,u.x-threat.x);
+    for (const turn of [0,1,-1,2,-2]) {
+      const pt=this.nearestWalkableNear(u.x+5*Math.cos(angle+turn),u.y+5*Math.sin(angle+turn),null,2);
+      if (!pt || (pt.y<SAFE_Y_MAX)!==(state.homeY<SAFE_Y_MAX)) continue;
+      this.setUnitNav(u,pt.x,pt.y,null,{pathfind:true});
+      break;
+    }
+  }
+
+  private pedestrianStep(u: Unit, dt:number):void {
+    const state=u.pedestrian!;
+    if (!u.alive) {
+      if (this.tick<state.returnAt) return;
+      u.x=state.homeX; u.y=state.homeY;
+      u.health=u.stats.maxHealth;
+      u.alive=true;
+      u.lastHitByPosseId=null;
+      this.parkUnit(u);
+    }
+    if ((u.aiWanderT-=dt)>0 || u.moveMode!=="idle") return;
+    if ([...this.sessions.values()].some(s=>this.posses.get(s.posseId)?.dialogue?.npcId===u.id)) return;
+    u.aiWanderT=4+Math.random()*5;
+    const pt=this.nearestWalkableNear(state.homeX+Math.random()*5-2.5,state.homeY+Math.random()*5-2.5,null,2);
+    if (pt && (pt.y<SAFE_Y_MAX)===(state.homeY<SAFE_Y_MAX)) this.setUnitNav(u,pt.x,pt.y,null,{pathfind:true});
+  }
+
+  private streetEncounter(session:CharacterSession, posse:Posse, npc:Unit, choice:string):void {
+    const boss=this.leader(posse);
+    const state=npc.pedestrian!;
+    if (!posse.dialogue?.choices.some(c=>c.id===choice)) return;
+    posse.dialogue=null;
+    if (!boss?.alive || boss.incapacitated || !npc.alive || posse.insideBuildingId || npc.buildingId ||
+        dist(boss.x,boss.y,npc.x,npc.y)>INTERACT_RANGE+.55 || !this.walkLineClear(boss.x,boss.y,npc.x,npc.y,null)) return;
+    if (choice==="rob") {
+      if (state.robbedUntil>this.tick) return;
+      state.robbedUntil=this.tick+90*TICK_HZ;
+      const take=20+Math.floor(Math.random()*61);
+      posse.cash+=take;
+      this.addHeat(posse,6,session,"mugging");
+      this.log(session,`Took $${take} from ${npc.name}. Someone got a good look at you.`);
+    } else {
+      if (this.unitInSafeZone(boss) || this.unitInSafeZone(npc)) return;
+      if (choice==="swing") {
+        if (boss.fireCd>0) return;
+        boss.fireCd=.75;
+        const dmg=Math.min(28,npc.health-1);
+        if (dmg<=0) return;
+        npc.health-=dmg;
+        this.pushCombatFx(boss,{kind:"melee",weapon:"pipe",x0:boss.x,y0:boss.y,x1:npc.x,y1:npc.y});
+        this.pushCombatFx(boss,{kind:"hit",weapon:"pipe",dmg,x0:boss.x,y0:boss.y,x1:npc.x,y1:npc.y});
+        this.addHeat(posse,8,session,"assault");
+      } else if (choice==="attack_ped" && this.cmdAttackMove(posse,npc)) {
+        this.addHeat(posse,10,session,"attacking a civilian");
+        this.resolveShot(boss,npc,session);
+      } else return;
+    }
+    this.scatter(npc,boss);
+  }
+
   private buildDialogue(npc: Unit, playerPosse?: Posse): DialogueState {
+    if (npc.pedestrian) {
+      if (npc.pedestrian.fleeUntil<=this.tick) this.parkUnit(npc);
+      const empty=npc.pedestrian.robbedUntil>this.tick;
+      const safe=this.unitInSafeZone(npc);
+      const choices: DialogueState["choices"]=[];
+      if (!empty) choices.push({id:"rob",label:"Rob them · +6 heat",tone:"threaten"});
+      if (!safe) choices.push({id:"swing",label:"Throw a punch · nonlethal",tone:"insult"},
+        {id:"attack_ped",label:"Order the crew to attack · lethal",tone:"threaten"});
+      choices.push({id:"bye",label:"Let them go",tone:"smooth"});
+      return {npcId:npc.id,npcName:npc.name,choices,text:empty ? "“You want my pockets too? They’re empty.”" :
+        safe ? "“I’m late for work. You need directions?” · Safe downtown" :
+        "“I knew I should’ve taken the long way home.” · War zone"};
+    }
     const spawn = this.map.npcSpawns.find((n) => n.id === npc.id);
     const role = spawn?.role ?? "thug";
     const heat = playerPosse?.heat ?? 0;
@@ -4915,6 +5011,10 @@ export class GameWorld {
       return;
     }
 
+    if (npc?.pedestrian) {
+      this.streetEncounter(session,posse,npc,choiceId);
+      return;
+    }
     const station = CLUB_STATIONS.find(s => s.id===d.npcId);
     if (station) {
       const boss = this.leader(posse);
@@ -7441,6 +7541,7 @@ export class GameWorld {
 
     // Movement (free dir OR click target — sub-tile continuous)
     for (const u of this.units.values()) {
+      if (u.pedestrian) this.pedestrianStep(u,dt);
       if (!u.alive) continue;
       if (u.burn) {
         this.updateBurn(u);
@@ -7456,7 +7557,7 @@ export class GameWorld {
       const baseSpeed = moveSpeedTilesPerSec(u.stats.speed);
       let speed = u.incapacitated ? baseSpeed * 0.35
         : posse?.isPlayer ? crewTravelSpeed(u.stats.speed, u.y, !!bid, this.tileAt(u.x, u.y) === "road", posse.ride?.kind)
-        : baseSpeed;
+        : u.pedestrian ? (u.pedestrian.fleeUntil>now ? 4.5 : 1.1) : baseSpeed;
       // Match the leader's street pace with a small catch-up margin. No
       // formation boost in combat, inside, or on either side of a split at PvP.
       if (posse?.isPlayer && u.kind === "goon" && !u.incapacitated && !bid &&

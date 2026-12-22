@@ -77,6 +77,7 @@ export interface WorldMapDef {
       | "bartender"
       | "fixer"
       | "thug"
+      | "civilian"
       | "dealer"
       | "doc"
       | "coach"
@@ -749,6 +750,14 @@ export function createSkidrowMap(): WorldMapDef {
     respawnPoints,
     props,
     npcSpawns: [
+      { id:"ped_courier", name:"Eddie the Courier", x:43.5, y:32.5, role:"civilian" },
+      { id:"ped_nurse", name:"May Nightshift", x:23.5, y:23.5, role:"civilian" },
+      { id:"ped_judge", name:"Judge Bloom", x:89.5, y:28.5, role:"civilian" },
+      { id:"ped_stylist", name:"Ivy Scissors", x:124.5, y:22.5, role:"civilian" },
+      { id:"ped_valet", name:"Stan the Valet", x:38.5, y:42.5, role:"civilian" },
+      { id:"ped_chef", name:"Rosa Marinara", x:53.5, y:42.5, role:"civilian" },
+      { id:"ped_tech", name:"Gus on Call", x:80.5, y:46.5, role:"civilian" },
+      { id:"ped_bookie", name:"Betty Two Slips", x:112.5, y:43.5, role:"civilian" },
       { id: "npc_sunset", name: "Two Buck Chuck", x: 114.5, y: 2.5, role: "dealer", buildingId: "sunset_exchange" },
       { id: "npc_staples", name: "Doc Staples", x: 140.5, y: 2.5, role: "doc", buildingId: "dock_clinic" },
       { id: "npc_street9", name: "Motel Mo", x: 114.5, y: 23.5, role: "thug" },

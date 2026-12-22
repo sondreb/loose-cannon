@@ -1,7 +1,12 @@
 # Implementation Status
 
-Last updated: 2026-12-22 (Beta armory and flamethrower reactions)
+Last updated: 2026-12-22 (Civilian street encounters)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Civilian street encounters (2026-12-22)
+
+- Eight civilians roam downtown and south of the tracks. Tap a green name to rob a civilian ($20–80, 6 heat, one shared wallet every 90 seconds). In the war zone, choose a nonlethal punch or explicitly order a lethal attack.
+- Civilians scatter at nearby gunfire. Kills cost extra heat, grant no gang loot or rank and remove that pedestrian for one minute. Staff and quest contacts are excluded. Verified both builds and 66 server tests including two-player replay and safe-zone checks. Next check traffic around the south crossing.
 
 ## Beta armory and flamethrower reactions (2026-12-22)
 

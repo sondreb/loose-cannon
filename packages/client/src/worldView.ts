@@ -3142,7 +3142,7 @@ export class WorldView {
       lab.visible = true;
       if (lab.text !== name) lab.text = name;
       lab.style.fill = u.incapacitated ? 0xff6f5d : hover ? 0xfff1c9 : marked ? 0xffcf49
-        : mine ? 0xffe080 : isDancer ? 0xffefcf : isNpc ? 0x90d8ff
+        : mine ? 0xffe080 : isDancer ? 0xffefcf : u.npcRole==="civilian" ? 0xc0d3ba : isNpc ? 0x90d8ff
         : snap.shootout || targeted || posse?.hostile || threat>=3 ? 0xffa0a0 : 0xe8e8e8;
       lab.scale.set((snap.you.clubTrack || snap.shootout || snap.mission?.instanced) ? Math.max(1,Math.min(snap.you.clubTrack ? 1.64 : 1.25,1/this.zoom)) : 1);
       lab.x = sx - lab.width / 2;
@@ -3608,7 +3608,7 @@ export class WorldView {
           return "pointer";
         }
         if (u.kind === "npc") {
-          this.hover = { kind: "unit", id: u.id, label: u.name, action: u.dancerKey ? "Meet" : u.npcRole === "thug" ? "Recruit" : "Talk" };
+          this.hover = { kind: "unit", id: u.id, label: u.name, action: u.dancerKey ? "Meet" : u.npcRole==="civilian" ? "Civilian" : u.npcRole === "thug" ? "Recruit" : "Talk" };
           return "pointer";
         }
         // Rival / other player
