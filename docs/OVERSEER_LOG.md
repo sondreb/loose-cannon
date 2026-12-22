@@ -805,3 +805,8 @@ Applied continuous street materials and framed architectural panels. Build, 56 c
 - All nine customers have stories, portraits and a $25 drink that cools heat by two. A round unlocks a $150 hire for Mac Freight (Heavy), Val Stitch (Medic) or Leon Brass (Gunner). Each leaves the floor when hired, so two crews cannot sign the same person.
 - Robbing a guest adds eight heat and empties that wallet for the realm for 90 seconds. A nonlethal bar fight adds four heat. Read the windup, then duck a hook, parry a jab or sidestep a rush. First to three wins. Earn one rep for the first victory against each guest.
 - Server checks range, funds, roster space and fight turns. The browser test targets every guest on desktop and emulated mobile, including Val beside High Low. Build, smoke and 70 contract tests passed. Next play-test crowd selection with multiple crews on physical phones.
+
+### 2026-12-22 — Keep mobile raid exits clear during loot drops
+
+- A fading, scrollable loot card could intercept a tap on the warehouse EXIT sign. Raid messages now sit just above the joystick. On short screens, raid and club notifications let taps through. Notification durations are unchanged.
+- The warehouse check uses the boss’s equipped weapon in the preview, taps the actual sign on a 390×844 viewport and checks the payout. Local desktop and emulated phone runs both paid $730. Build passed. Next verify extraction on a physical phone.

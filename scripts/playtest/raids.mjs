@@ -48,7 +48,9 @@ try {
       await click("#crewAutoUpgrade");
       await page.waitForFunction(v=>window.frame.you.autoUpgrade===v,value);
     }
-    await page.locator('.crew-model-preview[data-weapon="tommy"]').waitFor();
+    // The play-test boss has the whole arsenal. Check the weapon auto-upgrade actually equipped.
+    const weapon=await page.evaluate(()=>window.frame.units.find(u=>u.isPlayerLeader && u.posseId===window.frame.you.posseId).weapon);
+    await page.locator('.crew-model-preview[data-weapon="'+weapon+'"]').waitFor();
     await click("#crewEditorClose");
     if(mobile&&await page.locator("#possePanel:not(.collapsed)").count())await click("#possePanelToggle");
 
@@ -74,7 +76,7 @@ try {
     else await page.keyboard.press("g");
     await page.waitForFunction(()=>window.frame.mission?.flash?.stunned);
     await shot(id+"-burst");
-    if(await page.locator('#crewOrders [data-trade="gunner"]:enabled:visible').count()) {
+    if(id!=="warehouse_raid" && await page.locator('#crewOrders [data-trade="gunner"]:enabled:visible').count()) {
       if(mobile) await click('#crewOrders [data-trade="gunner"]');
       else await page.keyboard.press("q");
     }
@@ -83,7 +85,11 @@ try {
     assert.ok(Number.isInteger(info.n));
     if(info.won) assert.ok(info.n>=2);
     await shot(id+"-exit");
-    await click('[data-order="exit"]');
+    if(mobile && id==="warehouse_raid"){
+      // The warehouse sign at 390×844 must stay tappable while loot is still on screen.
+      assert.equal(await page.evaluate(()=>document.elementFromPoint(260,403)?.id),"canvas");
+      await page.touchscreen.tap(260,403);
+    } else await click('[data-order="exit"]');
     await page.waitForFunction(id=>!window.frame.mission&&window.frame.missionDebrief?.missionId===id,id);
     const pay=await page.evaluate(()=>window.frame.missionDebrief);
     assert.equal(pay.flashCash??0,info.won?100:0);

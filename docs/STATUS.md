@@ -1,7 +1,12 @@
 # Implementation Status
 
-Last updated: 2026-12-22 (Interactive Twister regulars and bar fights)
+Last updated: 2026-12-22 (Keep mobile raid exits clear during loot drops)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Keep mobile raid exits clear during loot drops (2026-12-22)
+
+- A fading, scrollable loot card could intercept a tap on the warehouse EXIT sign. Raid messages now sit just above the joystick. On short screens, raid and club notifications let taps through. Notification durations are unchanged.
+- The warehouse check uses the boss’s equipped weapon in the preview, taps the actual sign on a 390×844 viewport and checks the payout. Local desktop and emulated phone runs both paid $730. Build passed. Next verify extraction on a physical phone.
 
 ## Interactive Twister regulars and bar fights (2026-12-22)
 

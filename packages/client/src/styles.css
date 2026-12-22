@@ -5187,6 +5187,16 @@ body:has(.tutorial-hud:not(.hidden)) .mission-hud:not(.hidden) {
   border-color:#ff83bf;
 }
 @media (max-width: 900px) {
+  /* A scrollable loot card over the room consumes taps even while fading.
+     Keep it below the exit and above the stick. Short screens need tap-through. */
+  #game.in-raid #notifyToasts {
+    top: auto;
+    bottom: calc(145px + env(safe-area-inset-bottom, 0px));
+    max-height: min(14dvh, 126px);
+  }
+  @media (max-height: 700px) {
+    #game:is(.in-raid,.at-twister) #notifyToasts { pointer-events: none; }
+  }
   #game.at-twister #notifyToasts, #game.at-twister #eventLog:not(.pinned) {
     top:auto; bottom:calc(145px + env(safe-area-inset-bottom)); max-height:min(9vh,58px);
   }

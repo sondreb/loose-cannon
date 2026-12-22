@@ -2398,6 +2398,7 @@ function updateActionBanner(s: WorldSnapshot): void {
 /** Fixed top-of-HUD place name (not drawn in world space). */
 function updateInteriorPlaceHud(s: WorldSnapshot): void {
   $("game").classList.toggle("at-twister",!!s.you.clubTrack);
+  $("game").classList.toggle("in-raid",!!s.mission?.instanced);
   if (!interiorPlace || !interiorPlaceName) return;
   if (!s.you.insideBuildingId) {
     interiorPlace.classList.add("hidden");
