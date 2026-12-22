@@ -34,6 +34,7 @@ import { RaidRoom } from "./raidRoom";
 import { RaidEffects } from "./raidEffects";
 import { VaultView } from "./vaultView";
 import { drawRex, loadRex } from "./rexRoom";
+import { FloorShow } from "./floorShow";
 import { Twister } from "./twister";
 import { StreetRides } from "./rides";
 import { Storefronts } from "./storefronts";
@@ -222,6 +223,7 @@ export class WorldView {
   private propState = "";
   private rides = new StreetRides();
   private twister = new Twister();
+  private show = new FloorShow();
   private riding = new Set<string>();
   private cachedFloors: WorldSnapshot["floors"] = [];
   private cachedBlocked: WorldSnapshot["blocked"] = [];
@@ -2931,7 +2933,7 @@ export class WorldView {
     // ——— Painted combat-scene sprite when available ———
     const poseFacing = this.combat.aim(u.id) ?? vis.facing;
     const modelTex = isDancer ? null : modelUnitTexture(modelCrewSkin(u), poseFacing, vis.phase, vis.moving);
-    const tex = modelTex ?? unitTexture({
+    let tex = modelTex ?? unitTexture({
       id: u.id,
       name: u.name,
       female,
@@ -2940,6 +2942,8 @@ export class WorldView {
       dancerKey: u.dancerKey,
       revealStage: u.revealStage,
     });
+    const dancing=!!u.dancerKey && !this.combat.reduced && !!snap.you.clubTrack;
+    if (tex && dancing) tex=this.show.pose(u.dancerKey!,u.revealStage??0,tex,this.twister.beat);
     let bh = 28 + bulk; // label offset height (sprite or procedural)
 
     if (tex) {
@@ -2954,14 +2958,12 @@ export class WorldView {
       if (spr.texture !== tex) spr.texture = tex;
       spr.anchor.set(0.5, modelTex ? MODEL_UNIT_ANCHOR_Y : 0.98);
       const targetH = modelTex ? (snap.shootout || this.crossing.layer.visible ? 94 : MODEL_UNIT_SPRITE_H)
-        : isDancer ? DANCER_SPRITE_H + (u.revealStage===2 ? 7 : 0) : UNIT_SPRITE_H;
+        : dancing ? 93 : isDancer ? DANCER_SPRITE_H + (u.revealStage===2 ? 7 : 0) : UNIT_SPRITE_H;
       const scale = targetH / Math.max(1, tex.height);
-      const step = this.combat.reduced ? 0 : this.time*(snap.you.clubTrack==="action" ? 4.2 : snap.you.clubTrack==="sunset" ? 2.4 : 3.3);
-      const dance = isDancer && step ? Math.sin(step + vis.x*1.2 + vis.y*.8) : 0;
       const sxMul = isDancer ? 1 : walk.scaleX;
       const syMul = isDancer ? 1 : walk.scaleY;
       spr.scale.set(modelTex ? scale : flip * scale * sxMul, modelTex ? scale : scale * syMul);
-      spr.rotation = modelTex ? 0 : isDancer ? dance*.045 : lean * flip;
+      spr.rotation = modelTex || isDancer ? 0 : lean * flip;
       spr.x = sx + (modelTex || isDancer ? 0 : sway);
       // Plant feet on the iso ground point (shadow sits just under)
       // Mild bob on body only — full bob floats sprites off the street
@@ -2980,7 +2982,7 @@ export class WorldView {
       if(modelTex)this.wetFooting.reflect(spr, this.crossing.layer.visible ? 1 : this.look.wet);
       if (u.incapacitated) spr.tint = 0x99767b;
       // The baked model contains transparent headroom. Anchor the gauges to the figure.
-      bh = targetH * (modelTex ? .5 : isDancer ? .92 : .85);
+      bh = targetH * (modelTex ? .5 : dancing ? .84 : isDancer ? .92 : .85);
       used.add(u.id);
     } else {
       // Hide any stale sprite

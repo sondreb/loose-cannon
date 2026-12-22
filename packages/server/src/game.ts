@@ -2618,13 +2618,8 @@ export class GameWorld {
     if (this.orderActive(victim, "heavy")) dmg *= .5;
     dmg = Math.max(1, Math.round(dmg));
 
-    // Repeated jets extend one burn without resetting its damage clock or re-stunning.
-    const ignite = isFlame && !isAi && !victim?.isPlayer && !target.burn;
-    if (isFlame && !isAi && !victim?.isPlayer) {
-      target.burn = { source: shooter.id, next: target.burn?.next ?? this.tick + TICK_HZ / 2,
-        until: this.tick + 1.5 * TICK_HZ };
-      if (ignite) target.fireCd = Math.max(target.fireCd, .48);
-    }
+    const ignite = isFlame && !isAi && victim && !victim.isPlayer
+      ? this.igniteCone(shooter,target,victim) : false;
     target.health -= dmg;
     if (victim?.isPlayer) victim.hurtAt = this.tick;
     target.lastHitByPosseId = shooter.posseId;
@@ -2657,6 +2652,29 @@ export class GameWorld {
     }
 
     if (target.health <= 0) this.finishHit(shooter, target, session);
+  }
+
+  /** Only the aimed target takes direct damage. A narrow fan can ignite
+   * other visible members of the same gang. No collateral hits on passersby. */
+  private igniteCone(shooter:Unit, target:Unit, gang:Posse):boolean {
+    const first = !target.burn;
+    const dx=target.x-shooter.x, dy=target.y-shooter.y;
+    const length=Math.hypot(dx,dy);
+    for (const u of this.members(gang)) {
+      if (!u.alive || u.incapacitated || u.buildingId!==shooter.buildingId || this.unitInSafeZone(u)) continue;
+      if (u!==target) {
+        const x=u.x-shooter.x, y=u.y-shooter.y;
+        const forward=(dx*x+dy*y)/(length||1);
+        const lateral=Math.abs(dx*y-dy*x)/(length||1);
+        if (forward<=0 || forward>length+.6 || lateral>.18+.34*forward ||
+            Math.hypot(x,y)>WEAPONS.flamethrower.range+.55) continue;
+        if (!castLineOfSight(shooter.x,shooter.y,u.x,u.y,(x,y)=>this.isLosBlockingTile(x,y)).clear) continue;
+      }
+      // Refresh duration without resetting the damage clock or staggering twice.
+      if (!u.burn) u.fireCd=Math.max(u.fireCd,.48);
+      u.burn={source:shooter.id,next:u.burn?.next ?? this.tick+TICK_HZ/2,until:this.tick+1.5*TICK_HZ};
+    }
+    return first;
   }
 
   private updateBurn(target: Unit): void {

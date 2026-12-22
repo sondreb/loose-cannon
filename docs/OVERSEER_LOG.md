@@ -788,3 +788,9 @@ Applied continuous street materials and framed architectural panels. Build, 56 c
 
 - Eight civilians roam downtown and south of the tracks. Tap a green name to rob a civilian ($20–80, 6 heat, one shared wallet every 90 seconds). In the war zone, choose a nonlethal punch or explicitly order a lethal attack.
 - Civilians scatter at nearby gunfire. Kills cost extra heat, grant no gang loot or rank and remove that pedestrian for one minute. Staff and quest contacts are excluded. Verified both builds and 66 server tests including two-player replay and safe-zone checks. Next check traffic around the south crossing.
+
+### 2026-12-22 — Twister choreography, customers and flame spread
+
+- Individual routines for Cherry, Sable, Lola, Nova and Violet use articulated limbs, three costume stages and the live playhead of each jukebox track. Nine ambient guests watch, mingle or dance. With music muted the show follows the local clock. Reduced motion keeps the original stills.
+- The flame jet also ignites exposed members of the targeted gang in a short cone. Only the primary target takes direct damage. Other crews and bystanders are excluded from spread.
+- Verified the build, 67 server tests and audio lifecycle. The desktop club test exercises playback on all three tracks. The mobile run covers muted play. Next check choreography and legibility on physical phones.

@@ -67,6 +67,33 @@ test("fuel refreshes one burn, delayed damage counts once and cannot execute a d
   assert.equal(boss.takedowns,1);
 });
 
+test("flame cone reaches gang members only in front, with cover and layer checks",t=>{
+  const {world,boss}=fixture(new GameWorld("cone",true));
+  const gang=world.posses.get("ai_dogs");
+  const [target,other]=world.members(gang);
+  Object.assign(boss,{x:38.5,y:42.5});
+  Object.assign(target,{x:41.5,y:42.5});
+  Object.assign(other,{x:40.5,y:44.5});
+  const ignite=()=>world.igniteCone(boss,target,gang);
+  assert.ok(ignite());
+  assert.ok(!other.burn);
+  other.y=42.8;
+  other.buildingId="mi_elsewhere";
+  assert.equal(ignite(),false);
+  assert.ok(!other.burn);
+  other.buildingId=null;
+  const wall=t.mock.method(world,"isLosBlockingTile",()=>true);
+  ignite();
+  assert.ok(!other.burn);
+  wall.mock.mockImplementation(()=>false);
+  ignite();
+  assert.ok(other.burn);
+  assert.ok(!world.units.get("ped_valet").burn);
+  boss.y=22;
+  world.updateBurn(other);
+  assert.ok(!other.burn);
+});
+
 function lootFeed({ world, p }) {
   const receipts = [];
   world.sessionForPosse(p.id).conn.send = msg => {

@@ -1,7 +1,13 @@
 # Implementation Status
 
-Last updated: 2026-12-22 (Civilian street encounters)
+Last updated: 2026-12-22 (Twister choreography, customers and flame spread)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Twister choreography, customers and flame spread (2026-12-22)
+
+- Individual routines for Cherry, Sable, Lola, Nova and Violet use articulated limbs, three costume stages and the live playhead of each jukebox track. Nine ambient guests watch, mingle or dance. With music muted the show follows the local clock. Reduced motion keeps the original stills.
+- The flame jet also ignites exposed members of the targeted gang in a short cone. Only the primary target takes direct damage. Other crews and bystanders are excluded from spread.
+- Verified the build, 67 server tests and audio lifecycle. The desktop club test exercises playback on all three tracks. The mobile run covers muted play. Next check choreography and legibility on physical phones.
 
 ## Civilian street encounters (2026-12-22)
 

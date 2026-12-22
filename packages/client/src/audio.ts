@@ -536,6 +536,12 @@ export class MusicBus {
     this.select(MOOD_TRACK[this.mood], fadeMs);
   }
 
+  playhead(track: MusicMood): number | undefined {
+    const current = this.audio;
+    if (this.muted || !current || current.paused || !current.src.endsWith(MOOD_TRACK[track])) return;
+    return current.currentTime;
+  }
+
   setGameMood(want: MusicMood): void {
     if (this.phase !== "game" || want === this.mood) return;
     this.mood = want;

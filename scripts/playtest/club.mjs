@@ -27,9 +27,13 @@ try {
       await page.waitForFunction(()=>!window.frame.dialogue);
     };
     try {
-      await page.addInitScript(()=>{
+      await page.addInitScript(mobile=>{
         localStorage.setItem("lc_onboard_v1","1");
-        localStorage.setItem("lc_audio_v1",JSON.stringify({music:false,sfx:false,voice:false}));
+        localStorage.setItem("lc_audio_v1",JSON.stringify({music:!mobile,sfx:false,voice:false}));
+        window.beds=[];
+        window.Audio=class extends Audio {
+          constructor(src){super(src);window.beds.push(this)}
+        };
         const send=WebSocket.prototype.send;
         WebSocket.prototype.send=function(data) {
           if(typeof data==="string" && data.includes('"auth"')){
@@ -41,7 +45,7 @@ try {
           }
           return send.call(this,data);
         };
-      });
+      },mobile);
       await page.goto(process.env.PLAYTEST_URL??"http://localhost:5173");
       await page.locator("#nameInput").fill("Show Test");
       await page.locator("#realmInput").fill("show-"+Date.now().toString(36));
@@ -92,8 +96,15 @@ try {
         await close();
       }
       await tap(...project(CLUB_STATIONS[0],34));
+      if(!mobile) {
+        for(const [id,file] of [["neon","neon-blackout"],["action","neon-heist-run"]]) {
+          await choice(id);
+          await page.waitForFunction(name=>window.beds.some(a=>a.src.includes(name)&&!a.paused&&a.currentTime>.12),file);
+        }
+      }
       await choice("sunset");
       await page.waitForFunction(()=>window.frame.you.clubTrack==="sunset");
+      if(!mobile)await page.waitForFunction(()=>window.beds.some(a=>a.src.includes("sunset-mile")&&!a.paused&&a.currentTime>.12));
       await close();
       await tap(...project(CLUB_STATIONS[1],25));
       await choice("deal");

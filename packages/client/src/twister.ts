@@ -1,6 +1,8 @@
 import { CLUB_STATIONS, CLUB_TRACKS, DANCERS, TWISTER, type ClubTrack } from "@loose-cannon/shared";
 import { Container, Graphics, Sprite, Texture } from "pixi.js";
 import { worldToScreen } from "./iso";
+import { showBeat } from "./floorShow";
+import { modelUnitTexture, MODEL_UNIT_ANCHOR_Y } from "./modelSprites";
 import { worldTexture } from "./textures";
 
 const {rise,w,h} = TWISTER;
@@ -129,7 +131,50 @@ function room(): Sprite {
   return sprite;
 }
 
+// Cosmetic patrons share the existing unarmed cast sheets. They stay below
+// interactive units and never intercept an input or block the server navmesh.
+const guests = [
+  ["goon-m-05",4.7,9.36,6], ["goon-f-03",5.45,10.18,0],
+  ["goon-m-03",12.6,4.38,2], ["goon-f-09",12.12,7.44,1],
+  ["goon-m-06",7.54,11.22,4],
+  ["goon-f-02",5.22,6.56,1], ["goon-m-01",6.76,5.3,1],
+  ["goon-f-12",7.82,7.25,0], ["goon-m-07",8.54,8.72,2],
+] as const;
+
 export class Twister {
+  beat=0;
+  private crowd=new Container();
+  private patrons:Sprite[]=[];
+
+  private animateGuests(reduced:boolean) {
+    const beat=this.beat;
+    for(const [i,[skin,x,y,direction]] of guests.entries()){
+      const floor=i>=5;
+      const t=beat*Math.PI+i;
+      const walk=i===8;
+      const travel=walk ? Math.cos(beat*Math.PI/8) : 0;
+      const facing=walk ? (Math.sin(beat*Math.PI/8)<0?6:2) : floor ? direction+Math.round(Math.sin(t*.5)) : direction;
+      const tex=modelUnitTexture(skin,facing,reduced?0:floor?t:t/3,!reduced && (walk || floor));
+      if(!tex)continue;
+      let s=this.patrons[i];
+      if(!s){
+        s=this.patrons[i]=new Sprite(tex);
+        s.anchor.set(.5,MODEL_UNIT_ANCHOR_Y);
+        s.scale.set(79/tex.height);
+        this.crowd.addChild(s);
+      }
+      const [px,py]=at(x,y+travel*1.65);
+      const step=reduced?0:Math.sin(t);
+      s.texture=tex;
+      s.x=px+(floor&&!walk?step*4:0);
+      s.y=py-(floor?Math.abs(step)*3:step*.8);
+      s.zIndex=py;
+      s.rotation=step*(floor && !walk ? .085 : .019);
+      s.tint=floor?0xffc0dc:0xc3a1b5;
+      this.lights.ellipse(px,py,11,4).fill({color:0x100815,alpha:.54});
+    }
+  }
+
   readonly layer=new Container();
   private lights=new Graphics();
   private lastPaint=-1;
@@ -140,25 +185,27 @@ export class Twister {
     if (!this.layer.children.length) {
       const p=worldToScreen(TWISTER.x,TWISTER.y);
       this.layer.position.set(p.sx,p.sy);
-      this.layer.addChild(room(),this.lights);
+      this.crowd.sortableChildren=true;
+      this.layer.addChild(room(),this.lights,this.crowd);
     }
+    this.beat=reduced?0:showBeat(track,time);
     if(time-this.lastPaint<1/24)return;
     this.lastPaint=time;
     const t=reduced?0:time;
     const g=this.lights.clear();
     const color=CLUB_TRACKS[track].color;
-    const beat=t*(track==="sunset"?2.4:track==="action"?4.2:3.3);
+    const beat=this.beat*Math.PI*2;
     for(let x=4;x<9;x++) for(let y=4;y<9;y++){
-      const a=.15+.12*Math.sin(beat+x+y*.8);
+      const a=.14+.10*Math.cos(beat*.5+x+y*.8)+.12*Math.max(0,Math.cos(beat))**4;
       g.poly([...at(x,y),...at(x+.96,y),...at(x+.96,y+.96),...at(x,y+.96)])
         .fill({color:(x+y)%3 ? color:0xffedbc,alpha:a}).stroke({color:0x94518a,alpha:.5,width:1});
     }
     for (const [i,d] of DANCERS.entries()){
       const [x,y]=at(d.x,d.y,rise);
-      const offset=21*Math.sin(t*1.14+i);
+      const offset=21*Math.sin(beat*.125+i);
       const lamp=i%2 ? d.color:color;
       const lightY=y-(i===0?106:127);
-      g.poly([x+offset-4,lightY,x+offset+4,lightY,x+37,y,x-37,y]).fill({color:lamp,alpha:.11});
+      g.poly([x+offset-4,lightY,x+offset+4,lightY,x+37,y,x-37,y]).fill({color:lamp,alpha:.11+.055*Math.cos(beat)});
       g.ellipse(x+offset,lightY,9,5).fill(0x211824).stroke({color:0xeda667,width:1});
       g.ellipse(x+offset,lightY+2,6,2.7).fill(lamp);
       for(let j=0;j<8;j++){
@@ -166,5 +213,6 @@ export class Twister {
         g.circle(x+25*Math.sin(u*3),y-12-((u*21)%95),1).fill({color:0xffddaf,alpha:.42+.35*Math.sin(u)});
       }
     }
+    this.animateGuests(reduced);
   }
 }

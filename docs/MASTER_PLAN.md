@@ -177,6 +177,7 @@ Full design: [realms.md](./realms.md). Friend groups on one beta/in-memory serve
 
 - [x] Beta armory and flamethrower reactions
 - [x] Civilian street encounters
+- [x] Twister choreography, customers and flame spread
 - [x] Expand the Titty Twister with a raised stage, five performers, a jukebox and High Low. Simplify selection and hover across free roam, interiors and raids.
 
 ### M8 — Explicitly deferred (do not start unless user asks)
