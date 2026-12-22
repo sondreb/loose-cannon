@@ -48,7 +48,7 @@ try {
   await shot("street");
   assert.equal(models.size,0);
   await page.keyboard.press("c");
-  await page.waitForSelector('.crew-model-preview [aria-label="Show full outfit"]:enabled');
+  await page.waitForSelector('.crew-model-preview[data-look][data-weapon] [aria-label="Play idle animation"]:enabled');
   await shot("editor");
   await page.locator('.crew-sections [data-section="kit"]').click();
   await page.locator('#crewWeaponBar [data-item-id="tommy"]').click();
@@ -64,7 +64,7 @@ try {
     const id=(await card.locator("img").getAttribute("src")).split("/").pop().slice(0,-4);
     assert.ok(cast.includes(id));
     await card.click();
-    await page.waitForSelector('[data-look="'+id+'"] [aria-label="Show full outfit"]:enabled');
+    await page.waitForSelector('[data-look="'+id+'"][data-weapon] [aria-label="Play idle animation"]:enabled');
     assert.ok(models.has(id));
     assert.ok((await page.locator("#crewEditorProfile img").getAttribute("src")).endsWith("/"+id+".jpg"));
   }

@@ -40,6 +40,7 @@ import { createRecruitBook } from "./recruits";
 import { voice } from "./voice.js";
 import { statBonus, upgradeTier } from "./avatar.js";
 import "./auto-upgrade.css";
+import { wardrobe } from "./styleCatalog";
 import { createBossStyle, savedLook, storeLook } from "./bossStyle";
 import { renderEncounter } from "./clubEncounter";
 import { unitFaceUrl } from "./crewPortraits.js";
@@ -1493,6 +1494,7 @@ function renderGoonProfile(): void {
   }
 
   const boss = !!(u.isPlayerLeader || u.kind === "player");
+  $("profileStyle").hidden=!boss;
   const tier = upgradeTier(u.stats);
   const role = streetRole(u.stats);
   const isMelee = u.weapon === "pipe" || u.weapon === "switchblade";
@@ -1523,6 +1525,9 @@ function renderGoonProfile(): void {
           <span class="badge up-tier t${tier}">${tierLabel(tier)} ${tierStars(tier)}</span>
         </div>
         <p class="goon-profile-status muted">${escapeHtml(status)}</p>
+        ${u.look ? `<p class="profile-outfit">${u.look.build} · ${wardrobe[u.look.outfit].name}
+          ${u.look.coat!=="Original" ? " · "+u.look.coat+" top" : ""}
+          ${u.look.pants!=="Original" ? " · "+u.look.pants+" trousers" : ""}</p>` : ""}
         <p class="muted tiny">HP ${Math.round(u.health)}/${u.maxHealth}</p>
         <p class="combat-preview gear" title="${escapeAttr(preview)}">${escapeHtml(preview)}</p>
       </div>
@@ -3632,11 +3637,17 @@ function bindInput(): void {
     sfx.play("ui");
     closeGoonProfile();
   });
+  $("profileStyle").addEventListener("click",()=>{
+    closeGoonProfile();
+    openCrewEditor();
+    bossStyle.show("style");
+  });
   goonProfileLoadout.addEventListener("click", () => {
     if (!goonProfileUnitId || !socket) return;
     socket.send({ type: "intent.select", unitId: goonProfileUnitId });
     closeGoonProfile();
     openCrewEditor();
+    bossStyle.show("kit");
   });
 
   settingsBtnDesktop?.addEventListener("click", (e) => {

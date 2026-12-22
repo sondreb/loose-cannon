@@ -88,6 +88,7 @@ export function createBossStyle(boss:()=>UnitPublic|undefined, commit:(look:Boss
     show("crew");
   };
   return {
+    show,
     get active(){return modal.dataset.section==="style";},
     close(){draft=initial=undefined; show("crew");},
   };

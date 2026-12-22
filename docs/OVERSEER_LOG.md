@@ -814,3 +814,7 @@ Applied continuous street materials and framed architectural panels. Build, 56 c
 ### 2026-12-22 — Boss style and crew loadout
 
 - Added server-validated cosmetics, a live dressing room, custom street and bar fight sprites, a separate equipment view and illustrated armor. Build and 72 contract tests passed. The new browser check exercises shuffle, revert, saving, animation transparency and returning under the same name in a new realm.
+
+### 2026-12-22 — Dossier shortcuts
+
+- Open Boss style from the leader portrait or jump to equipment from any crew dossier. The cast and recruitment checks passed after replacing an outdated camera label check. Verified desktop and touch shortcuts locally, and checked the customized player in a club fight.

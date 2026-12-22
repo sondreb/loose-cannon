@@ -1,3 +1,12 @@
+#profileStyle {
+  margin-right:auto; border:1px solid #62c99f; background:#153a30; color:#97efcb;
+  font:850 12px system-ui,sans-serif; border-radius:4px; padding:6px 10px; cursor:pointer;
+}
+#profileStyle:hover { background:#245341; }
+.profile-outfit { font:700 13px system-ui,sans-serif; color:#97efcb; margin:6px 0; }
+@media (max-width:900px) {
+  #goonProfileModal .goon-profile-actions button { flex:1; min-height:44px; padding:4px; font-size:11px; }
+}
 #crewEditorModal .crew-editor-header { margin-bottom: 9px; }
 #crewEditorModal .crew-editor-card { background: linear-gradient(125deg,#1b241f,#111714 56%); }
 .crew-sections, .style-actions { display:flex; gap:6px; flex:none; }

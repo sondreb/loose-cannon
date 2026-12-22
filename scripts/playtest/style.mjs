@@ -97,6 +97,17 @@ for (const mobile of [false,true]){
  await click("#joinBtn");
  await page.waitForFunction(()=>window.frame?.units.some(u=>u.isPlayerLeader && u.posseId===window.frame.you.posseId && u.look?.coat==="Jade"),null,{timeout:30000});
  await page.waitForFunction(()=>window.framesReady,null,{timeout:30000});
+ if(mobile)await click("#possePanelToggle");
+ await click("#posseList .posse-card:first-child [data-profile-unit]");
+ await shot("dossier");
+ assert.match(await page.locator(".profile-outfit").innerText(),/Power.*Biker.*Jade.*Scarlet/);
+ await click("#profileStyle");
+ await page.locator('#crewEditorModal[data-section="style"] .crew-model-preview[data-weapon]').waitFor();
+ await click("#crewEditorClose");
+ await click("#posseList .posse-card:nth-child(2) [data-profile-unit]");
+ assert.ok(await page.locator("#profileStyle").isHidden());
+ await click("#goonProfileLoadout");
+ await page.locator('#crewEditorModal[data-section="kit"] #crewWeaponBar').waitFor();
  assert.deepEqual(errors,[]);
  await page.close();
  console.log(tag,"PASS");

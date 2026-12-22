@@ -59,7 +59,7 @@ async function play(mobile) {
       await page.getByRole("status").filter({hasText:"On crew"}).waitFor();
       assert.equal(await page.locator("#signRecruit").isDisabled(),true);
       await click("#recruitClose");
-      await page.waitForSelector(`[data-look="${r.id}"] [aria-label="Show full outfit"]:enabled`);
+      await page.waitForSelector(`[data-look="${r.id}"][data-weapon] [aria-label="Play idle animation"]:enabled`);
       await shot(r.id+"-model");
       await click("#crewEditorProfile img");
       await page.locator("#goonProfileName").filter({hasText:r.name}).waitFor();

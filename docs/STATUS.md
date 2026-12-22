@@ -7,6 +7,7 @@ Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) 
 
 - Open Edit Crew (C) → Boss style. Combine 16 face and hair presets, four builds, 16 outfits and independent top and trouser dyes. Shuffle, revert or inspect the walking model before saving. Looks are cosmetic and saved in this browser by character name. The server validates each choice and shares it in the realm.
 - The street renderer creates 96 frames off the game thread from the same rig as the preview. It prioritizes the local boss and caches up to 12 distinct current looks. While loading, or without worker WebGL support, the street uses the stock outfit for that face. Dossier paintings retain the original clothing.
+- Tap the boss portrait for a direct Boss style shortcut and a summary of the saved outfit. Loadout opens the selected crew member’s equipment. The model and recruitment checks now verify the loaded character and weapon independently of camera zoom.
 - Separate crew, equipment and style views keep the roster and 3D preview available. Four illustrated armor icons replace the placeholder blocks. The phone layout uses wider crew cards, larger equipment targets and a fixed save row.
 - Build, smoke, 72 contract tests and desktop and emulated phone runs of `npm run test:style` passed, including restoration in a new realm. Regenerate outfit thumbnails with `node scripts/art/generate-models.mjs --wardrobe`. Next check performance in a crowded realm on physical phones.
 
