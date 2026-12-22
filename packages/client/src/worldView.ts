@@ -2923,8 +2923,9 @@ export class WorldView {
     }
 
     // ——— Painted combat-scene sprite when available ———
-    const poseFacing = this.combat.aim(u.id) ?? vis.facing;
-    const modelTex = isDancer ? null : modelUnitTexture(modelCrewSkin(u), poseFacing, vis.phase, vis.moving);
+    const guest = u.npcRole==="regular" ? this.twister.guestPose(u.id,this.combat.reduced) : undefined;
+    const poseFacing = guest?.facing ?? this.combat.aim(u.id) ?? vis.facing;
+    const modelTex = isDancer ? null : modelUnitTexture(modelCrewSkin(u), poseFacing, guest?.phase ?? vis.phase, guest?.dance ?? vis.moving);
     let tex = modelTex ?? unitTexture({
       id: u.id,
       name: u.name,
@@ -2969,6 +2970,12 @@ export class WorldView {
       else if (isNpc) spr.tint = mulTint(0xe8f4ff, lightTint);
       else if (posse?.hostile) spr.tint = mulTint(0xffd0d0, lightTint);
       else spr.tint = mulTint(0xffffff, lightTint);
+      if (guest) {
+        spr.x+=guest.x;
+        spr.y+=guest.y;
+        spr.rotation=guest.rotation;
+        spr.tint=hover ? 0xffffff : guest.tint;
+      }
       this.combat.react(spr, u.id);
       if (u.burning) this.combat.scorch(u.id, spr);
       if(modelTex)this.wetFooting.reflect(spr, this.crossing.layer.visible ? 1 : this.look.wet);
@@ -3130,7 +3137,7 @@ export class WorldView {
       this.labelPool.set(u.id, lab);
       this.labels.addChild(lab);
     }
-    if (hideOwnNameIndoors) {
+    if (hideOwnNameIndoors || (guest && !hover)) {
       lab.visible = false;
     } else {
       lab.visible = true;
@@ -3431,10 +3438,27 @@ export class WorldView {
     return id;
   }
 
+  // Prefer the nearest visible torso on the dance floor, including in front
+  // of the table and jukebox. Use the same hit test for hovering and tapping.
+  private floorContact(snap:WorldSnapshot, sx:number, sy:number):string|null {
+    let score=1;
+    let contact:string|null=null;
+    for (const u of snap.units) {
+      if (!u.alive || u.kind!=="npc" || u.dancerKey) continue;
+      const sprite=this.unitSprites.get(u.id);
+      if (!sprite?.visible) continue;
+      const d=Math.hypot((sx-sprite.x)/Math.max(17,15/this.zoom),
+        (sy-sprite.y+23)/Math.max(28,17/this.zoom));
+      if (d<score) { score=d; contact=u.id; }
+    }
+    return contact;
+  }
+
   pickStation(clientX:number, clientY:number) {
     if (!this.lastSnap?.you.clubTrack) return;
     const point=this.screenToWorld(clientX,clientY);
     const {sx,sy}=worldToScreen(point.x,point.y);
+    if (this.floorContact(this.lastSnap,sx,sy)) return;
     return CLUB_STATIONS.find((s,i)=>{
       const p=worldToScreen(s.x,s.y);
       return Math.abs(sx-p.sx)<(i ? 45 : 28) && sy>p.sy-88 && sy<p.sy+12;
@@ -3449,6 +3473,8 @@ export class WorldView {
     let bestD = radius;
     if (snap.you.clubTrack) {
       const point=worldToScreen(w.x,w.y);
+      const contact=this.floorContact(snap,point.sx,point.sy);
+      if (contact) return contact;
       for (const u of snap.units) {
         if (!u.dancerKey) continue;
         const p=worldToScreen(u.x,u.y);
@@ -3457,7 +3483,7 @@ export class WorldView {
       }
     }
     for (const u of snap.units) {
-      if (!u.alive || (this.riding.has(u.posseId) && !u.ride)) continue;
+      if (!u.alive || u.npcRole==="regular" || (this.riding.has(u.posseId) && !u.ride)) continue;
       const v = this.visuals.get(u.id) ?? u;
       // Prefer taller dancer sprites (easier to click on stage)
       const r = u.npcRole === "dancer" || u.dancerKey ? Math.max(radius, 2.1) : radius;

@@ -1,4 +1,4 @@
-import { DANCERS, TWISTER, onStage } from "./club.js";
+import { DANCERS, REGULARS, TWISTER, onStage } from "./club.js";
 import type { TileType } from "./protocol.js";
 
 export type BuildingKind =
@@ -83,6 +83,7 @@ export interface WorldMapDef {
       | "coach"
       | "priest"
       | "mechanic"
+      | "regular"
       | "dancer"
       | "smuggler"
       | "icehand";
@@ -778,6 +779,9 @@ export function createSkidrowMap(): WorldMapDef {
       { id: "npc_club", name: "Venus Static", x: club.x+2.5, y: club.y+10.7, role: "bartender", buildingId: "club_neon" },
       // Outdoor fence hustle (no shop building — dialogue deals only)
       { id: "npc_fence", name: "Fence Frankie", x: 36, y: 20, role: "dealer" },
+      ...REGULARS.map(r => ({
+        id:r.id, name:r.name, x:club.x+r.x, y:club.y+r.y, role:"regular" as const, buildingId:"club_neon",
+      })),
       ...DANCERS.map(d => ({
         id: "npc_dancer_"+d.key, name:d.name, dancerKey:d.key,
         x:club.x+d.x, y:club.y+d.y, role:"dancer" as const, buildingId:"club_neon",

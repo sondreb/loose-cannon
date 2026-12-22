@@ -182,7 +182,17 @@ export interface DialogueChoice {
   tone: "smooth" | "business" | "threaten" | "insult";
 }
 
+/** A nonlethal club bout. Move IDs are scoped to the current exchange. */
+export interface BarFight {
+  you:number;
+  opponent:number;
+  windup:"hook" | "jab" | "rush";
+  landed?:boolean;
+}
+
 export interface DialogueState {
+  guest?:boolean;
+  brawl?:BarFight;
   npcId: string;
   npcName: string;
   text: string;

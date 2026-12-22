@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { GameWorld } from "../src/game.ts";
-import { CLUB_STATIONS, DANCERS, TWISTER, FLASH, TICK_HZ, listMissionOffers, TRAFFIC, trafficX } from "@loose-cannon/shared";
+import { CLUB_STATIONS, DANCERS, TWISTER, REGULARS, MAX_ACTIVE_GOONS, FLASH, TICK_HZ, listMissionOffers, TRAFFIC, trafficX } from "@loose-cannon/shared";
 
 function player(world = new GameWorld("contract-test"), name = "Contract Boss") {
   const messages = [];
@@ -872,6 +872,116 @@ test("Lights Out requires a stunned takedown after catching two, pays once on ex
     p.send({type:"intent.exit"});
     assert.equal(p.posse.cash, cash + result.totalCash);
   }
+});
+
+function meet(p,regular) {
+  if (!p.posse.insideBuildingId) p.world.enterBuilding(p.posse,"club_neon",p.session);
+  const boss=p.world.leader(p.posse), npc=p.world.units.get(regular.id);
+  boss.x=npc.x; boss.y=npc.y;
+  p.send({type:"intent.interact",targetUnitId:npc.id});
+  assert.equal(p.posse.dialogue?.npcId,regular.id);
+  return choiceId=>p.send({type:"dialogue.choice",choiceId});
+}
+
+test("all nine regulars can talk and share a drink, with three real signings",()=>{
+  const p=player();
+  assert.equal(REGULARS.length,9);
+  for (const r of REGULARS) {
+    const choose=meet(p,r), start=p.posse.cash;
+    assert.ok(p.world.canWalk(TWISTER.x+r.x,TWISTER.y+r.y,"club_neon"));
+    choose("guest_story");
+    assert.ok(p.posse.dialogue.text.includes(r.story));
+    choose("guest_sign");
+    choose("hire_street");
+    choose("guest_round");
+    choose("guest_round");
+    assert.equal(p.posse.cash,start-25);
+    assert.ok(p.posse.dialogue.text.includes(r.toast));
+    choose("guest_sign");
+    const npc=p.world.units.get(r.id);
+    if(r.trade) {
+      assert.equal(p.posse.cash,start-175);
+      assert.equal(npc.trade,r.trade);
+      assert.equal(npc.portrait,r.portrait);
+      assert.equal(npc.kind,"goon");
+      assert.equal(npc.npcRole,undefined);
+      assert.ok(p.posse.memberIds.includes(r.id));
+    } else {
+      assert.equal(npc.kind,"npc");
+      assert.equal(p.posse.cash,start-25);
+    }
+  }
+  assert.equal(p.posse.memberIds.length,5);
+});
+
+test("Twister keeps a shared wallet, checks distance, cash, capacity and contested recruits",()=>{
+  const p=player(), q=player(p.world,"Runner");
+  const mac=REGULARS[0];
+  const play=meet(p,mac), other=meet(q,mac);
+  const start=p.posse.cash;
+  p.posse.cash=0;
+  play("guest_round");
+  assert.ok(!p.posse.dialogue.choices.some(c=>c.id==="guest_sign"));
+  p.posse.cash=start;
+  p.world.leader(p.posse).x+=6;
+  play("guest_rob");
+  assert.equal(p.posse.cash,start);
+  assert.equal(p.posse.dialogue,null);
+  meet(p,mac);
+  play("guest_rob");
+  const take=p.posse.cash-start;
+  assert.ok(take>=30 && take<=90);
+  assert.equal(p.posse.heat,8);
+  play("guest_rob");
+  assert.equal(p.posse.cash,start+take);
+  other("guest_rob");
+  assert.equal(q.posse.cash,start);
+  assert.ok(!p.posse.dialogue.choices.some(c=>c.id==="guest_round"));
+  p.world.tick+=90*TICK_HZ;
+  meet(p,mac);
+  play("guest_round");
+  other("guest_round");
+  const initial=p.posse.memberIds.slice();
+  while(p.posse.memberIds.length<MAX_ACTIVE_GOONS+1) p.posse.memberIds.push("occupied");
+  play("guest_sign");
+  assert.equal(p.posse.cash,start+take-25);
+  p.posse.memberIds=initial;
+  play("guest_sign");
+  other("guest_sign");
+  assert.equal(q.posse.cash,start-25);
+  assert.equal(q.posse.dialogue,null);
+  assert.equal(p.world.units.get(mac.id).posseId,p.posse.id);
+});
+
+test("bar fight counters expire after one exchange, can be abandoned, and award rep only once",()=>{
+  const p=player(), r=REGULARS[1], play=meet(p,r);
+  const boss=p.world.leader(p.posse), foe=p.world.units.get(r.id);
+  const before=[boss.health,foe.health,p.posse.cash];
+  play("guest_fight");
+  const stale=p.posse.dialogue.choices[0].id;
+  p.send({type:"dialogue.close"});
+  meet(p,r);
+  play("guest_fight");
+  assert.ok(!p.posse.dialogue.brawl);
+  for(const win of [true,true,false]){
+    p.world.tick+=31*TICK_HZ;
+    meet(p,r);
+    play("guest_fight");
+    const d=p.posse.dialogue, f=d.brawl;
+    play(stale);
+    assert.equal(f.you+f.opponent,0);
+    for(let i=0;i<3;i++){
+      const counter={hook:"duck",jab:"parry",rush:"step"}[f.windup];
+      const id=d.choices.find(c=>c.id.endsWith(counter)===win).id;
+      play(id);play(id);
+      assert.equal(f.you+f.opponent,i+1);
+    }
+    assert.equal(win?f.you:f.opponent,3);
+    assert.equal(d.choices.length,0);
+    assert.equal(p.posse.rep,1);
+    assert.deepEqual([boss.health,foe.health,p.posse.cash],before);
+  }
+  assert.equal(p.posse.heat,16);
 });
 
 test("Twister stage keeps guests below the five artists and tips are personal", () => {

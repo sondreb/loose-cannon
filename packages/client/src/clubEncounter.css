@@ -1,0 +1,101 @@
+#dialogueModal .dialogue-card.is-regular {
+  background:linear-gradient(120deg,#34172d,#180f1c 65%);
+  border:1px solid #b77b58;
+}
+.is-regular #dlgName { color:#ffebbe; margin:0 0 .3rem; }
+.is-regular #clubEncounter {
+  color:#ff9abb; font-size:.75rem; font-weight:800;
+  text-transform:uppercase; letter-spacing:.08em; margin-bottom:1rem;
+}
+#dialogueModal .is-regular #dlgChoices button {
+  background:#352035; border-color:#785369; padding:.7rem .85rem;
+  border-radius:7px; min-height:44px; font-weight:700;
+}
+#dialogueModal .is-regular #dlgChoices button[data-choice="guest_sign"] {
+  border-color:#77daa5; color:#97ffc4;
+}
+#dialogueModal .is-regular #dlgChoices button[data-choice="guest_fight"],
+#dialogueModal .is-regular #dlgChoices button[data-choice="guest_rob"] {
+  color:#ffb498; border-color:#93483e;
+}
+#dialogueModal .is-regular #dlgChoices button:is(:hover,:focus-visible) {
+  background:#5c2c48; border-color:#ffd889;
+}
+#dialogueModal .is-regular .dialogue-portrait {
+  width:100%; height:100%; object-fit:cover; object-position:center 16%;
+}
+#dialogueModal .is-fight #dlgName { font-size:1.28rem; }
+#dialogueModal .is-fight #dlgText { min-height:3em; font-size:.92rem; }
+#dialogueModal .is-fight #dlgChoices { display:grid; grid-template-columns:repeat(3,1fr); }
+#dialogueModal .is-fight #dlgChoices button {
+  text-align:center; padding:.7rem .2rem; font-size:clamp(.82rem,3.6vw,1rem);
+  background:linear-gradient(#673049,#421a32);
+}
+.bout-score {
+  display:flex; justify-content:space-between; align-items:center;
+  padding:.6rem .8rem; background:#0e0912; border-radius:8px 8px 0 0;
+}
+.bout-score b { color:#ffe09d; font-size:.72rem; }
+.bout-score div:first-child { color:#86ffd2; }
+.bout-score div:last-child { text-align:right; }
+.bout-score span { display:block; font-size:1rem; letter-spacing:.18rem; }
+.bout-call {
+  text-align:center; background:#40162a; color:#fff1d0; font-size:.9rem;
+  text-transform:none; letter-spacing:0; padding:.75rem .3rem; border-bottom:2px solid #ff678c;
+}
+.bout-floor {
+  position:relative; height:152px; overflow:hidden; isolation:isolate;
+  background:linear-gradient(#180b1f77,#230d24aa),url("/art/city/taps.webp") center/cover;
+}
+.bout-floor::before {
+  content:""; position:absolute; inset:68% 0 0;
+  background:linear-gradient(#3b102888,#160c20cc),url("/art/textures/club-carpet.jpg") center/cover;
+  border-top:2px solid #ff5ea2; box-shadow:0 -4px 18px #ff288c;
+}
+/* 12 frames per facing. The two side views face each other across the bar. */
+.boxer {
+  --dir:1;
+  position:absolute; bottom:-21px; left:calc(50% - 122px);
+  width:144px; height:192px; background-size:1200% 800%; background-position:0 -576px;
+  filter:drop-shadow(0 4px 3px #170716);
+}
+.boxer.rival { --dir:-1; left:calc(50% - 22px); background-position-y:-1344px; }
+.boxer.strike::before {
+  content:""; position:absolute; left:58%; top:47%; width:30px; height:10px;
+  background:linear-gradient(#d89068,#843e2e); border:1px solid #280d1b;
+  box-shadow:inset -10px 0 #291f2e; border-radius:6px; opacity:0;
+}
+.boxer.rival.strike::before { left:auto; right:58%; box-shadow:inset 10px 0 #291f2e; }
+.boxer.reel::after {
+  content:""; position:absolute; left:38%; top:46%; width:34px; height:34px;
+  opacity:0; background:#ffed9a;
+  clip-path:polygon(50% 0,60% 35%,99% 12%,72% 48%,100% 72%,62% 63%,50% 100%,37% 65%,0 93%,28% 52%,0 33%,38% 37%);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .boxer {animation:guard .9s steps(4) infinite;}
+  .boxer.strike {animation:lunge .55s ease-out, boxing-step .55s steps(8);}
+  .boxer.strike::before {animation:punch .4s;}
+  .boxer.reel {animation:recoil .48s .14s;}
+  .boxer.reel::after {animation:impact .26s .14s;}
+}
+@keyframes guard { to { background-position-x:-576px; } }
+@keyframes boxing-step { from {background-position-x:-576px;} to {background-position-x:-1728px;} }
+@keyframes lunge { 31% {translate:calc(var(--dir) * 47px) 3px;} }
+@keyframes punch {
+  15%,80% {opacity:0; translate:0 4px;}
+  35%,54% {opacity:1; translate:calc(var(--dir) * 12px) -4px;}
+}
+@keyframes recoil { 38% {translate:calc(var(--dir) * -27px) -5px;} }
+@keyframes impact { 28% {opacity:1;} }
+@media (max-width:900px) {
+  #dialogueModal .is-regular .dialogue-portrait-wrap {flex:0 0 min(30dvh,245px); min-height:0;}
+  #dialogueModal .is-regular .dialogue-portrait { min-height:0; }
+  #dialogueModal .is-regular .dialogue-body { padding-top:1.2rem; }
+  #dialogueModal .is-fight .dialogue-body { justify-content:safe center; }
+  #dialogueModal .is-fight #dlgClose { margin-top:.5rem; }
+}
+@media (max-height:530px) {
+  #dialogueModal .is-regular .dialogue-portrait-wrap {display:none;}
+  .bout-floor {height:95px;}
+  .boxer {bottom:-57px;}
+}

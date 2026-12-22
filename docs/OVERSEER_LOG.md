@@ -799,3 +799,9 @@ Applied continuous street materials and framed architectural panels. Build, 56 c
 
 - Replaced the indoor pink glow, duplicate hover tooltip and movement marker with one mint door sign. It changes contrast in place, stays legible as the camera zooms and accepts taps across its full width with at least 44 screen pixels of height. The mission lintel and door tile still accept clicks.
 - The club browser check now covers the desktop hover cursor and taps near the edge on an emulated phone. Next check guest selection near the exit.
+
+### 2026-12-22 — Interactive Twister regulars and bar fights
+
+- All nine customers have stories, portraits and a $25 drink that cools heat by two. A round unlocks a $150 hire for Mac Freight (Heavy), Val Stitch (Medic) or Leon Brass (Gunner). Each leaves the floor when hired, so two crews cannot sign the same person.
+- Robbing a guest adds eight heat and empties that wallet for the realm for 90 seconds. A nonlethal bar fight adds four heat. Read the windup, then duck a hook, parry a jab or sidestep a rush. First to three wins. Earn one rep for the first victory against each guest.
+- Server checks range, funds, roster space and fight turns. The browser test targets every guest on desktop and emulated mobile, including Val beside High Low. Build, smoke and 70 contract tests passed. Next play-test crowd selection with multiple crews on physical phones.

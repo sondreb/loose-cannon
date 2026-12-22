@@ -1,6 +1,6 @@
-import { highLow, jukebox, type ClubPlayer } from "./club.js";
+import { conversation, exchange, highLow, guestHistory, jukebox, ROUND_COST, SIGNING_FEE, type ClubPlayer } from "./club.js";
 import {
-  CLUB_STATIONS, CLUB_TRACKS, DANCERS, type ClubTrack,
+  CLUB_STATIONS, CLUB_TRACKS, DANCERS, REGULARS, type ClubTrack, type Regular,
   ARMORS,
   CHAT_RANGE,
   COMBAT,
@@ -232,6 +232,7 @@ interface Unit {
   lastHitByPosseId: string | null;
   /** NPC spawn role for dialogue / client art */
   npcRole?: string;
+  walletAt?: number;
   pedestrian?: { homeX:number; homeY:number; robbedUntil:number; fleeUntil:number; returnAt:number };
   /** Gentleman's club dancer art key */
   dancerKey?: string;
@@ -626,8 +627,9 @@ export class GameWorld {
       const femaleNpc = /betty|rita|kate|may|sally|jazz|rosa|pepper|cookie|venus|lola|sable|cherry|roxy|nova|storm|ivy|jade|foxy|candy|maid|bomb|sin|ida|frost/i.test(
         n.name,
       );
+      const guest = n.role==="regular" ? REGULARS.find(r=>r.id===unitId) : undefined;
       const street = n.role === "thug";
-      const gender: Gender =
+      const gender: Gender = guest ? (guest.portrait.startsWith("goon-f") ? "female" : "male") :
         n.role === "dancer" || femaleNpc
           ? "female"
           : street
@@ -668,7 +670,8 @@ export class GameWorld {
         stats: streetStats,
         weapon: "pipe",
         armor: "none",
-        facing: n.role === "dancer" ? 2 : n.role === "fixer" ? 6 : 5,
+        facing: guest?.facing ?? (n.role === "dancer" ? 2 : n.role === "fixer" ? 6 : 5),
+        portrait: guest?.portrait,
         alive: true,
         fireCd: 0,
         isPlayerLeader: false,
@@ -3461,6 +3464,11 @@ export class GameWorld {
       let best: { unit: Unit; d: number } | null = null;
       for (const u of this.units.values()) {
         if (!npcLayerOk(u)) continue;
+        // The crowd must not steal E from the exit mat.
+        if (u.npcRole==="regular" && posse.insideBuildingId==="club_neon") {
+          const b=this.resolveBuildingDef("club_neon");
+          if (b && exitDist(b.exitX,b.exitY)<=EXIT_USE_RANGE) continue;
+        }
         const d = dist(leader.x, leader.y, u.x, u.y);
         if (d > NPC_TALK_RANGE) continue;
         if (!best || d < best.d) best = { unit: u, d };
@@ -3469,7 +3477,8 @@ export class GameWorld {
     };
     const npcPick = pickNpcInRange();
     const explicitNpc = !!targetUnitId && npcPick?.unit.id === targetUnitId;
-    if (targetUnitId && this.units.get(targetUnitId)?.pedestrian && !explicitNpc) return;
+    if (targetUnitId && !explicitNpc && (this.units.get(targetUnitId)?.pedestrian ||
+        REGULARS.some(r=>r.id===targetUnitId))) return;
 
     // 1) Mission instance exit / seal (private warehouse etc.)
     if (posse.mission?.instanceLayerId && posse.insideBuildingId === posse.mission.instanceLayerId) {
@@ -3564,6 +3573,12 @@ export class GameWorld {
     }
     if (npcPick) {
       const u = npcPick.unit;
+      if(u.npcRole==="regular") {
+        const guest=REGULARS.find(r=>r.id===u.id);
+        if (guest && !leader.incapacitated && posse.insideBuildingId==="club_neon")
+          posse.dialogue=conversation(posse,guest,this.tick,u.walletAt??0);
+        return;
+      }
       const spawn = this.map.npcSpawns.find((n) => n.id === u.id);
       if (spawn?.role === "dealer") {
         // Outdoor fence: dialogue hustles (no shop building)
@@ -5019,6 +5034,78 @@ export class GameWorld {
     }
   }
 
+  private guestChoice(session:CharacterSession, posse:Posse, d:DialogueState, choice:string, guest:Regular):void {
+    const npc=this.units.get(guest.id);
+    const boss=this.leader(posse);
+    if (!boss?.alive || boss.incapacitated || posse.insideBuildingId!=="club_neon" ||
+        !npc?.alive || npc.kind!=="npc" || npc.npcRole!=="regular" || npc.buildingId!==posse.insideBuildingId ||
+        dist(boss.x,boss.y,npc.x,npc.y)>INTERACT_RANGE+.55) {
+      posse.dialogue=null;
+      return;
+    }
+    if (!d.choices.some(c=>c.id===choice)) return;
+    const h=guestHistory(posse,guest.id);
+    const reply=(line:string)=>{
+      posse.dialogue=conversation(posse,guest,this.tick,npc.walletAt??0,line);
+    };
+    if (d.brawl || choice==="guest_fight") {
+      if (!d.brawl) {
+        if ((h.fightAfter??0)>this.tick) return;
+        h.fightAfter=this.tick+30*TICK_HZ;
+        this.addHeat(posse,4,session,"bar fight");
+      }
+      const scored=exchange(posse,guest,d,choice);
+      if (scored) {
+        posse.rep++;
+        this.log(session,`You beat ${npc.name} in a bar fight. +1 rep.`);
+      }
+      const hit=d.brawl?.landed;
+      if (hit!==undefined) {
+        const [from,to]=hit ? [boss,npc] : [npc,boss];
+        this.pushCombatFx(from,{kind:"melee",weapon:"pipe",x0:from.x,y0:from.y,x1:to.x,y1:to.y});
+      }
+      return;
+    }
+    switch(choice) {
+      case "guest_story":
+        reply((h.angryUntil??0)>this.tick ? "“My story? Some crook just took my damn wallet.”" : "“"+guest.story+"”");
+        break;
+      case "guest_round":
+        if (h.drink || (h.angryUntil??0)>this.tick) return;
+        if (posse.cash<ROUND_COST) return reply("Venus wants cash up front.");
+        posse.cash-=ROUND_COST;
+        posse.heat=Math.max(0,posse.heat-2);
+        h.drink=true;
+        reply("“"+guest.toast+"”");
+        break;
+      case "guest_rob": {
+        if ((npc.walletAt??0)>this.tick) return reply("Someone already lifted that wallet.");
+        const take=30+Math.floor(Math.random()*61);
+        npc.walletAt=this.tick+90*TICK_HZ;
+        h.angryUntil=npc.walletAt;
+        h.drink=false;
+        posse.cash+=take;
+        this.addHeat(posse,8,session,"club robbery");
+        this.log(session,`Lifted $${take} from ${npc.name}.`);
+        reply(`You pocket $${take}. “My rent was in there, you bastard!”`);
+        break;
+      }
+      case "guest_sign":
+        if (!guest.trade || !h.drink || (h.angryUntil??0)>this.tick) return;
+        if (posse.memberIds.length>=MAX_ACTIVE_GOONS+1) return reply("You’re already rolling five deep.");
+        if (posse.cash<SIGNING_FEE) return reply("Come back with my signing money.");
+        posse.cash-=SIGNING_FEE;
+        this.recruitNpcAsGoon(session,posse,npc);
+        npc.trade=guest.trade;
+        posse.selectedUnitId=npc.id;
+        this.log(session,`${npc.name} joined as ${TRADES[guest.trade].name} for $${SIGNING_FEE}.`);
+        for(const other of this.posses.values()) {
+          if (other.dialogue?.npcId===npc.id) other.dialogue=null;
+        }
+        break;
+    }
+  }
+
   private cmdDialogueChoice(session: CharacterSession, posse: Posse, choiceId: string): void {
     const d = posse.dialogue;
     if (!d || typeof choiceId!=="string") return;
@@ -5029,6 +5116,11 @@ export class GameWorld {
       return;
     }
 
+    if (d.guest) {
+      const guest=REGULARS.find(r=>r.id===d.npcId);
+      if (guest) this.guestChoice(session,posse,d,choiceId,guest);
+      return;
+    }
     if (npc?.pedestrian) {
       this.streetEncounter(session,posse,npc,choiceId);
       return;
@@ -5229,6 +5321,7 @@ export class GameWorld {
     }
 
     if (choiceId === "hire" || choiceId === "hire_street") {
+      if (!d.choices.some(c=>c.id===choiceId)) return;
       const cost = choiceId === "hire" ? 150 : 100;
       const femaleBar = this.isFemaleBartender(npc);
       const femaleNpc = npc?.gender === "female";
@@ -6843,7 +6936,8 @@ export class GameWorld {
     npc.ownerId = session.characterId;
     npc.posseId = posse.id;
     npc.trade = this.nextTrade(posse);
-    npc.portrait = crewPortrait(npc.id + npc.name, npc.gender === "female", this.members(posse).map(u => u.portrait));
+    delete npc.npcRole;
+    npc.portrait ??= crewPortrait(npc.id + npc.name, npc.gender === "female", this.members(posse).map(u => u.portrait));
     npc.isPlayerLeader = false;
     npc.incapacitated = false;
     if (!npc.gender) npc.gender = "male";

@@ -111,6 +111,49 @@ try {
       await choice("higher");
       await close();
       await shot("finale");
+      const regulars=await page.evaluate(()=>window.frame.units.filter(u=>u.npcRole==="regular"));
+      assert.equal(regulars.length,9);
+      for (const guest of regulars) {
+        const xy=project(guest,17);
+        if(!mobile && guest.id==="guest_mac"){
+          await page.mouse.move(...xy);
+          await page.waitForTimeout(250);
+          await shot("guest-hover");
+        }
+        await tap(...xy);
+        await page.waitForFunction(()=>!!window.frame.dialogue,null,{timeout:7500});
+        assert.equal(await page.evaluate(()=>window.frame.dialogue.npcId),guest.id,"tap "+guest.name);
+        if(guest.id==="guest_mac") {
+          await shot("chat");
+          const cash=await page.evaluate(()=>window.frame.you.cash);
+          await choice("guest_story");
+          await page.waitForFunction(()=>window.frame.dialogue?.text.includes("pianos"));
+          await choice("guest_round");
+          await choice("guest_sign");
+          await page.waitForFunction(id=>window.frame.units.some(u=>u.id===id && u.kind==="goon" && u.trade==="heavy"),guest.id);
+          assert.equal(await page.evaluate(()=>window.frame.you.cash),cash-175);
+          continue;
+        }
+        if(guest.id==="guest_kit"){
+          const cash=await page.evaluate(()=>window.frame.you.cash);
+          await choice("guest_rob");
+          await page.waitForFunction(c=>window.frame.you.cash>c,cash);
+          await choice("guest_fight");
+          await page.waitForFunction(()=>window.frame.dialogue?.brawl);
+          const rep=await page.evaluate(()=>window.frame.you.rep);
+          for(let i=0;i<3;i++){
+            const move=await page.evaluate(()=>window.frame.dialogue.brawl.windup);
+            const counter={hook:"duck",jab:"parry",rush:"step"}[move];
+            await page.waitForTimeout(480);
+            if(i===1) await shot("fight");
+            await page.locator('#dlgChoices [data-choice$="_'+counter+'"]').click({timeout:5000});
+            await page.waitForFunction(goal=>window.frame.dialogue?.brawl?.you===goal,i+1);
+          }
+          assert.equal(await page.evaluate(()=>window.frame.you.rep),rep+1);
+        }
+        await close();
+      }
+      console.log(label,"PASS nine regulars, conversation, drink, hire, robbery, bar fight");
       const [exitX,exitY]=project({x:room.exitX+.5,y:room.exitY+.5},4);
       if(!mobile){
         await page.mouse.move(exitX,exitY);

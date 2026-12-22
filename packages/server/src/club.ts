@@ -1,10 +1,80 @@
-import { CLUB_TRACKS, TICK_HZ, type ClubTrack, type DialogueState } from "@loose-cannon/shared";
+import { CLUB_TRACKS, TICK_HZ, TRADES, type Regular, type ClubTrack, type DialogueState, type BarFight } from "@loose-cannon/shared";
 
 export interface ClubPlayer {
   cash: number;
   clubTrack?: ClubTrack;
   hand?: { card: number; wins: number; pot: number };
   nextDeal?: number;
+  regulars?: Map<string,GuestHistory>;
+  boutNumber?: number;
+}
+
+interface GuestHistory {
+  drink?:boolean;
+  won?:boolean;
+  fightAfter?:number;
+  angryUntil?:number;
+}
+
+export function guestHistory(p:ClubPlayer,id:string):GuestHistory {
+  const book=p.regulars ??= new Map();
+  if(!book.has(id)) book.set(id,{});
+  return book.get(id)!;
+}
+
+export const ROUND_COST=25, SIGNING_FEE=150;
+
+export function conversation(p:ClubPlayer, guest:Regular, tick:number, walletAt:number, message?:string):DialogueState {
+  const h=guestHistory(p,guest.id);
+  const angry=(h.angryUntil??0)>tick;
+  const offer=guest.trade && !angry ? TRADES[guest.trade].name : undefined;
+  const greeting=angry ? "Keep your hands where I can see them." :
+    h.drink ? "Back already? Pull up a chair." : guest.line;
+  const choices=[button("guest_story","What’s your story?")];
+  if (!angry && !h.drink) choices.push(button("guest_round",`Buy a drink · $${ROUND_COST} · −2 heat`));
+  if (offer && h.drink) choices.push(button("guest_sign",`Recruit as ${offer} · $${SIGNING_FEE}`));
+  if (tick>=walletAt) choices.push(button("guest_rob","Rob them · +8 heat"));
+  if (tick>=(h.fightAfter??0)) choices.push(button("guest_fight","Start a bar fight · +4 heat"));
+  const text=message ?? `“${greeting}”${offer && !h.drink ? "  Buy a drink to talk work." : ""}`;
+  return {npcId:guest.id,npcName:guest.name,guest:true,text,choices};
+}
+
+const counters = {
+  hook: { move:"duck", label:"Duck", hit:"You duck and land a body shot." },
+  jab: { move:"parry", label:"Parry", hit:"You slap the jab aside and counter." },
+  rush: { move:"step", label:"Sidestep", hit:"You step aside. They meet a bar stool." },
+};
+const attacks=Object.keys(counters) as BarFight["windup"][];
+
+/** The server owns the next attack and score. Each move ID expires after one exchange. */
+export function exchange(p:ClubPlayer,guest:Regular,d:DialogueState,choice:string):boolean {
+  const h=guestHistory(p,guest.id);
+  let result="";
+  let fight=d.brawl;
+  if (!fight) {
+    p.boutNumber=(p.boutNumber??0)+1;
+    fight=d.brawl={you:0,opponent:0,windup:"jab"};
+  } else {
+    const attack=counters[fight.windup];
+    fight.landed=choice.endsWith("_"+attack.move);
+    if (fight.landed) { fight.you++; result=attack.hit; }
+    else { fight.opponent++; result="You take a hit. Try "+attack.label.toLowerCase()+" next time."; }
+  }
+  if (fight.you===3 || fight.opponent===3) {
+    const won=fight.you===3;
+    d.text=won ? "The crowd goes wild!"+(h.won?"":"  +1 rep") : "You hit the carpet. Venus slides you a bag of ice.";
+    d.choices=[];
+    if (won && !h.won) {
+      h.won=true;
+      return true;
+    }
+    return false;
+  }
+  fight.windup=attacks[Math.floor(Math.random()*attacks.length)]!;
+  d.text=result;
+  const prefix="bout_"+p.boutNumber+"_"+(fight.you+fight.opponent)+"_";
+  d.choices=Object.values(counters).map(c=>button(prefix+c.move,c.label));
+  return false;
 }
 
 function button(id:string, label:string) {

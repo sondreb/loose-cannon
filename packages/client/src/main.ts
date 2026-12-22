@@ -40,6 +40,7 @@ import { createRecruitBook } from "./recruits";
 import { voice } from "./voice.js";
 import { statBonus, upgradeTier } from "./avatar.js";
 import "./auto-upgrade.css";
+import { renderEncounter } from "./clubEncounter";
 import { unitFaceUrl } from "./crewPortraits.js";
 import {
   ARMOR_BAR_ORDER,
@@ -1691,13 +1692,16 @@ function renderDialogue(): void {
     revealStage: d.revealStage,
   });
   const station = CLUB_STATIONS.some(v=>v.id===d.npcId);
-  dlgPortraitWrap.classList.toggle("hidden",station);
-  if (!station && dlgPortrait.getAttribute("src") !== portrait) {
+  const hidePortrait=station || !!d.brawl;
+  dlgPortraitWrap.classList.toggle("hidden",hidePortrait);
+  if (!hidePortrait && dlgPortrait.getAttribute("src") !== portrait) {
     dlgPortrait.src = portrait;
   }
   dlgPortrait.alt = d.npcName;
   const card = dialogueModal.querySelector(".dialogue-card");
-  card?.classList.toggle("has-portrait",!station);
+  card?.classList.toggle("has-portrait",!hidePortrait);
+  if (card) renderEncounter(card,d,snap);
+  dlgClose.textContent=d.brawl && d.choices.length ? "Back down" : "Walk away";
   const isDancer = !!d.dancerKey;
   card?.classList.toggle("is-dancer", isDancer);
   if (isDancer) {
@@ -1711,8 +1715,8 @@ function renderDialogue(): void {
     dlgProfileMeta.classList.add("hidden");
   }
 
-  dlgName.textContent = d.npcName;
-  dlgText.textContent = d.text;
+  dlgName.textContent = d.brawl ? "Bar fight · "+d.npcName : d.npcName;
+  dlgText.textContent = d.brawl && !d.text ? "Duck under hooks, parry jabs and sidestep a rush. First win earns 1 rep." : d.text;
   dlgChoices.innerHTML = "";
   for (const c of d.choices) {
     const b = document.createElement("button");
@@ -1726,7 +1730,7 @@ function renderDialogue(): void {
           : "·"
       : `[${c.tone}]`;
     b.dataset.choice = c.id;
-    b.textContent = station ? c.label : isDancer ? `${toneTag} ${c.label}` : `[${c.tone}] ${c.label}`;
+    b.textContent = station || d.guest ? c.label : isDancer ? `${toneTag} ${c.label}` : `[${c.tone}] ${c.label}`;
     b.addEventListener("click", (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
