@@ -1,4 +1,4 @@
-import { CITY_BLOCKS, type LightingLook } from "@loose-cannon/shared";
+import { CITY_BLOCKS, VENUES, type LightingLook } from "@loose-cannon/shared";
 import { Container, Sprite, Texture } from "pixi.js";
 import { worldTexture } from "./textures";
 import { worldToScreen } from "./iso";
@@ -183,6 +183,20 @@ function frontage(block: Block): Sprite {
       lettering(block.name,length/2,-37,18,length-14,"#f2c17e");
       for (let i=0;i<length;i+=14) rect(i,-32,13,7,i%28 ? "#88352e" : "#d4b07e");
     }
+    if (front && VENUES.some(v=>v.sign===block.name)) {
+      const x=(Math.floor(block.w/2)+.5)*32;
+      const color=cinema?"#ffce70":aqua;
+      rect(x-13,-34,26,34,"#080d1c");
+      rect(x-10,-30,20,29,"#693d3c");
+      rect(x-8,-27,16,17,"#ffc576");
+      rect(x-6,-26,11,16,"#472336");
+      rect(x+6,-13,2,5,"#ffe394");
+      tube(x-13,-33,2,33,color); tube(x+11,-33,2,33,color);
+      tube(x-13,-34,26,2,color);
+      rect(x-11,-29,22,10,"#092329");
+      lettering("OPEN",x,-21,7,20,"#bdfff0",aqua);
+      tube(x-14,-2,28,2,color);
+    }
     c.restore();
   }
   c.save();
@@ -346,12 +360,21 @@ export class Storefronts {
     for (const {sprite, bulbs} of this.blocks) this.layer.addChild(sprite,...bulbs);
     this.layer.addChild(...this.trees);
   }
+  frontDoor(x:number,y:number) {
+    for(const {block:b,sprite} of this.blocks) {
+      if(!sprite.visible || sprite.alpha<.65)continue;
+      const v=VENUES.find(entry=>entry.sign===b.name);
+      if(!v)continue;
+      const depth=Math.min(b.x+b.w-x,b.y+b.d-y);
+      if(depth>=0 && depth*32<155 && x+depth>=b.x && y+depth>=b.y)return v.id;
+    }
+  }
   /** Hit only the two projected walls, leaving the pavement and roof alone. */
   hitsRex(x: number, y: number): boolean {
     const {block:b,sprite} = this.blocks.find(({block}) => block.name === "REX")!;
     if (!sprite.visible || sprite.alpha < .65) return false;
     const depth = Math.min(b.x + b.w - x, b.y + b.d - y);
-    return x + depth >= b.x && y + depth >= b.y && depth >= .25 && depth * 32 < 124;
+    return x + depth >= b.x && y + depth >= b.y && depth >= 1.25 && depth * 32 < 124;
   }
   obscures(x: number, y: number): boolean {
     return this.blocks.some(({block:b,sprite})=>{

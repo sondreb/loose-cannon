@@ -191,6 +191,8 @@ Full design: [realms.md](./realms.md). Friend groups on one beta/in-memory serve
 
 - [x] Give fatal fire hits a distinct collapse, impact sound and cooling embers.
 
+- [x] Open every safe-zone storefront with walkable rooms, clerks, services and a five-stop investigation.
+
 ### M8 — Explicitly deferred (do not start unless user asks)
 
 - [ ] Postgres / durable accounts

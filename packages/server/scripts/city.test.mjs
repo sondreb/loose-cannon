@@ -2,10 +2,101 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  DISTRICTS, QUAY_X, SAFE_Y_MAX, TICK_HZ,
+  DISTRICTS, QUAY_X, SAFE_Y_MAX, TICK_HZ, CITY_BLOCKS, VENUES, VENUE_SEARCH,
   crewTravelSpeed, districtAt, moveSpeedTilesPerSec, nearestWalkableTile,
 } from "@loose-cannon/shared";
 import { GameWorld } from "../src/game.ts";
+
+test("every safe street building has a walkable entrance and a working return door",()=>{
+  const {world,boss,posse,send}=player();
+  const doors=world.map.buildings.filter(b=>b.doorY<SAFE_Y_MAX);
+  for(const block of CITY_BLOCKS.filter(b=>b.y<SAFE_Y_MAX)){
+    assert.ok(doors.some(b=>b.ex0===block.x && b.ey0===block.y),block.name);
+  }
+  const walk=(type,x,y)=>{
+    send({type,x,y});
+    for(let i=0;i<60*TICK_HZ;i++){
+      if(Math.hypot(boss.x-x,boss.y-y)<.55)return;
+      world.step(1/TICK_HZ);
+    }
+    assert.fail("Stranded in "+posse.insideBuildingId+" at "+boss.x+","+boss.y+" going to "+x+","+y);
+  };
+  for(const b of doors){
+    walk("map.ping",b.exteriorSpawnX+.5,b.exteriorSpawnY+.5);
+    send({type:"intent.interact"});
+    assert.equal(posse.insideBuildingId,b.id,b.name);
+    assert.ok(world.unitInSafeZone(boss));
+    if(b.kind==="venue"){
+      const clerk=world.units.get("clerk_"+b.id);
+      walk("intent.move",clerk.x,clerk.y+1);
+      send({type:"intent.interact",targetUnitId:clerk.id});
+      assert.equal(posse.dialogue?.npcId,clerk.id);
+      send({type:"dialogue.close"});
+      walk("intent.move",VENUE_SEARCH.x,VENUE_SEARCH.y);
+      send({type:"intent.interact",propId:VENUE_SEARCH.id});
+      assert.equal(posse.dialogue?.npcId,VENUE_SEARCH.id);
+      send({type:"dialogue.close"});
+    }
+    walk("intent.move",b.exitX+.5,b.exitY+.5);
+    send({type:"intent.exit"});
+    assert.equal(posse.insideBuildingId,null,b.name);
+    assert.ok(Math.hypot(boss.x-b.exteriorSpawnX,boss.y-b.exteriorSpawnY)<1);
+  }
+});
+
+test("City Hall pays once, choices respect distance, and the five businesses deliver their services",t=>{
+  const {world,boss,posse,send}=player();
+  const choice=choiceId=>send({type:"dialogue.choice",choiceId});
+  const close=()=>send({type:"dialogue.close"});
+  const answers={rex_lobby:2,royal_palms:1,last_resort:0,laundry:1,lucky_7:2};
+  const rep=posse.rep;
+  const random=t.mock.method(Math,"random",()=>0);
+  for(const v of VENUES){
+    world.enterBuilding(posse,v.id);
+    const npc=world.units.get("clerk_"+v.id);
+    boss.x=npc.x;boss.y=npc.y+1;
+    send({type:"intent.interact",targetUnitId:npc.id});
+    choice("receipt");
+    assert.match(posse.dialogue.text,/left wall/);
+    choice("search_"+answers[v.id]);
+    assert.ok(!posse.receipts?.has(v.id));
+    const funds=posse.cash;
+    if(v.id==="rex_lobby"){
+      random.mock.restore();
+      choice("service");
+      assert.ok(posse.shootout);
+      send({type:"shootout",action:"quit"});
+      assert.equal(posse.insideBuildingId,v.id);
+      assert.ok(world.members(posse).every(u=>u.buildingId===v.id));
+    }else if(v.id==="laundry"){
+      choice("service");assert.equal(posse.cash,funds);
+      posse.heat=25;choice("service");assert.equal(posse.heat,10);assert.equal(posse.cash,funds-60);
+    }else if(v.id==="last_resort"){
+      boss.health=36;choice("service");assert.equal(boss.health,71);assert.equal(posse.cash,funds-45);
+    }else if(v.id==="lucky_7"){
+      t.mock.method(Math,"random",()=>0);
+      choice("service");choice("service");assert.equal(posse.cash,funds+140);
+    }else{
+      choice("service");assert.equal(posse.stashCash,100);
+      choice("collect");choice("collect");assert.equal(posse.stashCash,0);assert.equal(posse.cash,funds);
+    }
+    close();
+    Object.assign(boss,{x:VENUE_SEARCH.x,y:VENUE_SEARCH.y});
+    send({type:"intent.interact",propId:VENUE_SEARCH.id});
+    const before=posse.cash;
+    boss.x+=6;choice("search_"+answers[v.id]);boss.x-=6;
+    assert.ok(!posse.receipts.has(v.id));
+    choice("search_"+((answers[v.id]+1)%3));
+    assert.ok(!posse.receipts.has(v.id));
+    choice("search_"+answers[v.id]);
+    choice("search_"+answers[v.id]);
+    assert.ok(posse.receipts.has(v.id));
+    assert.equal(posse.cash,before+(posse.receipts.size===5?450:0));
+    close();
+    world.enterBuilding(posse,null);
+  }
+  assert.equal(posse.rep,rep+2);
+});
 
 test("one wallet per civilian, shared across players, with no downtown violence",()=>{
   const {world,send,boss,posse}=player();

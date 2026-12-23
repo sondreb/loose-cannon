@@ -48,7 +48,7 @@ function street(x: number, y: number): Vec2 | null {
 }
 
 const places: Stop[] = city.buildings.map((b, i) => ({
-  id: b.id, label: b.name, index: i + 1,
+  id: b.id, label: b.name, index: i + 1, detail:b.kind==="venue"?b.blurb:undefined,
   x: b.exteriorSpawnX + 0.5, y: b.exteriorSpawnY + 0.5,
 }));
 

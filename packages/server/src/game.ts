@@ -1,6 +1,7 @@
+import { counter, investigate, serve, type Customer } from "./venues.js";
 import { conversation, exchange, highLow, guestHistory, jukebox, ROUND_COST, SIGNING_FEE, type ClubPlayer } from "./club.js";
 import {
-  parseLook, CLUB_STATIONS, CLUB_TRACKS, DANCERS, REGULARS, type ClubTrack, type Regular,
+  VENUES, VENUE_SEARCH, parseLook, CLUB_STATIONS, CLUB_TRACKS, DANCERS, REGULARS, type ClubTrack, type Regular,
   ARMORS,
   CHAT_RANGE,
   COMBAT,
@@ -182,6 +183,7 @@ const REX_CAST: Array<Array<{
 ];
 
 interface Shootout {
+  fromLobby: boolean;
   layer: string;
   enemyPosseId: string;
   wave: number;
@@ -324,7 +326,7 @@ function armorScore(a: ArmorId): number {
 
 const STARTER_WEAPONS: WeaponId[] = ["pipe", "pistol", "tommy"];
 
-interface Posse extends ClubPlayer {
+interface Posse extends ClubPlayer, Customer {
   /** One contract per named recruit in this crew's lifetime, even after a wipe. */
   signed?: Recruit["id"][];
   id: string;
@@ -542,7 +544,7 @@ export class GameWorld {
   chat: ChatLine[] = [];
   chatSeq = 0;
   private uid = 0;
-  mapRevision = 8;
+  mapRevision = 9;
   /** Prop interaction cooldowns: propId -> tick available */
   propReadyAt = new Map<string, number>();
   /** Rooms share coordinates. Keep gunfire, sounds and damage numbers in their own layer. */
@@ -3419,6 +3421,15 @@ export class GameWorld {
     const leader = this.leader(posse);
     if (!leader || !leader.alive) return;
 
+    const venue=VENUES.find(v=>v.id===posse.insideBuildingId);
+    if(venue && !targetUnitId && !leader.incapacitated && !posse.dialogue &&
+        (!propId || propId===VENUE_SEARCH.id) &&
+        dist(leader.x,leader.y,VENUE_SEARCH.x,VENUE_SEARCH.y)<=INTERACT_RANGE+.4) {
+      this.cmdStop(posse);
+      posse.dialogue=investigate(venue,posse);
+      return;
+    }
+
     if (posse.insideBuildingId === "club_neon" && !targetUnitId && !leader.incapacitated) {
       const station = CLUB_STATIONS.find(p => (propId === undefined || p.id===propId) &&
         dist(leader.x,leader.y,p.x,p.y) <= INTERACT_RANGE+.4);
@@ -4755,6 +4766,8 @@ export class GameWorld {
     const spawn = this.map.npcSpawns.find((n) => n.id === npc.id);
     const role = spawn?.role ?? "thug";
     const heat = playerPosse?.heat ?? 0;
+    const venue=VENUES.find(v=>npc.id==="clerk_"+v.id);
+    if(venue && playerPosse)return counter(venue,playerPosse);
     const voiceLineId = pickVoiceLineId(this.greeterVoiceIds(npc, role));
 
     if (role === "bartender") {
@@ -5130,6 +5143,31 @@ export class GameWorld {
 
     if (choiceId === "bye") {
       posse.dialogue = null;
+      return;
+    }
+
+    if(d.npcId===VENUE_SEARCH.id){
+      const venue=VENUES.find(v=>v.id===posse.insideBuildingId);
+      const leader=this.leader(posse);
+      if(venue && leader?.alive && !leader.incapacitated && d.choices.some(c=>c.id===choiceId) &&
+          dist(leader.x,leader.y,VENUE_SEARCH.x,VENUE_SEARCH.y)<=INTERACT_RANGE+.4)
+        posse.dialogue=investigate(venue,posse,choiceId);
+      return;
+    }
+    if (npc?.npcRole==="clerk") {
+      const venue=VENUES.find(v=>npc.id==="clerk_"+v.id);
+      const leader=this.leader(posse);
+      if (!venue || !npc.alive || !leader?.alive || leader.incapacitated ||
+          posse.insideBuildingId!==venue.id || npc.buildingId!==venue.id ||
+          dist(leader.x,leader.y,npc.x,npc.y)>INTERACT_RANGE+.55 ||
+          !d.choices.some(c=>c.id===choiceId)) return;
+      if (venue.id==="rex_lobby" && choiceId==="service") {
+        posse.dialogue=null;
+        this.cmdShootout(session,posse,"start");
+      } else {
+        posse.dialogue=serve(venue,posse,this.members(posse),choiceId,this.tick);
+        posse.dialogue.gender=npc.gender;
+      }
       return;
     }
 
@@ -6030,7 +6068,8 @@ export class GameWorld {
     const run = posse.shootout;
     if (action === "start") {
       if (run) return;
-      if (posse.insideBuildingId || posse.partyId || posse.mission || posse.dialogue ||
+      const fromLobby=posse.insideBuildingId==="rex_lobby";
+      if ((posse.insideBuildingId && !fromLobby) || posse.partyId || posse.mission || posse.dialogue ||
           posse.shop || posse.jobBoard || posse.memorialOpen || posse.stashOpen ||
           boss.incapacitated || (posse.hostile && posse.combatUntil > this.tick) ||
           this.members(posse).some((u) => !this.unitInSafeZone(u))) {
@@ -6039,7 +6078,7 @@ export class GameWorld {
       }
       const layer = this.nextId(REX_LAYER);
       const returnSpots = new Map(this.members(posse).map((u) => [u.id, { x: u.x, y: u.y }]));
-      posse.shootout = { layer, wave: 1, phase: "ready", returnSpots, enemyPosseId: "" };
+      posse.shootout = { layer, fromLobby, wave: 1, phase: "ready", returnSpots, enemyPosseId: "" };
       this.enterBuilding(posse, layer);
       this.stageShootout(session, posse, posse.shootout);
       return;
@@ -6137,7 +6176,7 @@ export class GameWorld {
   private finishShootout(session: CharacterSession, posse: Posse, run: Shootout, paid: boolean): void {
     this.despawnMissionEnemies(run.enemyPosseId);
     delete posse.shootout;
-    posse.insideBuildingId = null;
+    posse.insideBuildingId = run.fromLobby ? "rex_lobby" : null;
     posse.combatUntil = 0;
     posse.hostile = false;
     posse.attackTargetId = null;
@@ -6145,7 +6184,7 @@ export class GameWorld {
     for (const [id, pos] of run.returnSpots) {
       const u = this.units.get(id);
       if (!u) continue; // Goons killed in the cinema stay dead.
-      u.buildingId = null;
+      u.buildingId = posse.insideBuildingId;
       if (u.alive) u.incapacitated = false; // Survivors can walk to a doctor, no free HP.
       u.x = pos.x;
       u.y = pos.y;

@@ -2,6 +2,7 @@ import { DANCERS, REGULARS, TWISTER, onStage } from "./club.js";
 import type { TileType } from "./protocol.js";
 
 export type BuildingKind =
+  | "venue"
   | "bar"
   | "shop"
   | "safehouse"
@@ -86,6 +87,7 @@ export interface WorldMapDef {
       | "regular"
       | "dancer"
       | "smuggler"
+      | "clerk"
       | "icehand";
     buildingId?: string;
     /** Gentleman's club dancer art variant */
@@ -170,7 +172,7 @@ function outdoorWalkable(t: TileType): boolean {
   return t === "grass" || t === "road" || t === "sidewalk" || t === "parking";
 }
 
-/** Closed businesses and freight stacks. One footprint for collision, street art and map. */
+/** Storefronts and freight stacks. One footprint for collision, street art and map. */
 export const CITY_BLOCKS = [
   { x: 25, y: 24, w: 7, d: 4, name: "REX", style: "cinema" },
   { x: 24, y: 8, w: 8, d: 6, name: "CITY LAUNDRY", style: "brick" },
@@ -185,6 +187,18 @@ export const CITY_BLOCKS = [
   { x: 123, y: 78, w: 2, d: 6, name: "12", style: "cargo" },
   { x: 140, y: 71, w: 8, d: 7, name: "TIDE FISH CO.", style: "brick" },
   { x: 164, y: 51, w: 4, d: 2, name: "02", style: "cargo" },
+] as const;
+
+/** The five neon fronts have custom street art. Interior coordinates are
+ * shared like a mission template, with a distinct building layer per shop. */
+export const VENUE_ROOM = { x:161, y:28, w:11, h:8 } as const;
+export const VENUE_SEARCH = { id:"case_search", x:VENUE_ROOM.x+1.6, y:VENUE_ROOM.y+4 };
+export const VENUES = [
+  { id:"rex_lobby", sign:"REX", name:"REX Cinema", host:"Matinee Max", accent:0xffad52, blurb:"Box office · Double Feature" },
+  { id:"laundry", sign:"CITY LAUNDRY", name:"City Laundry", host:"Ivy Suds", accent:0x64ede3, blurb:"Wash away street heat" },
+  { id:"last_resort", sign:"LAST RESORT", name:"Last Resort", host:"Rocco Nightshift", accent:0xff936f, blurb:"Rent a room · Patch up the crew" },
+  { id:"lucky_7", sign:"LUCKY 7", name:"Lucky 7", host:"Cherry Chips", accent:0xff69b0, blurb:"Three reels · $10 a pull" },
+  { id:"royal_palms", sign:"ROYAL PALMS", name:"Royal Palms", host:"Jade Keys", accent:0x7cf7b7, blurb:"Concierge · Crash Pad cash transfers" },
 ] as const;
 
 export const QUAY_X = 158;
@@ -661,6 +675,27 @@ export function createSkidrowMap(): WorldMapDef {
     },
   ];
 
+  const room = VENUE_ROOM;
+  outline(tiles,room.x-1,room.y-1,room.x+room.w,room.y+room.h,"wall");
+  rect(tiles,room.x,room.y,room.x+room.w-1,room.y+room.h-1,"floor");
+  // Back counters and the machines on the left cannot be walked through.
+  rect(tiles,room.x,room.y,room.x+room.w-1,room.y,"wall");
+  rect(tiles,room.x,room.y+1,room.x,room.y+room.h-2,"wall");
+  rect(tiles,room.x+9,room.y+3,room.x+10,room.y+6,"wall");
+  tiles[room.y+room.h][room.x+5]="door";
+  for(const v of VENUES) {
+    const b=CITY_BLOCKS.find(b=>b.name===v.sign)!;
+    const doorX=b.x+Math.floor(b.w/2),doorY=b.y+b.d-1;
+    tiles[doorY][doorX]="door";
+    buildings.push({
+      id:v.id,name:v.name,kind:"venue",doorX,doorY,
+      ex0:b.x,ey0:b.y,ex1:b.x+b.w-1,ey1:doorY,stories:2,
+      ix0:room.x,iy0:room.y,ix1:room.x+room.w-1,iy1:room.y+room.h-1,
+      spawnX:room.x+5.5,spawnY:room.y+5.8,exitX:room.x+5,exitY:room.y+room.h,
+      exteriorSpawnX:doorX,exteriorSpawnY:doorY+1,blurb:v.blurb,accentColor:v.accent,
+    });
+  }
+
   const respawnPoints: Array<{ x: number; y: number }> = [];
   for (let y = 10; y < height - 10; y += 4) {
     for (let x = 10; x < width - 10; x += 4) {
@@ -751,6 +786,7 @@ export function createSkidrowMap(): WorldMapDef {
     respawnPoints,
     props,
     npcSpawns: [
+      ...VENUES.map(v=>({id:"clerk_"+v.id,name:v.host,x:room.x+5.5,y:room.y+1.65,role:"clerk" as const,buildingId:v.id})),
       { id:"ped_courier", name:"Eddie the Courier", x:43.5, y:32.5, role:"civilian" },
       { id:"ped_nurse", name:"May Nightshift", x:23.5, y:23.5, role:"civilian" },
       { id:"ped_judge", name:"Judge Bloom", x:89.5, y:28.5, role:"civilian" },

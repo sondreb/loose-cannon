@@ -827,3 +827,7 @@ Applied continuous street materials and framed architectural panels. Build, 56 c
 ### 2026-12-23 — Flamethrower finishes
 
 - Rebuilt 20 collapse sheets from articulated rigs, checked every frame for clipping and verified the sequence in a REX match. Build, audio lifecycle and 73 contract tests passed.
+
+### 2026-12-23 — Safe-zone storefronts
+
+- Opened all five remaining safe-zone fronts with playable services and a City Hall investigation. Tested map routes, doors, payout and exits across the safe zone. Build, 75 contracts, smoke and REX passed.

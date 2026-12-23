@@ -171,3 +171,9 @@
 @media (max-width:345px) {
   #game #possePanel.collapsed #cashRep { font-size:10px; padding:2px; min-width:49px; }
 }
+
+#game.at-venue #tutorialHud { display:none; }
+#game .venue-counter #dlgText { white-space:pre-line; line-height:1.45; }
+#game .venue-counter #dlgChoices button { min-height:44px; }
+#game .venue-counter #dlgChoices button[data-choice=receipt] { color:#ffd291; border-color:#aa8056; }
+#game .venue-counter #dlgChoices button[data-choice=service] { background:#1f473c; border-color:#60bc96; color:#baffe2; }

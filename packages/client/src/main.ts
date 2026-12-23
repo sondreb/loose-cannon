@@ -1,6 +1,6 @@
 import {
   ARMORS,
-  CLUB_STATIONS, DANCERS, TWISTER,
+  CLUB_STATIONS, DANCERS, TWISTER, VENUES, VENUE_SEARCH,
   TICK_HZ,
   RECRUITS,
   TRADES,
@@ -1726,7 +1726,9 @@ function renderDialogue(): void {
     dancerKey: d.dancerKey,
     revealStage: d.revealStage,
   });
-  const station = CLUB_STATIONS.some(v=>v.id===d.npcId);
+  const station = d.npcId===VENUE_SEARCH.id || CLUB_STATIONS.some(v=>v.id===d.npcId);
+  const counter=d.npcId.startsWith("clerk_");
+  dialogueModal.classList.toggle("venue-counter",d.npcId===VENUE_SEARCH.id || counter);
   const hidePortrait=station || !!d.brawl;
   dlgPortraitWrap.classList.toggle("hidden",hidePortrait);
   if (!hidePortrait && dlgPortrait.getAttribute("src") !== portrait) {
@@ -1754,6 +1756,7 @@ function renderDialogue(): void {
   dlgText.textContent = d.brawl && !d.text ? "Duck under hooks, parry jabs and sidestep a rush. First win earns 1 rep." : d.text;
   dlgChoices.innerHTML = "";
   for (const c of d.choices) {
+    if((counter || d.npcId===VENUE_SEARCH.id) && c.id==="bye") continue;
     const b = document.createElement("button");
     b.type = "button";
     // Friendlier labels for club talent
@@ -1765,7 +1768,7 @@ function renderDialogue(): void {
           : "·"
       : `[${c.tone}]`;
     b.dataset.choice = c.id;
-    b.textContent = station || d.guest ? c.label : isDancer ? `${toneTag} ${c.label}` : `[${c.tone}] ${c.label}`;
+    b.textContent = station || counter || d.guest ? c.label : isDancer ? `${toneTag} ${c.label}` : `[${c.tone}] ${c.label}`;
     b.addEventListener("click", (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
@@ -2433,6 +2436,7 @@ function updateActionBanner(s: WorldSnapshot): void {
 /** Fixed top-of-HUD place name (not drawn in world space). */
 function updateInteriorPlaceHud(s: WorldSnapshot): void {
   $("game").classList.toggle("at-twister",!!s.you.clubTrack);
+  $("game").classList.toggle("at-venue",VENUES.some(v=>v.id===s.you.insideBuildingId));
   $("game").classList.toggle("in-raid",!!s.mission?.instanced);
   if (!interiorPlace || !interiorPlaceName) return;
   if (!s.you.insideBuildingId) {
@@ -2449,6 +2453,13 @@ function updateInteriorPlaceHud(s: WorldSnapshot): void {
 }
 
 function updateZoneObjective(s: WorldSnapshot): void {
+  const venue=VENUES.find(v=>v.id===s.you.insideBuildingId);
+  if(venue){
+    objective.classList.remove("zone-war");
+    objective.classList.add("zone-safe");
+    objective.textContent=venue.host+" · "+venue.blurb;
+    return;
+  }
   const compact = isMobileLayout();
   if (s.mission && (s.mission.phase === "active" || s.mission.phase === "extract")) {
     const m = s.mission;

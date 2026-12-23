@@ -1,7 +1,13 @@
 # Implementation Status
 
-Last updated: 2026-12-23 (Flamethrower finishes)
+Last updated: 2026-12-23 (Safe-zone storefronts)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Safe-zone storefronts (2026-12-23)
+
+- All 14 safe-zone destinations now have reachable doors. City Laundry clears heat, Last Resort patches up standing crew, Lucky 7 runs the slots, Royal Palms transfers Crash Pad cash and REX has a walk-in box office. The marquee still starts Double Feature from the street.
+- Ask about City Hall and search left-wall fixtures in any order. The Gazette pays $450 and +2 rep once per crew. All five rooms have their own art, staffed counters, map routes, touch targets and isolated layers.
+- Local build, 75 contracts, full smoke, REX and desktop/mobile browser checks passed. Next playtest focus is service prices and finding the clues without guidance.
 
 ## Flamethrower finishes (2026-12-23)
 

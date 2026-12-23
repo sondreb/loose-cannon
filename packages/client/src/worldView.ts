@@ -1,6 +1,6 @@
 import {
   aiRoleLabel,
-  CLUB_STATIONS, TWISTER,
+  CLUB_STATIONS, TWISTER, VENUE_ROOM, VENUE_SEARCH,
   activeTicks,
   TICK_HZ,
   dayPhaseFromTick,
@@ -28,6 +28,7 @@ import {
   type WorldSnapshot,
 } from "@loose-cannon/shared";
 import { Application, Container, Graphics, Sprite, Text } from "pixi.js";
+import { venueInterior } from "./venueInterior";
 import { easeZoom } from "./zoom";
 import { CombatEffects } from "./combatEffects";
 import { RaidRoom } from "./raidRoom";
@@ -187,6 +188,7 @@ export class WorldView {
   private tileGfx = new Graphics();
   private street = new StreetMotion();
   private storefronts!: Storefronts;
+  private venue?: Sprite;
   private buildingGfx = new Graphics();
   private entityGfx = new Graphics();
   private hoverGfx = new Graphics();
@@ -950,7 +952,7 @@ export class WorldView {
       g.rect(camSx - halfW * 1.2, camSy - halfH * 1.2, halfW * 2.4, halfH * 2.4);
       g.fill({ color: 0x12101c });
 
-      if (snap.shootout || snap.mission?.instanced) return;
+      if (snap.shootout || snap.mission?.instanced || insideB.kind==="venue") return;
       const pad = 1;
       const x0 = bounds.x0 - pad;
       const y0 = bounds.y0 - pad;
@@ -1020,6 +1022,8 @@ export class WorldView {
       for (let x = bx; x < bx + BLOCK; x++) {
         const type = this.tileType(x, y);
         if (!type || type === "void") continue;
+        const room=VENUE_ROOM;
+        if (x>=room.x-1 && x<=room.x+room.w && y>=room.y-1 && y<=room.y+room.h) continue;
         // The club interior uses otherwise empty water tiles on the private layer.
         if (x>=TWISTER.x-1 && x<=TWISTER.x+TWISTER.w && y>=TWISTER.y-1 && y<=TWISTER.y+TWISTER.h) continue;
         if (type === "floor" || type === "bar" || type === "shop" || type === "hospital" || type === "gym") {
@@ -1561,6 +1565,8 @@ export class WorldView {
   }
 
   private drawBuildings(snap: WorldSnapshot): void {
+    this.venue?.destroy({texture:true,textureSource:true});
+    this.venue=undefined;
     this.raidRoom.clear();
     this.crossing.clear();
     const g = this.buildingGfx;
@@ -1584,7 +1590,7 @@ export class WorldView {
     this.drawZoneDivider(g);
 
     const buildings = [...snap.buildings]
-      .filter((b) => b.ex0 != null)
+      .filter((b) => b.ex0 != null && b.kind!=="venue")
       .sort((a, b) => a.ex0! + a.ey0! - (b.ex0! + b.ey0!));
 
     for (const b of buildings) {
@@ -1626,7 +1632,11 @@ export class WorldView {
     if (snap.shootout) return drawRex(this.buildingGfx, bounds);
     const kind = b.kind ?? "";
     const isTwister = b.id === "club_neon" || kind === "club" || /titty|twister/i.test(b.name);
-    if (snap.mission?.vault) this.vault.setRoom(bounds.x0,bounds.y0,snap.mission.vault);
+    if (kind==="venue") {
+      this.venue=venueInterior(b);
+      this.buildingLayer.addChild(this.venue);
+    }
+    else if (snap.mission?.vault) this.vault.setRoom(bounds.x0,bounds.y0,snap.mission.vault);
     else if (snap.mission?.id==="neon_crossfire") {
       // An untextured crossing remains playable on a missing or slow asset.
       this.drawIsoFloorWashForCrossing(bounds);
@@ -2706,7 +2716,7 @@ export class WorldView {
    */
   private unitOccludedByBuilding(ux: number, uy: number, snap: WorldSnapshot): boolean {
     if (snap.you.insideBuildingId) return false;
-    return snap.buildings.some(b => !this.fadedBuildings.has(b.id) && this.projectedBuildingContains(b, ux, uy));
+    return snap.buildings.some(b => b.kind!=="venue" && !this.fadedBuildings.has(b.id) && this.projectedBuildingContains(b, ux, uy));
   }
 
   /** Flat silhouette when unit is behind a building (readable through façades). */
@@ -3336,6 +3346,10 @@ export class WorldView {
   private interiorFit(bounds: { x0: number; y0: number; x1: number; y1: number }): number {
     const span = bounds.x1 - bounds.x0 + bounds.y1 - bounds.y0 + 2;
     const mobile = this.app.screen.width <= 900;
+    if(this.venue) {
+      const {width,height}=this.app.screen;
+      return Math.max(.44,Math.min(1.6,(width-(mobile?14:290))/614,(height-(mobile?130:142))/427));
+    }
     if(this.lastSnap?.you.insideBuildingId==="club_neon") {
       const {width,height}=this.app.screen;
       // Keep the bar and the entire jukebox tappable at opposite sides on a phone.
@@ -3380,7 +3394,7 @@ export class WorldView {
     let x = this.followX, y = this.followY;
     if (bounds) {
       if (this.interiorZoomLocked) this.zoomTarget = this.interiorFit(bounds);
-      const weight = snap?.you.clubTrack ? (this.interiorZoomLocked ? 1 : .34)
+      const weight = snap?.you.clubTrack || this.venue ? (this.interiorZoomLocked ? 1 : .34)
         : snap?.shootout || snap?.mission?.instanced ? 1 : .72;
       x += ((bounds.x0 + bounds.x1 + 1) / 2 - x) * weight;
       y += ((bounds.y0 + bounds.y1 + 1) / 2 - y) * weight;
@@ -3396,7 +3410,7 @@ export class WorldView {
     this.root.scale.set(this.zoom);
     const crossing = snap?.mission?.id==="neon_crossfire";
     this.root.x = w / 2 + (indoors && w > 900 && !crossing ? 95 : 0) - this.focusX * this.zoom;
-    const lift = snap?.you.clubTrack ? (w>720 ? 70 : 18)*this.zoom : crossing ? 9*this.zoom : snap?.shootout ? 48 * this.zoom - (w <= 900 ? 16 : 0) : snap?.mission?.instanced ? (snap.mission.vault ? 39 : 51)*this.zoom + (w <= 500 && h >= 720 ? 20 : 0) : 0;
+    const lift = this.venue ? (w<=900 ? 0 : 42*this.zoom) : snap?.you.clubTrack ? (w>720 ? 70 : 18)*this.zoom : crossing ? 9*this.zoom : snap?.shootout ? 48 * this.zoom - (w <= 900 ? 16 : 0) : snap?.mission?.instanced ? (snap.mission.vault ? 39 : 51)*this.zoom + (w <= 500 && h >= 720 ? 20 : 0) : 0;
     this.root.y = h / 2 + lift - this.focusY * this.zoom;
 
     if (this.viewportW !== w || this.viewportH !== h ||
@@ -3458,6 +3472,13 @@ export class WorldView {
   }
 
   pickStation(clientX:number, clientY:number) {
+    if(this.venue){
+      const point=this.screenToWorld(clientX,clientY);
+      const {sx,sy}=worldToScreen(point.x-VENUE_ROOM.x,point.y-VENUE_ROOM.y);
+      // Screen-space projection of the row on the west wall, from x=31.
+      if(sx>=-202 && sx<=7 && sy+sx*.5>=-42 && sy+sx*.5<=44)return VENUE_SEARCH;
+      return;
+    }
     if (!this.lastSnap?.you.clubTrack) return;
     const point=this.screenToWorld(clientX,clientY);
     const {sx,sy}=worldToScreen(point.x,point.y);
@@ -3523,6 +3544,8 @@ export class WorldView {
       return null;
     }
 
+    const shop=this.storefronts.frontDoor(w.x,w.y);
+    if(shop)return snap.buildings.find(b=>b.id===shop)??null;
     let best: BuildingPublic | null = null;
     let bestD = 2.2;
     for (const b of snap.buildings) {
