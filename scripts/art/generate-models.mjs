@@ -49,6 +49,7 @@ try {
   await page.goto(`http://127.0.0.1:${server.address().port}`);
   await page.waitForFunction(() => window.studioReady, { timeout: 30000 });
   await page.evaluate(options => window.generateAssets(options), {
+    burns: process.argv.includes("--burns"),
     wardrobe: process.argv.includes("--wardrobe"),
     cast: process.argv.includes('--cast'), proof: process.argv.includes('--proof')
   });

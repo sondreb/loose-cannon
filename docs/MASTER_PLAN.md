@@ -189,6 +189,8 @@ Full design: [realms.md](./realms.md). Friend groups on one beta/in-memory serve
 
 - [x] Fit the 24 cast models to their portrait features and refresh street frames. Add front-facing inspection, consistent touch controls and optional translucent panels.
 
+- [x] Give fatal fire hits a distinct collapse, impact sound and cooling embers.
+
 ### M8 — Explicitly deferred (do not start unless user asks)
 
 - [ ] Postgres / durable accounts

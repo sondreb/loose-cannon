@@ -2667,7 +2667,7 @@ export class GameWorld {
       this.log(session, `${shooter.name} ${tag}hit ${target.name} for ${dmg}${crit ? "!" : "."}`);
     }
 
-    if (target.health <= 0) this.finishHit(shooter, target, session);
+    if (target.health <= 0) this.finishHit(shooter, target, weapon, session);
   }
 
   /** Only the aimed target takes direct damage. A narrow fan can ignite
@@ -2709,10 +2709,10 @@ export class GameWorld {
     target.lastHitByPosseId = source.posseId;
     this.pushCombatFx(source, { kind:"hit", weapon:"flamethrower", dmg,
       x0:source.x, y0:source.y, x1:target.x, y1:target.y });
-    if (target.health <= 0) this.finishHit(source, target, this.sessionForPosse(source.posseId));
+    if (target.health <= 0) this.finishHit(source, target, "flamethrower", this.sessionForPosse(source.posseId));
   }
 
-  private finishHit(shooter: Unit, target: Unit, session?: CharacterSession): void {
+  private finishHit(shooter: Unit, target: Unit, weapon: WeaponId, session?: CharacterSession): void {
       delete target.burn;
       const attacker = this.posses.get(shooter.posseId);
       // A boss going down counts once. Finishing a helpless boss awards nothing.
@@ -2732,7 +2732,7 @@ export class GameWorld {
       if (this.tryIncapacitateBoss(target, shooter.posseId, session)) {
         return;
       }
-      this.killUnit(target, shooter.posseId, session);
+      this.killUnit(target, shooter.posseId, session, weapon);
   }
 
   /**
@@ -2800,7 +2800,7 @@ export class GameWorld {
     return true;
   }
 
-  private killUnit(target: Unit, killerPosseId: string | null, session?: CharacterSession): void {
+  private killUnit(target: Unit, killerPosseId: string | null, session?: CharacterSession, fatalWeapon?: WeaponId): void {
     this.breakCleanContract(target);
     target.health = 0;
     target.alive = false;
@@ -2816,7 +2816,11 @@ export class GameWorld {
       y0: target.y,
       x1: target.x,
       y1: target.y,
-      weapon: target.weapon,
+      weapon: fatalWeapon ?? target.weapon,
+      burnVictim: fatalWeapon === "flamethrower" ? {
+        id: target.id,
+        portrait: target.portrait ?? crewPortrait(target.id + target.name, target.gender === "female"),
+      } : undefined,
     });
     if (session) this.log(session, `${target.name} is down!`);
     for (const p of this.posses.values()) {

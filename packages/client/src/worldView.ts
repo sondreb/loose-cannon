@@ -322,6 +322,7 @@ export class WorldView {
       this.contact,
       this.raidEffects.floor,
       this.combat.ground,
+      this.combat.burns.layer,
       this.rides.layer,
       this.unitSpriteLayer,
       this.entityGfx,
@@ -2820,6 +2821,7 @@ export class WorldView {
       // Hide sprite if any
       const deadSpr = this.unitSprites.get(u.id);
       if (deadSpr) deadSpr.visible = false;
+      if (this.combat.burns.has(u.id)) return;
       g.ellipse(sx, baseSy + 4, 14, 7);
       g.fill({ color: 0x4a2020, alpha: 0.88 });
       g.ellipse(sx - 4, baseSy + 2, 3.5, 1.8);

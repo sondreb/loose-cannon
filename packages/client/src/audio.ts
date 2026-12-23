@@ -41,6 +41,7 @@ export type Sfx =
   | "blade"
   | "flame"
   | "scream"
+  | "burnDeath"
   | "hit"
   | "crit"
   | "miss"
@@ -161,7 +162,7 @@ export class SfxBus {
    */
   play(name: Sfx, opts?: SoundOptions): void {
     const now = performance.now();
-    const minGap = name === "scream" ? 770 :
+    const minGap = name === "burnDeath" ? 325 : name === "scream" ? 770 :
       name === "minigun"
         ? 28
         : name === "uzi" || name === "tommy"
@@ -193,7 +194,7 @@ export class SfxBus {
     air.connect(pan);
     pan.connect(this.output);
     this.voices.add(out);
-    // Every scheduled sound ends within one second; release its routing graph too.
+    // Even delayed impacts end within 1.2 seconds; release its routing graph too.
     window.setTimeout(() => {
       out.disconnect();
       air.disconnect();
@@ -243,6 +244,14 @@ export class SfxBus {
         this.noiseBurst(ctx, out, t, 0.035, 0.22, 3000);
         this.tone(ctx, out, t, 520, 0.04, "sawtooth", 0.1);
         this.tone(ctx, out, t + 0.02, 280, 0.05, "triangle", 0.08);
+        break;
+      case "burnDeath":
+        this.noiseBurst(ctx,out,t,.6,.63,1550);
+        this.tone(ctx,out,t,78,.29,"triangle",.5);
+        // A low impact under a final shower of sparks on frame 20.
+        this.noiseBurst(ctx,out,t+1,.14,.64,700);
+        this.tone(ctx,out,t+1,58,.17,"sine",.78);
+        for(let i=0;i<6;i++)this.noiseBurst(ctx,out,t+.47+i*.12,.038,.19,3400);
         break;
       case "scream": {
         // A voiced "aaah" with a rising attack, imperfect pitch and a breathy break.

@@ -2683,7 +2683,10 @@ function playCombatFxAudio(events: CombatFxEvent[]): void {
     } else if (e.kind === "miss" || e.kind === "blocked") {
       sfx.play("miss", sound);
     } else if (e.kind === "death") {
-      sfx.play("death", { ...sound, force: true });
+      if (e.burnVictim) {
+        sfx.play("scream", sound);
+        sfx.play("burnDeath", sound);
+      } else sfx.play("death", { ...sound, force: true });
     }
   }
 }

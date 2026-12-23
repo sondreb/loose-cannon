@@ -1,5 +1,7 @@
 import type { CombatFxEvent, UnitPublic, WeaponId, WorldSnapshot } from "@loose-cannon/shared";
 import { Container, Graphics, Sprite, Text, Texture } from "pixi.js";
+import { BurnDeaths, warmBurn } from "./burnDeaths";
+import { modelCrewSkin } from "./crewPortraits";
 import { worldToScreen } from "./iso";
 import { facingFromDelta } from "./unitAnim";
 
@@ -11,6 +13,7 @@ type Burst = {
   age: number; life: number; color: number; crit: boolean;
 };
 type Callout = {
+  torched?: boolean;
   x: number; y: number; key?: string; kind: CombatFxEvent["kind"];
   age: number; dmg: number; crit: boolean; color: number; life: number;
 };
@@ -67,6 +70,7 @@ const heavy = (w: WeaponId) => w === "shotgun" || w === "tommy" || w === "minigu
 /** Run the animation in projected world pixels. Each firing event owns one
  * timeline, even for a cone of fire or a spray of buckshot. */
 export class CombatEffects {
+  readonly burns = new BurnDeaths(this.light.bind(this));
   readonly ground = new Graphics();
   readonly layer = new Container();
   private trails = new Graphics();
@@ -96,6 +100,7 @@ export class CombatEffects {
   clear(): void {
     this.bursts.length = this.calls.length = 0;
     this.actors.clear();
+    this.burns.clear();
     this.burning.clear();
     this.ground.clear();
     this.layer.visible = false;
@@ -141,6 +146,10 @@ export class CombatEffects {
     const dx = (to.sx - from.sx) / (length || 1), dy = (to.sy - from.sy) / (length || 1);
     const source = at(snap.units, e.x0, e.y0);
     const victim = at(snap.units,e.x1,e.y1) ?? (previous && at(previous.units,e.x1,e.y1));
+    if (kind === "hit" && weapon === "flamethrower" && victim) {
+      const skin = modelCrewSkin(victim);
+      if (skin.startsWith("goon-")) warmBurn(skin as NonNullable<UnitPublic["portrait"]>);
+    }
     const own = source?.posseId === snap.you.posseId;
     const incoming = victim?.posseId === snap.you.posseId;
     const height = snap.shootout ? 25 : 20;
@@ -149,15 +158,19 @@ export class CombatEffects {
     const color = own && attack ? GOLD : incoming ? RED : 0xffab44;
     const life = water ? 3.2 : death ? 4.5 : kind === "melee" ? .24 : kind === "flame" ? .38 : .46;
     const crit = !!e.crit;
-    if (this.bursts.length >= 52) this.bursts.shift();
-    this.bursts.push({kind,weapon,x,y,dx,dy,length,age:0,life,color,crit,shooter:attack ? source?.id : undefined});
+    if (death && e.burnVictim) {
+      this.burns.start(e.burnVictim,x,to.sy,!!snap.shootout || snap.you.insideBuildingId==="crossing");
+    } else {
+      if (this.bursts.length >= 52) this.bursts.shift();
+      this.bursts.push({kind,weapon,x,y,dx,dy,length,age:0,life,color,crit,shooter:attack ? source?.id : undefined});
+    }
     const actor = attack ? source : kind === "hit" ? victim : undefined;
     if (actor) {
       this.actors.set(actor.id,{age:0,direction:(attack ? -1 : 1) * Math.sign(dx), hit:!attack,
         aim:attack ? facingFromDelta(e.x1-e.x0,e.y1-e.y0) : undefined, heavy:crit || heavy(weapon)});
     }
     if (!attack && !water) {
-      const key = kind === "blocked" ? undefined : victim?.id;
+      const key = kind === "blocked" ? undefined : e.burnVictim?.id ?? victim?.id;
       const recent = this.calls.find(c => (key ? c.key === key : Math.hypot(c.x-x,c.y-y) < 10) && c.age < .36);
       const damage = e.dmg ?? 0;
       if (recent && recent.kind === "hit" && kind === "hit") {
@@ -171,7 +184,7 @@ export class CombatEffects {
       if (recent && kind === "miss" && recent.kind === "hit") return;
       if (recent) this.calls.splice(this.calls.indexOf(recent),1);
       if (this.calls.length >= 14) this.calls.shift();
-      this.calls.push({kind,x,y,key,dmg:damage,crit,age:0,color: incoming ? 0xff7766 : 0xffebbd,
+      this.calls.push({kind,x,y,key,torched:!!e.burnVictim,dmg:damage,crit,age:0,color: incoming ? 0xff7766 : 0xffebbd,
         life:death ? 1.22 : kind === "hit" ? .84 : .58});
     }
   }
@@ -306,6 +319,7 @@ export class CombatEffects {
 
   private impact(f: Burst): void {
     const {x,y,kind,crit,dx,dy,age} = f, g = this.trails;
+    if (kind==="hit" && f.weapon==="flamethrower") return;
     const death = kind === "death", blood = death || kind === "hit";
     if (death) {
       const fade = Math.min(1,(f.life-age)*1.2);
@@ -367,13 +381,13 @@ export class CombatEffects {
         this.labels.push(label);
         this.layer.addChild(label);
       }
-      label.text = death ? "OUT" : hit ? (c.crit ? "CRIT " : "−")+c.dmg : c.kind.toUpperCase();
-      label.style.fill = death ? 0xff6959 : c.crit ? GOLD : hit ? c.color : STEEL;
+      label.text = c.torched ? "TORCHED" : death ? "OUT" : hit ? (c.crit ? "CRIT " : "−")+c.dmg : c.kind.toUpperCase();
+      label.style.fill = c.torched ? 0xffba46 : death ? 0xff6959 : c.crit ? GOLD : hit ? c.color : STEEL;
       label.scale.set(scale*(death || c.crit ? 1.12 : hit ? .95 : .76));
       label.alpha = Math.min(1,(1-t)*4);
       label.visible = true;
       const lift = this.reduced ? 0 : 24*(1-(1-t)**3);
-      label.position.set(c.x,c.y-(death ? 17 : 70)-lift);
+      label.position.set(c.x,c.y-(c.torched ? 56 : death ? 17 : 70)-lift);
       // Reserve the area above the nameplate and role, including on a phone.
       // Test the unit's own tags first, then separate bursts on close targets.
       if (c.key && !death) {
@@ -396,8 +410,8 @@ export class CombatEffects {
   draw(dt: number, zoom: number, narrow: boolean, tags: Map<string, Text>, guns: ReadonlyMap<string, Sprite>): void {
     this.narrow = narrow;
     this.clock += dt;
-    if (!this.layer.visible && !this.bursts.length && !this.calls.length && !this.burning.size) return;
-    this.layer.visible = this.bursts.length + this.calls.length + this.burning.size > 0;
+    if (!this.layer.visible && !this.bursts.length && !this.calls.length && !this.burning.size && !this.burns.active) return;
+    this.layer.visible = this.burns.active || this.bursts.length + this.calls.length + this.burning.size > 0;
     this.ground.clear();
     this.trails.clear();
     if (!this.layer.visible) return;
@@ -405,6 +419,7 @@ export class CombatEffects {
       if ((r.age += dt) >= .22) this.actors.delete(id);
     }
     this.active = 0;
+    this.burns.draw(dt,this.ground,this.trails,this.reduced,narrow);
     for (const sprite of this.burning.values()) this.embers(sprite);
     this.burning.clear();
     for (const f of this.bursts) {

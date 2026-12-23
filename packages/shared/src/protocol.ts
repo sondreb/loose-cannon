@@ -381,6 +381,8 @@ export interface MissionRuntime {
 export interface CombatFxEvent {
   /** First hit of a fresh ignition. */
   ignite?: boolean;
+  /** Only a lethal fire hit. Dead crew can disappear before this snapshot. */
+  burnVictim?: { id: string; portrait: CrewPortrait };
   /**
    * shot / melee / flame = attack start;
    * hit / miss / blocked / death = outcome (blocked = wall/cover LoS).

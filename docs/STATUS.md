@@ -1,7 +1,12 @@
 # Implementation Status
 
-Last updated: 2026-12-22 (Portrait faces and glass panels)
+Last updated: 2026-12-23 (Flamethrower finishes)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Flamethrower finishes (2026-12-23)
+
+- Lethal fire now triggers a 24-frame recoil, kneel and collapse on all 20 street portraits, with sparks on impact, a falling cry and a fading scorch mark. Custom bosses use their base face preset for this brief sequence. Reduced motion shows the final pose.
+- Server events identify direct and lingering fire kills separately from downed bosses or deaths by other weapons. The REX holds its intermission for a fire finish. Next check group kills on low-end phones.
 
 ## Portrait faces and glass panels (2026-12-22)
 

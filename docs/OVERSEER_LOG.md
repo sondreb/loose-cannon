@@ -823,3 +823,7 @@ Applied continuous street materials and framed architectural panels. Build, 56 c
 
 - Fitted 24 head meshes, refreshed street animation sheets and added smooth front-facing inspection. Reworked panel transparency, mobile cash and heat, portrait crops, touch controls and the Settings switch for solid panels.
 - Asset validation, build, smoke, all 72 contract tests, cast matching and editor lifecycle passed. Desktop and emulated touch checks covered close-ups, customized street frames and saved display preferences. The mobile header was also checked at 320, 390 and 768 pixels.
+
+### 2026-12-23 — Flamethrower finishes
+
+- Rebuilt 20 collapse sheets from articulated rigs, checked every frame for clipping and verified the sequence in a REX match. Build, audio lifecycle and 73 contract tests passed.

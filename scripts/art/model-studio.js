@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { weaponModel } from '../../packages/client/src/weaponModels.ts';
+import { burnSheet } from './burn-sheet.js';
 import { profiles, createActor } from './portrait-cast.js';
 
 // Original hand-authored mesh recipes. Y is height; positive Z is forward.
@@ -508,7 +509,19 @@ async function wardrobeSheet(){
   }
   await window.saveAsset("crew/wardrobe.webp",sheet.toDataURL("image/webp",.96).split(",")[1]);
 }
-window.generateAssets=async({cast,proof,wardrobe}={})=>{
+window.generateAssets=async({cast,proof,wardrobe,burns}={})=>{
+  if(burns) {
+    renderer.shadowMap.enabled=false;
+    renderer.toneMappingExposure=1.24;
+    ground.visible=false;
+    for(const p of profiles.filter(p=>!p.staff)){
+      const {root}=await createActor(p);
+      const sheet=burnSheet(root,scene,camera,renderer);
+      inkCast(sheet,false);
+      await window.saveAsset("sprites/burns/"+p.name+".webp",sheet.canvas.toDataURL("image/webp",.94).split(",")[1]);
+    }
+    return;
+  }
   if(wardrobe)return wardrobeSheet();
   if(proof||cast)return generateCast(proof);
   const models=[];

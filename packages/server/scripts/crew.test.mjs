@@ -92,10 +92,38 @@ test("fuel refreshes one burn, delayed damage counts once and cannot execute a d
   assert.equal(enemy.health,hp-5);
   world.tick += TICK_HZ/2;
   enemy.health = 3;
+  boss.weapon = "pistol";
   world.updateBurn(enemy);
   assert.ok(!enemy.alive || enemy.incapacitated);
   assert.ok(!enemy.burn);
   assert.equal(boss.takedowns,1);
+  const death=world.combatFx.get(enemy.buildingId).find(f=>f.kind==="death");
+  assert.equal(death.weapon,"flamethrower");
+  assert.equal(death.burnVictim.id,enemy.id);
+});
+
+test("only lethal fire gets a burn death, never a downed boss or a victim holding a flamethrower", t=>{
+  const {world,boss}=fixture(new GameWorld("fire-finish",true));
+  const [chief,first,second]=world.members(world.posses.get("ai_dogs"));
+  t.mock.method(Math,"random",()=>.24);
+  Object.assign(boss,{x:38.5,y:42.5,weapon:"flamethrower"});
+  const shoot=target=>{
+    Object.assign(target,{x:39.2,y:42.5,health:1});
+    boss.fireCd=0;
+    world.resolveShot(boss,target);
+  };
+  const deaths=()=>world.combatFx.get(null).filter(f=>f.kind==="death");
+  shoot(chief);
+  assert.ok(chief.incapacitated);
+  assert.equal(deaths().length,0);
+  shoot(first);
+  assert.equal(deaths()[0].burnVictim.id,first.id);
+  assert.match(deaths()[0].burnVictim.portrait,/^goon-/);
+  second.weapon="flamethrower";
+  boss.weapon="pistol";
+  shoot(second);
+  assert.equal(deaths()[1].weapon,"pistol");
+  assert.ok(deaths().slice(1).every(f=>!f.burnVictim));
 });
 
 test("flame cone reaches gang members only in front, with cover and layer checks",t=>{

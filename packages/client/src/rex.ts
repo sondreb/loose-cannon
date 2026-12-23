@@ -35,6 +35,7 @@ export function createRex(send: (action: Action) => void) {
   const go = modal.querySelector<HTMLButtonElement>("#rexGo")!;
   let mode: "start" | "choice" | "quit" = "start";
   let last: WorldSnapshot | null = null;
+  let intermission = 0;
   function present(kind: typeof mode) {
     const s = last!;
     const r = s.shootout;
@@ -88,12 +89,19 @@ export function createRex(send: (action: Action) => void) {
         s.you.action === "ALERT" || s.you.action === "DOWNED");
       strip.hidden = !r || r.phase === "choice";
       game.classList.toggle("in-rex", !!r);
+      if (r?.phase !== "choice") window.clearTimeout(intermission);
       if (!r) {
         if (prev || launch.hidden) modal.close();
         return;
       }
       if (r.phase === "choice") {
-        if (prev?.phase !== "choice") present("choice");
+        if (prev?.phase !== "choice") {
+          if (s.fx?.some(e=>e.burnVictim)) {
+            intermission = window.setTimeout(()=>{
+              if(last?.shootout?.phase==="choice") present("choice");
+            }, 1550);
+          } else present("choice");
+        }
         return;
       }
       if (r.phase === prev?.phase && r.remaining === prev.remaining && r.wave === prev.wave) return;

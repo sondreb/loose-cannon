@@ -80,6 +80,9 @@ sfx.play('scream');
 assert.equal(sfx.voices.size,1);
 sfx.play('scream');
 assert.equal(sfx.voices.size,1,'repeated ignition cannot stack cries');
+sfx.play('burnDeath');
+sfx.play('burnDeath');
+assert.equal(sfx.voices.size,2,'simultaneous fire deaths share one impact');
 for(let i=0;i<3;i++){
   const voice=sfx.cry(contexts[0],i);
   const samples=voice.getChannelData(0);
