@@ -64,13 +64,13 @@ function faceMap(profile,image) {
   src.drawImage(image,0,0);
   const pix=src.getImageData(0,0,input.width,input.height).data;
   const canvas=document.createElement("canvas");
-  const w=canvas.width=512,h=canvas.height=320,ctx=canvas.getContext("2d");
+  const w=canvas.width=640,h=canvas.height=400,ctx=canvas.getContext("2d");
   const out=ctx.createImageData(w,h);
   const base=profile.skin.match(/../g).map(s=>parseInt(s,16));
   for(let row=0;row<h;row++){
     const t=1-(row+.5)/h;
     const [centre,y]=sample(anchors,t);
-    const taper=sample([[0,.55,0],[.22,.78,0],[.4,1,0],[1,1,0]],t)[0];
+    const taper=sample([[0,.52,0],[.22,.825,0],[.4,1,0],[1,1,0]],t)[0];
     for(let col=0;col<w;col++){
       const a=((col+.5)/w-.5)*Math.PI/.80;
       const sign=Math.sign(a);
@@ -82,15 +82,16 @@ function faceMap(profile,image) {
       const lipScale=profile.cut==="bob" ? 1-.30*bell(0,t-.218,1,.078) : 1;
       const half=span*.5*taper*lipScale;
       const across=sign===far;
-      const wing=across ? span*.96*taper : Math.min(span*1.03*taper,extent);
+      const wing=across ? span*1.04*taper : Math.min(span*1.09*taper,extent);
       const dx=q<.412?half*q/.412:half+(Math.max(half,wing)-half)*(q-.412)/.588;
       // Johnny's far side is lit solid cyan right up to the pupil.
       const cheek=profile.name==="goon-m-03" ? .85 : hiddenJaw ? 1-smooth((t-.32)/.15) : 0;
       const crop=smooth((dx-extent+span*.18)/(span*.13));
-      const turn=across ? Math.max(crop,cheek*smooth(dx/(span*.12))) : 0;
+      const symmetry=profile.cut==="bob"?.94:profile.name==="goon-f-03"?.76:profile.name==="goon-m-04"?.62:0;
+      const turn=across ? Math.max(crop,Math.max(symmetry,cheek)*smooth(dx/(span*.15))) : 0;
       const frac=sign*q/.824*(y2-y1)*(.46+.54*smooth(t/.48));
-      const fade=smooth((1.49-Math.abs(a))/.5)*(across?1:smooth((extent-dx)/Math.max(2,span*.12)))*
-        smooth((.92-t)/.19)*smooth(t/.102);
+      const fade=smooth((1.4-Math.abs(a))/.55)*(across?1:smooth((extent-dx)/Math.max(2,span*.12)))*
+        smooth((.827-t)/.168)*smooth(t/.138);
       const n=(row*w+col)*4;
       for(let c=0;c<3;c++){
         const pixel=(side)=>{
@@ -101,7 +102,12 @@ function faceMap(profile,image) {
           return mix(mix(pix[top],pix[top+4],sx),mix(pix[bottom],pix[bottom+4],sx),sy);
         };
         const value=turn?mix(pixel(1),pixel(-1),turn):pixel(1);
-        out.data[n+c]=mix(base[c]*(.84+t*.23),value,fade);
+        // Retain the expression and makeup. Ease the ink and the coloured
+        // key light baked into the cheeks so relief responds to a new light.
+        const feature=Math.max(bell(q-.405,t-.545,.39,.103),bell(q,t-.215,.49,.082),bell(q,t-.35,.27,.052));
+        const skin=base[c]*(.89+.1*t);
+        const pigment=.51+.4*feature;
+        out.data[n+c]=mix(skin,value,fade*pigment);
       }
       out.data[n+3]=255;
     }
@@ -116,20 +122,27 @@ function faceMap(profile,image) {
 export function sculptFace(profile,image){
   const [,,,,,,breadth,jaw,nose]=fit[profile.name];
   const radius=.161*breadth;
-  const contour=[[0,.32,.075],[.045,.54,.063],[.14,.75,.033],[.24,.86,.019],
-    [.39,.987,.003],[.56,1,0],[.73,.974,-.012],[.85,.88,-.019],[.94,.65,-.021],[.984,.36,-.018],[1,.01,-.018]];
+  const contour=[[0,.23,.067],[.043,.49,.062],[.116,.689,.038],[.24,.838,.021],
+    [.39,.971,.006],[.56,1,-.004],[.73,.98,-.011],[.85,.87,-.017],[.94,.64,-.019],[.984,.34,-.017],[1,.01,-.018]];
   const geometry=new T.PlaneGeometry(1,1,108,72);
   const {position,uv}=geometry.attributes;
   for(let i=0;i<position.count;i++){
     const a=position.getX(i)*2*Math.PI,t=position.getY(i)+.5;
-    const [width,shift]=sample(contour,t);
+    // Average neighbouring sections to round the jaw and brow transitions.
+    const [w,z]=sample(contour,t);
+    const [lo,back]=sample(contour,Math.max(0,t-.035));
+    const [hi,frontZ]=sample(contour,Math.min(1,t+.035));
+    const width=(lo+2*w+hi)/4,shift=(back+2*z+frontZ)/4;
     const x=Math.sin(a)*radius*width*(1+(jaw-1)*smooth((.43-t)/.33));
     const side=Math.abs(x)/breadth,front=Math.max(0,Math.cos(a));
-    const bridge=nose*(.031*bell(x,t-.36,.026,.054)+.022*bell(x,t-.436,.021,.133))
-      +.011*bell(side-.026,t-.335,.015,.033);
-    const relief=bridge+.010*bell(x,t-.224,.054,.06)+.006*bell(x,t-.189,.041,.023)
-      +.012*bell(x,t-.085,.057,.05)-.009*bell(side-.065,t-.526,.038,.052)
-      +.011*bell(side-.061,t-.595,.055,.04)+.012*bell(side-.091,t-.412,.046,.074);
+    const bridge=nose*(.032*bell(x,t-.363,.03,.054)+.023*bell(x,t-.438,.022,.139))
+      +.016*bell(side-.027,t-.345,.016,.029)-.006*bell(side-.017,t-.321,.012,.013);
+    const lips=.01*bell(x,t-.239,.048,.032)+.011*bell(x,t-.197,.045,.028)
+      -.004*bell(x,t-.217,.04,.008)-.004*bell(x,t-.156,.035,.02);
+    const orbit=-.013*bell(side-.064,t-.519,.052,.074)+.006*bell(side-.064,t-.515,.031,.028)
+      +.011*bell(side-.072,t-.606,.058,.038)-.006*bell(side-.142,t-.55,.028,.092);
+    const relief=bridge+lips+orbit+.013*bell(x,t-.086,.053,.053)
+      +.012*bell(side-.097,t-.412,.056,.079)-.005*bell(side-.112,t-.299,.046,.079);
     position.setXYZ(i,x,(t-.5)*.43,shift+.166*width*Math.cos(a)+front*relief);
     uv.setXY(i,.5+Math.sign(a)*(.4*Math.min(1,Math.abs(a)*2/Math.PI)+.1*Math.max(0,Math.abs(a)*2/Math.PI-1)),t);
   }
@@ -137,7 +150,7 @@ export function sculptFace(profile,image){
   const map=faceMap(profile,image);
   // A single opaque surface also works after glTF export, where polygon
   // offset on the old transparent second skin was lost.
-  const material=new T.MeshStandardMaterial({map,roughness:.94,emissiveMap:map,emissive:0x777777});
+  const material=new T.MeshStandardMaterial({map,roughness:.78,emissiveMap:map,emissive:0x454545});
   const face=new T.Mesh(geometry,material);
   face.name="portrait";
   return {face,radius};

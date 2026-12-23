@@ -1,6 +1,6 @@
 import type { Face } from "@loose-cannon/shared";
 
-// Material keys from scripts/art/portrait-cast.js. The GLBs store sRGB colors, no material names.
+// Material keys from scripts/art/portrait-cast.js. Original sRGB colors identify dye slots, including textured cloth.
 export const wardrobe:Record<Face,{skin:string;coat:string;name:string}> = {
   "goon-m-01": {skin:"ae7052",coat:"202431",name:"Biker"},
   "goon-m-02": {skin:"ab735d",coat:"812963",name:"Pinstripe"},

@@ -369,7 +369,7 @@ async function bake(name,asset,cast=false,attachment=false) {
   const spec=specs[name],{root}=asset;root.rotation.y=0;
   root.userData={author:'Loose Cannon',license:'Original project asset',units:'meters',...root.userData};
   if(!attachment){
-    const glb=await exporter.parseAsync(root,{binary:true,animations:asset.clips??[],maxTextureSize:cast?512:Infinity});
+    const glb=await exporter.parseAsync(root,{binary:true,animations:asset.clips??[],maxTextureSize:cast?640:Infinity});
     await window.saveAsset(`models/${name}.glb`,b64(glb));
   }
   const grip=root.getObjectByName("sidearm");

@@ -34,9 +34,49 @@ for(const [name,spec]of Object.entries({...manifest.specs,...cast})) {
     assert.equal(skin.alphaMode??"OPAQUE","OPAQUE");
     assert.ok(model.accessors[face.attributes.POSITION].count>=4000);
     assert.ok(skin.pbrMetallicRoughness.baseColorTexture);
+    if(name!=="goon-m-05"){ // shaved head
+      const locks=model.nodes.filter(node=>node.name==="combedHair");
+      assert.equal(locks.length,1,`${name}: single hair mesh`);
+      const hair=model.meshes[locks[0].mesh].primitives;
+      assert.equal(hair.length,1);
+      assert.ok(hair[0].attributes.COLOR_0!==undefined && hair[0].attributes.TEXCOORD_0!==undefined);
+      assert.ok(model.materials[hair[0].material].pbrMetallicRoughness.baseColorTexture);
+    }
     if (name.startsWith("goon-f-") || ["venus","kate","rita"].includes(name)) {
       const front=model.nodes.find(node=>node.name==="neckline");
       assert.equal(model.meshes[front?.mesh]?.primitives.length,3,`${name}: fitted top, skin and trim`);
+      const pieces=model.nodes.find(node=>node.name==="tailoring").children;
+      assert.ok(pieces.includes(model.nodes.indexOf(front)));
+      for(const piece of pieces){
+        const mesh=model.meshes[model.nodes[piece].mesh];
+        for(const prim of mesh.primitives){
+          assert.equal(prim.targets.length,3);
+          for(const target of prim.targets)for(const attribute of ["POSITION","NORMAL"]){
+            assert.equal(model.accessors[target[attribute]].count,model.accessors[prim.attributes[attribute]].count);
+          }
+        }
+      }
+      for(const animation of model.animations){
+        let reference;
+        for(const piece of pieces){
+          const track=animation.channels.find(c=>c.target.node===piece && c.target.path==="weights");
+          assert.ok(track,`${name}: garment motion in ${animation.name}`);
+          const sampler=animation.samplers[track.sampler];
+          const weights=model.accessors[sampler.output], view=model.bufferViews[weights.bufferView];
+          assert.equal(weights.componentType,5126); // FLOAT
+          assert.equal(weights.count,3*model.accessors[sampler.input].count);
+          const start=binaryOffset+8+(view.byteOffset??0)+(weights.byteOffset??0);
+          const values=Array.from({length:weights.count},(_,i)=>glb.readFloatLE(start+i*4));
+          assert.ok(values.every(v=>Number.isFinite(v)&&Math.abs(v)<=1));
+          assert.deepEqual(values.slice(0,3),values.slice(-3),`${name}: seamless motion`);
+          reference??=values;
+          assert.deepEqual(values,reference,`${name}: trim follows garment`);
+          for(const axis of animation.name==="Street walk"?[0,1]:[2]){
+            const channel=values.filter((_,i)=>i%3===axis);
+            assert.ok(Math.min(...channel)<-.04 && Math.max(...channel)>.04,`${name}: motion axis ${axis}`);
+          }
+        }
+      }
     }
     assert.ok(model.images.some(image=>image.mimeType==="image/jpeg"));
     const sheet=await readFile(new URL(`sprites/models/${name}.webp`,base));

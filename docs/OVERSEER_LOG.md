@@ -839,3 +839,7 @@ Applied continuous street materials and framed architectural panels. Build, 56 c
 ### 2026-12-23 — Crew detail, glass controls and Room 12
 
 - Sculpted and rebuilt 24 models, the wardrobe, actor and weapon atlases and 20 burn sequences. Added expandable inspection, adjustable glass, and Marlowe’s private hotel scene. Checked entry, payments, isolation and return, plus the crew viewer and settings on desktop and phone viewports.
+
+### 2026-12-23 — Portrait likeness and natural motion
+
+- Reworked portrait sculpts, hairstyles, body proportions, clothing and inspection lighting. Added motion driven by gait and breathing on 15 female rigs, regenerated the game assets and checked clothing dyes and clip playback in Three.js. Build, asset checks, 76 contracts, cast matching, editor and desktop and emulated phone style tests passed. The first smoke run missed the warehouse snapshot after the entry event. A fresh standalone run passed.

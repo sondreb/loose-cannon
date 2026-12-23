@@ -197,6 +197,8 @@ Full design: [realms.md](./realms.md). Friend groups on one beta/in-memory serve
 
 - [x] Raise crew detail and frame resolution, add expandable inspection and adjustable glass, and open a private encounter at Last Resort.
 
+- [x] Refine portrait likeness across the 24-character cast and synchronize body, clothing and accessory movement with footsteps and breathing.
+
 ### M8 — Explicitly deferred (do not start unless user asks)
 
 - [ ] Postgres / durable accounts

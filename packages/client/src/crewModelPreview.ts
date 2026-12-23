@@ -151,7 +151,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     renderer.setClearColor(0, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.25;
+    renderer.toneMappingExposure = 1.12;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.domElement.setAttribute("aria-hidden", "true");
@@ -160,8 +160,8 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     const camera = new THREE.PerspectiveCamera(35, 1, .1, 30);
     const hemi = new THREE.HemisphereLight(0xd2dfed, 0x594737, 2.1);
     scene.add(hemi);
-    const key = new THREE.DirectionalLight(0xffe5c8, 3.4);
-    key.position.set(-3, 6, 5);
+    const key = new THREE.DirectionalLight(0xffead5, 3.05);
+    key.position.set(-4, 4, 6);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
     Object.assign(key.shadow.camera, { left: -2, right: 2, top: 3, bottom: -1, near: .1, far: 15 });
@@ -185,7 +185,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     const startYaw = .32, startPitch = .075;
     let yaw = startYaw, pitch = startPitch;
     let turnTo: { yaw: number; pitch: number } | undefined;
-    const close = 1.28, full = 3.84;
+    const close = 1.06, full = 3.84;
     const inspection = full;
     let distance = inspection, targetDistance = distance;
     let mixer: Three.AnimationMixer | undefined;
@@ -196,7 +196,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     const canDraw = (): boolean => !disposed && visible && !document.hidden && panel.isConnected && viewport.clientWidth > 0;
     const draw = (): void => {
       // Ease from a face study to a full-body view without cropping the head.
-      const focus = 1.04 + Math.min(.67, Math.max(0, (full - distance) * .27));
+      const focus = 1.04 + Math.min(.704, Math.max(0, (full - distance) * .27));
       camera.position.set(Math.sin(yaw) * Math.cos(pitch) * distance, focus + Math.sin(pitch) * distance, Math.cos(yaw) * Math.cos(pitch) * distance);
       camera.lookAt(0, focus, 0);
       renderer.render(scene, camera);
@@ -254,7 +254,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     };
 
     const zoom = (delta: number): void => {
-      targetDistance = Math.max(1.22, Math.min(6, targetDistance + delta));
+      targetDistance = Math.max(1.02, Math.min(6, targetDistance + delta));
       framing.textContent = targetDistance < 2.75 ? "Full" : "Face";
       framing.setAttribute("aria-label", targetDistance < 2.75 ? "Show full outfit" : "Show face");
       wake();

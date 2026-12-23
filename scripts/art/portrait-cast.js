@@ -1,3 +1,5 @@
+import { bindTailoring, movement } from "./garment-motion.js";
+import { comb } from "./combed-hair.js";
 import { sculptFace } from "./face-rig.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -55,6 +57,30 @@ function color(hex, shine = .08) {
   }
   return materials.get(id);
 }
+// One neutral cloth grain shared across outfit dyes and the street render.
+let weave;
+function cloth(hex,shine=.04) {
+  if(!weave){
+    const canvas=document.createElement("canvas");
+    canvas.width=canvas.height=256;
+    const ctx=canvas.getContext("2d");
+    const image=ctx.createImageData(256,256);
+    let seed=97;
+    for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+      seed=seed*16807%2147483647;
+      const thread=9*Math.cos(pi*(x+y)/2)+5*Math.sin(pi*(x-y)/4);
+      const l=218+thread+seed/2147483647*25;
+      image.data.set([l,l,l,255],4*(y*256+x));
+    }
+    ctx.putImageData(image,0,0);
+    weave=new T.CanvasTexture(canvas);
+    weave.colorSpace=T.SRGBColorSpace;
+  }
+  const mat=color(hex,shine).clone();
+  mat.map=weave;
+  mat.name="cloth-"+hex;
+  return mat;
+}
 const ink = color("12121c"), boot = color("242432",.24), gold = color("ffc04c",.52),
   silver = color("dae4ee",.53), piping = color("9e8bac",.25), ivory = color("ead7b8");
 function group(parent, name, x=0, y=0, z=0) {
@@ -88,8 +114,8 @@ function head(g, profile, skin, image) {
   const {face,radius}=sculptFace(profile,image);
   g.add(face);
   // Blend the jaw into the moving neck and give the chin an underside in low views.
-  ball(g,skin,0,-.169,.021,.102,.043,.09);
-  ball(g,skin,0,-.19,-.009,.085,.068,.082);
+  ball(g,skin,0,-.177,.018,.088,.039,.081);
+  ball(g,skin,0,-.19,-.01,.084,.05,.086);
   for (const s of sides) {
     const ear=group(g,"ear"+(s<0?"L":"R"),s*radius*.972,-.016,-.007);
     ear.rotation.y=s*.84;
@@ -108,69 +134,18 @@ function head(g, profile, skin, image) {
   }
 }
 
-// Tapered highlights around a lock of hair. Generate this small repeating
-// material once for the whole cast so the same detail survives GLB export.
-function hairTexture(){
-  const c=document.createElement("canvas");c.width=c.height=128;
-  const ctx=c.getContext("2d");
-  ctx.fillStyle="#ddd";ctx.fillRect(0,0,128,128);
-  for(let i=0;i<84;i++){
-    const x=i*128/84;
-    ctx.beginPath();
-    ctx.moveTo(x,0);
-    ctx.bezierCurveTo(x+8,44,x-9,77,x,128);
-    ctx.lineWidth=.5+(i*7%11)/8;
-    ctx.strokeStyle=["#fff","#888","#ccc","#aaa","#fff","#777","#ddd"][i%7];
-    ctx.stroke();
-  }
-  const map=new T.CanvasTexture(c);
-  map.colorSpace=T.SRGBColorSpace;
-  return map;
-}
-let fibre;
-function hairdo(g,p,skin) {
+function hairdo(g,p) {
   const {cut}=p;
-  const hair=color(p.hair,.15).clone();
-  hair.map=fibre??=hairTexture();
-  hair.color.multiplyScalar(1.32);
-  hair.roughness=.58;
-  const shine=hair.clone();
-  shine.color.lerp(new T.Color("#dcbcac"),.04);
-  const strand=(points,thickness,mat=hair)=>{
-    const curve=new T.CatmullRomCurve3(points.map(point=>new T.Vector3(...point)));
-    const tube=new T.TubeGeometry(curve,10,thickness,6,false);
-    const v=tube.attributes.position;
-    for(let i=0;i<v.count;i++){
-      const t=Math.floor(i/7)/10;
-      const at=curve.getPointAt(t);
-      const point=new T.Vector3().fromBufferAttribute(v,i).lerp(at,.96*t**2);
-      v.setXYZ(i,point.x,point.y,point.z);
-    }
-    tube.computeVertexNormals();
-    part(g,tube,mat,0,0,0);
-  };
+  const hair=color(p.hair,.03);
+  const locks=comb(p);
+  if(locks)g.add(locks);
   const hairline=(x,y,z,w,h,d,tilt=0,mat=hair)=>{
     const lock=ball(g,mat,x,y,z,w,h,d); lock.rotation.z=tilt;
     return lock;
   };
-  if(["quiff","pompadour","slick","punk"].includes(cut)){
-    for(let i=-5;i<=5;i++){
-      const d=i/5,r=Math.abs(d),x=d*.137;
-      const height=(cut==="slick"?.233:cut==="punk"?.258:.246)-.053*r;
-      strand([[x,.137-.044*r,.109-.035*r],[x-.023,height-.024,.137-.048*r],
-        [x+.009,height,.017],[x+.028,height-.042,-.123],[x+.027,.114,-.171]],
-        cut==="punk"?.023:.016,i%3===0?shine:hair);
-    }
-  }
-  if(["curls","waves","long"].includes(cut)){
-    for(const s of sides)for(let i=0;i<6;i++){
-      const x=s*(.142+i*.012);
-      const curl=cut==="curls"?.032:.014;
-      const points=Array.from({length:11},(_,j)=>[
-        x+(j>1?curl*Math.sin(j*1.7+i):0),.159-j*.061+i*.005,.096+.051*Math.sin(j*.63+i*.32)-j*.009
-      ]);
-      strand(points,.012,i%3?hair:shine);
-    }
+  if(!["bald","hawk","knot","beanie","braids"].includes(cut)){
+    hairline(0,.046,-.057,.171,.193,.159);
+    hairline(0,.166,-.008,.145,.063,.119);
   }
   if(cut==="afro" || cut==="rolls"){
     const cab=cut==="afro";
@@ -207,146 +182,51 @@ function hairdo(g,p,skin) {
     }
     return;
   }
-  if(cut==="sweep"){
-    for(let j=0;j<7;j++)strand([[-.011+j*.012,.212,.043],[-.094+j*.009,.172,.143],[-.129+j*.01,.06,.172],[-.14+j*.009,-.089,.145]],.012,j%3?hair:shine);
+  if(cut==="sweep" && p.outfit==="leopard"){
+    band(g,color("cc1970"),0,.2,-.18,.073,.056,.03);
   }
-  if(cut==="braids"){
-    const wool=color("f46210");
-    hairline(0,.021,-.111,.185,.189,.111);
-    hairline(0,.145,-.029,.206,.19,.203,-.085,wool);
-    band(g,wool,0,.113,-.016,.214,.209,.087).rotation.z=.06;
-    for(let i=0;i<22;i++){
-      const a=i*pi/11;
-      line(g,color("d54508"),[.213*Math.sin(a),.09,.207*Math.cos(a)-.016],
-        [.21*Math.sin(a),.148,.205*Math.cos(a)-.016],.005);
+  if(cut==="braids"||cut==="beanie"){
+    const wool=color(cut==="braids"?"c95e25":"292432");
+    hairline(0,.137,-.03,.194,.155,.204,-.04,wool);
+    band(g,wool,0,.1,-.014,.194,.197,.073);
+    for(let i=0;i<46;i++){
+      const a=i*pi/23;
+      line(g,wool,[.194*Math.sin(a),.066,.197*Math.cos(a)-.014],[.194*Math.sin(a),.137,.197*Math.cos(a)-.014],.004);
     }
-    hairline(-.082,.073,.124,.042,.101,.038,-.72);
-    for(const s of sides){
-      for(let j=0;j<10;j++){
-        const zig=j%2?1:-1;
-        hairline(s*(.161+zig*.012),.033-j*.05,Math.min(.208,.015+.037*j),
-          .045,.061,.045,s*zig*.56,j%3===1?color("cf5218"):hair);
-      }
-      band(g,ink,.161*s,-.453,.201,.044,.044,.036);
-      hairline(.159*s,-.511,.206,.04,.063,.034);
-    }
-    return;
+    if(cut==="beanie")box(g,ivory,-.055,.101,.177,.056,.025,.01).rotation.y=-.29;
+    else for(const s of sides)band(g,ink,.167*s,-.461,.222,.048,.048,.028);
   }
-  if (cut==="bald") {
-    for(const s of sides) hairline(s*.152,.058,-.037,.015,.045,.057,0,color("754636"));
-    return;
+  if(cut==="knot"){
+    hairline(.025,.21,-.147,.09,.082,.09);
+    band(g,gold,.018,.194,-.109,.063,.061,.016);
   }
-  if (cut==="hawk" || cut==="knot") {
-    hairline(0,.157,-.034,.098,.078,.151);
-    if(cut==="hawk"){
-      for(let i=0;i<13;i++){
-        const a=i*.213-.48;
-        line(g,i%3===0?color("ff6cc5"):hair,[0,.115*Math.cos(a),-.12*Math.sin(a)],
-          [i%2?.045:-.06,.337*Math.cos(a),-.304*Math.sin(a)],.064,geo.cone);
-      }
-      hairline(-.089,.112,.127,.055,.141,.042,-.55);
-    }else{
-      hairline(.025,.243,-.133,.089,.085,.083);
-      band(g,gold,.018,.205,-.109,.062,.061,.022);
-      for(const s of sides)for(let i=0;i<3;i++)line(g,ink,[s*.167,.01+i*.019,.017],[s*.15,.05+i*.02,-.081],.005);
-    }
-    return;
+  if(cut==="bald")for(const s of sides){
+    hairline(s*.156,.051,-.052,.019,.089,.114,-s*.08,color("75513c"));
   }
-  if(cut==="beanie"){
-    hairline(0,.13,-.028,.194,.169,.199,-.08);
-    for(let i=0;i<16;i++){
-      const a=i*pi/8;
-      line(g,ink,[.19*Math.sin(a),.118,.19*Math.cos(a)-.027],[.131*Math.sin(a),.241,.131*Math.cos(a)-.027],.006);
-    }
-    band(g,ink,0,.091,-.011,.194,.187,.079).rotation.z=.04;
-    box(g,ivory,-.087,.092,.158,.061,.034,.018).rotation.y=-.5;
-    for(let j=0;j<3;j++)line(g,ink,[-.101+j*.009,.083,.166+j*.005],[-.094+j*.009,.099,.17+j*.005],.003);
-    return;
-  }
-  const short = ["slick","crop","quiff","pompadour"].includes(cut);
-  hairline(0,.035,-.108,.165,.184,.096);
-  hairline(0,.143,-.04,.174,cut==="crop"?.082:.104,.185);
-  if (short) {
-    for(const s of sides) {
-      const side=cut==="slick"?color("928178"):hair;
-      hairline(s*.149,.074,-.026,.034,.086,.097,0,side);
-    }
-    if(cut==="crop"){
-      for(let j=-7;j<=7;j++){
-        const x=j*.019,y=.146-.033*(j/7)**2;
-        strand([[x,y-.054,.113-.05*(j/7)**2],[x-.013,y+.024,.132-.04*(j/7)**2],[x+.024,y+.079,.015]],.013,j%4?hair:shine);
-      }
-    }
-    if(cut!=="crop") {
-      for(let i=-2;i<=2;i++) hairline(i*.044,.164-i*.009,.058,.076,.067,.122,.31,i===1 && cut==="slick"?shine:hair).rotation.x=-.36;
-      if(cut!=="slick") hairline(-.103,.109,.139,.024,.079,.025,-.32);
-    }
-    return;
-  }
-  if(cut==="punk"){
-    for(let i=0;i<15;i++){
-      const a=i*2.4;
-      strand([[0,.14,0],[Math.cos(a)*.12,.206,.12*Math.sin(a)],[Math.cos(a)*.206,.204+.071*Math.sin(i*1.52),.194*Math.sin(a)]],.039,i%4?hair:shine);
-    }
-    for(let j=-3;j<4;j++) strand([[j*.027,.204,.06],[j*.036-.02,.139,.15],[j*.04-.028,.048+.049*Math.sin(j*5),.171]],.023,j===-1?shine:hair);
-    return;
-  }
-  if(cut==="bob"){
-    hairline(0,.04,-.105,.198,.218,.134);
-    for(const s of sides) hairline(s*.153,.01,.008,.054,.196,.145,s*.05);
-    for(let i=-3;i<=3;i++) hairline(i*.04,.14,.135,.037,.079,.034,i*.035,i===2?shine:hair);
-    return;
-  }
-  if(cut==="tail") {
-    hairline(0,.18,-.185,.11,.116,.103);
-    hairline(.03,-.026,-.254,.092,.25,.069,-.16);
-    hairline(-.088,.129,.105,.051,.127,.048,-.8);
-    return;
-  }
-  const curls=cut==="curls" || cut==="waves";
-  hairline(0,-.052,-.139,.186,.312,.098);
-  for (const s of sides) {
-    for (let i=0;i<5;i++) {
-      const curl=Math.sin(i*2+s);
-      hairline(s*(.151+i*.012+.013*curl),.124-i*.086,i>1?-.078:.002,
-        curls?.083:.056,.126,.088,s*curl*.3,curls && i===1?shine:hair);
-      if(curls)for(let k=0;k<3;k++){
-        const x=s*(.176+i*.012+Math.sin(i*6+k)*.036);
-        const wave=cut==="waves";
-        hairline(x,.17-i*.103-k*.029,.078+Math.cos(k)*.039,.041,wave?.106:.056,.057,.5*curl,(i+k)%7===0?shine:hair);
-      }
-    }
-  }
-  hairline(-.074,.166,.094,.081,.149,.062,-.89);
-  hairline(.082,.158,.077,.092,.121,.085,.65);
-  if(cut==="sweep"){
-    hairline(-.151,.012,.118,.058,.218,.06,-.32);
-    hairline(-.197,-.218,.06,.072,.163,.081,.38);
-    if(p.outfit==="leopard")box(g,color("ff267d"),.15,.105,.103,.089,.02,.02).rotation.z=.6;
-  }
-  if(cut==="waves"||cut==="long")hairline(.156,-.082,.078,.052,.21,.052,.15);
 }
 
 // Cut the top and neckline from a single curved front so the seams stay flush
 // as the torso turns. The lapels, chains and pins follow the same surface.
-function tailoredFront(g,p,coat,shirt,skin) {
+function tailoredFront(torso,p,coat,shirt,skin) {
+  const g=group(torso,"tailoring");
   const kind=p.outfit;
   const scoop=["corner","denim","taxi","leopard","match","bar"].includes(kind);
   const fabric=["chrome","studs","club","bar","brocade","leather"].includes(kind)?coat:shirt;
   const drop=["leather","studs","race","club","fur","chrome"].includes(kind)?.027:0;
   // Draped fabric over a continuous ribcage. Softly merge the two lobes
   // at the sternum, with more fullness below the bust line than above.
-  const fullness=.194+(p.build-.95)*.24+(["fur","leather","club","chrome","brocade"].includes(kind)?.024:0);
+  const fullness=.174+(p.build-.95)*.22+(["fur","leather","club","chrome","brocade"].includes(kind)?.024:0);
   function depth(x,y){
     const u=Math.hypot(x,.012);
     const base=.74*(.171+.08*Math.min(1,Math.max(0,(y-1.13)/.235)));
     const ribs=Math.sqrt(Math.max(.0025,base**2-(x*.69)**2));
-    const dy=y-1.326;
-    const lobe=Math.exp(-(((u-.101)/.129)**2+(dy/(dy<0?.106:.147))**2));
-    const sternum=Math.exp(-((x/.035)**2));
+    const dy=y-1.31;
+    const lobe=Math.exp(-(((u-.101)/.137)**2+(dy/(dy<0?.102:.153))**2));
+    const sternum=Math.exp(-((x/.042)**2));
+    const clavicle=.009*Math.exp(-(((y-1.473-.19*u)/.012)**2+((u-.094)/.077)**2));
     const taper=Math.min(1,Math.max(0,(1.538-y)/.083));
     const shoulder=Math.min(1,Math.max(0,(1.563-y)/.085));
-    return ribs*(.51+.49*shoulder)+(fullness-.052*sternum)*lobe*taper+.018;
+    return ribs*(.51+.49*shoulder)+(fullness-.041*sternum)*lobe*taper+clavicle+.018;
   }
   const at=(x,y,offset=0)=>[x,y,depth(x,y)+offset];
   const neckline=x=>1.277-drop+.22*Math.min(1,(Math.abs(x)/.148)**(scoop?2:1.12));
@@ -429,17 +309,23 @@ function tailoredFront(g,p,coat,shirt,skin) {
       ball(g,kind==="studs"?color("ff409e"):metal,...at(0,1.405,.039),.022,.026,.013);
     }
   }
+  bindTailoring(g);
 }
 
 function wardrobe(g,p,coat,shirt,skin) {
   const kind=p.outfit;
   const open=["biker","pinstripe","patches","waistcoat","plaid","hoodie","silk","leather","leopard","match","denim","race","fur","taxi","corner","electric","pearls"].includes(kind);
   if(p.female)tailoredFront(g,p,coat,shirt,skin);
-  const waist=p.female?.16:.22;
-  ball(g,coat,0,1.418,0,p.female?.283:.314,.12,.168);
-  ball(g,skin,0,1.562,0,.089,.115,.094);
+  const waist=p.female?.173:.22;
+  const bare=["studs","match","denim","bar","chrome","club"].includes(kind);
+  ball(g,bare?skin:coat,0,1.43,0,p.female?.298:.314,.106,.153);
+  for(const s of sides){
+    const slope=ball(g,bare?skin:coat,s*.157,1.486,-.015,.151,.057,.105);
+    slope.rotation.z=-s*.118;
+  }
+  // Widen the base of the neck gradually into the trapezius.
+  shaped(g,skin,[[.138,1.488],[.119,1.507],[.091,1.539],[.074,1.57],[.072,1.605],[.084,1.641],[.085,1.678]],.94);
   if(p.female){
-    shaped(g,skin,[[.13,1.484],[.132,1.51],[.115,1.526],[.094,1.549],[.081,1.577],[.079,1.627]],.91);
     for(const s of sides){
       const clasp=kind==="chrome"?silver:gold;
       // Individually wrapped belt loops and pocket seams.
@@ -451,7 +337,6 @@ function wardrobe(g,p,coat,shirt,skin) {
   if(p.female){
     shaped(g,coat,[[0,.924],[.236,.924],[.239,.955],[.224,.995],[.19,1.045],[.166,1.092],[waist,1.127],[.169,1.164],[.199,1.22],[.222,1.284],[.237,1.35],[.251,1.42],[.245,1.466],[.216,1.49],[.16,1.515],[.085,1.535],[0,1.535]],.744);
   }else shaped(g,coat,[[0,.924],[.218,.924],[.228,1.007],[waist,1.135],[.236,1.31],[.253,1.39],[.264,1.47],[.19,1.515],[.09,1.54],[0,1.54]],.74);
-  band(g,skin,0,1.56,.003,.091,.091,.183);
   band(g,boot,0,.953,0,.244,.184,.085);
   box(g,kind==="studs"?silver:gold,0,.955,.181,.092,.062,.018);
   box(g,ink,.229,.905,-.012,.106,.179,.124);
@@ -544,7 +429,7 @@ function limbDetails(upper,lower,p,side,coat,skin) {
   const bare=["studs","match","denim","bar","chrome","club"].includes(outfit);
   const rolled=["brocade","waistcoat","apron","plaid","vest"].includes(outfit);
   const material = bare?skin:outfit==="waistcoat"||outfit==="vest"?color(p.shirt):coat;
-  const bulk=p.female?.84:Math.min(1.13,p.build);
+  const bulk=p.female?.744:Math.min(1.06,p.build*.932);
   const sleeve=shaped(upper,material,[[0,-.319],[.046,-.313],[.074,-.291],[.082,-.265],[.085,-.231],[.099,-.172],[.098,-.137],[.096,-.113],[.103,-.086],[.115,-.054],[.121,-.021],[.118,.007],[.109,.031],[.092,.055],[.065,.074],[.037,.084],[0,.09]],bare?.88:1.02);
   sleeve.scale.x=bulk;
   const cuff=shaped(lower,rolled||bare?skin:coat,[[0,-.26],[.064,-.254],[.069,-.151],[.087,-.069],[.087,-.008],[.064,.04],[0,.04]],1.04);
@@ -606,9 +491,18 @@ function limbDetails(upper,lower,p,side,coat,skin) {
     }
   }
   band(lower,side===1?gold:boot,0,-.214,0,.071,.073,.036);
-  ball(lower,skin,0,-.291,.02,.073,.076,.066);
-  ball(lower,skin,-side*.054,-.277,.048,.032,.051,.031);
-  for(let i=0;i<3;i++)ball(lower,skin,side*.037,-.266-.025*i,.067,.033,.017,.028);
+  // A compact palm with individual curled fingers around the weapon grip.
+  const hand=group(lower,"hand"+(side>0?"R":"L"),0,-.289,.023);
+  hand.scale.setScalar(p.female?.86:.95);
+  ball(hand,skin,0,.009,0,.059,.073,.05);
+  for(let j=0;j<4;j++){
+    const y=.031-j*.022, l=.062-j*.002;
+    const x=.031*side;
+    ball(hand,skin,x,y,.036,.025,.015,.032);
+    ball(hand,skin,.01*side,y,l,.031,.014,.015).rotation.z=-side*.12;
+    ball(hand,skin,-.017*side,y,l-.008,.017,.013,.016);
+  }
+  ball(hand,skin,-side*.039,.023,.029,.021,.045,.021).rotation.x=-.48;
 }
 function sidearm(hand) {
   const gun=group(hand,"sidearm",0,-.306,.086);
@@ -626,17 +520,20 @@ export async function createActor(p){
   await image.decode();
   const root=new T.Group();root.name=p.name;
   const body=group(root,"body");
+  // Keep the existing metre-based joint heights and aim sockets. The old
+  // rigs were nearly as broad as they were tall when seen from above.
+  body.scale.set(.855,1,.88);
   const torso=group(body,"torso");
   torso.scale.set(p.build,1,1);
-  const skin=color(p.skin),coat=color(p.coat,p.outfit==="chrome"?.46:.13);
-  const pants=color(["pinstripe","silk"].includes(p.outfit)?"4e2d4d":p.outfit==="plaid"?"43506d":"303140");
+  const skin=color(p.skin,.015),coat=cloth(p.coat,p.outfit==="chrome"?.46:.08);
+  const pants=cloth(["pinstripe","silk"].includes(p.outfit)?"4e2d4d":p.outfit==="plaid"?"43506d":"303140");
   const hips=ball(body,pants,0,.903,p.female?-.021:0,p.female?.253:.231,.128,p.female?.194:.159);
   hips.name="hips";
-  wardrobe(torso,p,coat,color(p.shirt),skin);
+  wardrobe(torso,p,coat,cloth(p.shirt),skin);
   const skull=group(body,"head",0,1.752,.01);
-  skull.scale.setScalar(p.female?.905:.937);
+  skull.scale.set(.874,.742,.834);
   head(skull,p,skin,image);
-  hairdo(skull,p,skin);
+  hairdo(skull,p);
   const legs=[], knees=[], arms=[];
   for(const side of sides){
     const suffix=side<0?"L":"R";
@@ -665,22 +562,28 @@ export async function createActor(p){
     }
     shaped(knee,boot,[[.091,-.39],[.086,-.31],[.083,-.271],[.093,-.224],[.096,-.194],[.067,-.19]],1.09);
     band(knee,ink,0,-.204,0,.098,.106,.025);
-    const shoe=p.female?.91:1;
+    const shoe=p.female?.84:.95;
     ball(knee,boot,0,-.399,.024,.095*shoe,.092,.14);
     ball(knee,boot,0,-.418,.126,.096*shoe,.065,.109);
     box(knee,ink,0,-.48,.056,.19*shoe,.046,.341);
     ball(knee,ink,0,-.48,.167,.089*shoe,.023,.075);
     box(knee,boot,0,-.39,.142,.13*shoe,.073,.122).rotation.x=.22;
-    for(let i=0;i<3;i++)box(knee,piping,0,-.362-i*.021,.204,.103,.007,.013);
+    for(let i=0;i<4;i++)for(const s of sides){
+      const y=-.341-i*.02,z=.156+i*.017;
+      line(knee,boot,[s*.048,y,z],[-s*.048,y-.016,z+.016],.005);
+      ball(knee,piping,s*.049,y,z,.006,.006,.005);
+    }
     const arm=group(body,"arm"+suffix,side*(.252*p.build+.018),1.456,0); arms.push(arm);
     const lower=group(arm,"elbow"+suffix,0,-.266,0);
     lower.rotation.x=p.staff?-.55:side===1?-.92:-.53;
     limbDetails(arm,lower,p,side,coat,skin);
     if(!p.staff&&side===1)sidearm(lower);
   }
+  const moving=torso.getObjectByName("tailoring")?.children??[];
+  const cycles=[];
   function pose(phase,walking) {
     const step=Math.sin(phase), swing=walking?step:0;
-    body.position.y=0;
+    body.position.set(.024*swing,0,0);
     torso.position.y=walking?0:.006*step;
     torso.rotation.y=walking?swing*.1:.026*step;
     skull.rotation.y=walking?-.04*swing:step*.096;
@@ -697,13 +600,15 @@ export async function createActor(p){
     body.updateMatrixWorld(true);
     const corners=knees.flatMap(knee=>[-.124,.236].map(z=>new T.Vector3(0,-.503,z).applyMatrix4(knee.matrixWorld).y));
     body.position.y=-Math.min(...corners);
+    const weights=cycles[+walking]?.[Math.round(phase*12/pi)%24];
+    if(weights)for(const m of moving)m.morphTargetInfluences.splice(0,3,...weights);
   }
   // Sample the same rig for the GLB clips and the street frames.
   const clips=[true,false].map(walking=>{
     const nodes=[torso,skull,...legs,...knees,...arms];
     const times=[],positions=[],breath=[],nod=[],angles=nodes.map(()=>[]);
     for(let i=0;i<=24;i++){
-      times.push(i/24*(walking?1:2));
+      times.push(i/24*(walking?1:3.6));
       pose(i*pi/12,walking); positions.push(...body.position.toArray());
       breath.push(...torso.position.toArray());nod.push(...skull.position.toArray());
       nodes.forEach((node,n)=>angles[n].push(...node.quaternion.toArray()));
@@ -711,6 +616,10 @@ export async function createActor(p){
     const tracks=[new T.VectorKeyframeTrack("body.position",times,positions)];
     tracks.push(new T.VectorKeyframeTrack("torso.position",times,breath),new T.VectorKeyframeTrack("head.position",times,nod));
     nodes.forEach((node,i)=>tracks.push(new T.QuaternionKeyframeTrack(node.name+".quaternion",times,angles[i])));
+    if(moving.length){
+      const cycle=cycles[+walking]=movement(positions,times,walking,p.outfit);
+      for(const m of moving)tracks.push(new T.NumberKeyframeTrack(m.name+".morphTargetInfluences",times,cycle.flat()));
+    }
     return new T.AnimationClip(walking?"Street walk":"Armed idle",times.at(-1),tracks);
   });
   pose(0,false);

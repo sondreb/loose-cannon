@@ -1,7 +1,13 @@
 # Implementation Status
 
-Last updated: 2026-12-23 (Crew detail, glass controls and Room 12)
+Last updated: 2026-12-23 (Portrait likeness and natural motion)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Portrait likeness and natural motion (2026-12-23)
+
+- Rebuilt the 24 portrait rigs with softer facial lighting, shaped brows, cheekbones, lips and jawlines, more adult proportions, textured clothing and tapered hair locks. Updated inspection lighting and brought the face view closer.
+- Female rigs bake a damped response to the support leg and weight shift, with firmer support for structured outfits. The idle loop breathes over 3.6 seconds. Tops and accessories share the same deformation as the body. The same poses drive the editor, custom bosses and street frames.
+- Regenerated the cast, weapons, wardrobe and burn sheets. Asset checks cover textured hair, morph targets, synced trim and seamless animation loops. Next check cold-load times and memory use on physical phones, especially on the larger curly-haired models.
 
 ## Crew detail, glass controls and Room 12 (2026-12-23)
 

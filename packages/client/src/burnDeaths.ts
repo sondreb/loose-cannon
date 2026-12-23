@@ -6,7 +6,7 @@ const sheets = new Map<CrewPortrait, Texture[]>();
 export function warmBurn(portrait: CrewPortrait): void {
   if (sheets.has(portrait)) return;
   sheets.set(portrait, []);
-  void Assets.load<Texture>("/art/sprites/burns/" + portrait + ".webp?cast=6").then(atlas => {
+  void Assets.load<Texture>("/art/sprites/burns/" + portrait + ".webp?cast=7").then(atlas => {
     atlas.source.scaleMode = "linear";
     sheets.set(portrait, Array.from({ length: 24 }, (_, i) => new Texture({
       source: atlas.source, frame: new Rectangle(i % 6 * 176, Math.floor(i / 6) * 176, 176, 176),
