@@ -71,7 +71,7 @@ export interface SoundOptions {
 }
 
 /** In-game bed mood (title is separate) */
-export type MusicMood = "explore" | "repo" | "neon" | "sunset" | "action";
+export type MusicMood = "explore" | "repo" | "neon" | "sunset" | "action" | "marina";
 
 export class SfxBus {
   private ctx: AudioContext | null = null;
@@ -483,6 +483,7 @@ type MusicPhase = "idle" | "title" | "game";
 const MOOD_TRACK: Record<MusicMood, string> = {
   explore: EXPLORE_TRACK,
   repo: REPO_TRACK,
+  marina: "/music/daydream.mp3",
   neon: NEON_TRACK,
   sunset: SUNSET_TRACK,
   action: ACTION_TRACK,
@@ -570,7 +571,7 @@ export class MusicBus {
     inSafeZone: boolean;
     instancedMission: boolean;
     shootout?: boolean;
-    clubTrack?: import("@loose-cannon/shared").ClubTrack;
+    clubTrack?: import("@loose-cannon/shared").ClubTrack | "marina";
     combatFx: boolean;
     districtId?: string;
     dialogue?: boolean;

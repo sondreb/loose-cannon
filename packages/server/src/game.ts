@@ -1,7 +1,7 @@
 import { counter, investigate, serve, type Customer } from "./venues.js";
 import { conversation, exchange, highLow, guestHistory, jukebox, ROUND_COST, SIGNING_FEE, type ClubPlayer } from "./club.js";
 import {
-  VENUES, VENUE_SEARCH, parseLook, CLUB_STATIONS, CLUB_TRACKS, DANCERS, REGULARS, type ClubTrack, type Regular,
+  DAYDREAM, DECK_ACTS, VENUES, VENUE_SEARCH, parseLook, CLUB_STATIONS, CLUB_TRACKS, DANCERS, REGULARS, type ClubTrack, type Regular,
   ARMORS,
   CHAT_RANGE,
   COMBAT,
@@ -544,7 +544,7 @@ export class GameWorld {
   chat: ChatLine[] = [];
   chatSeq = 0;
   private uid = 0;
-  mapRevision = 9;
+  mapRevision = 10;
   /** Prop interaction cooldowns: propId -> tick available */
   propReadyAt = new Map<string, number>();
   /** Rooms share coordinates. Keep gunfire, sounds and damage numbers in their own layer. */
@@ -4978,6 +4978,14 @@ export class GameWorld {
       };
     }
     if (role === "dancer") {
+      const act=DECK_ACTS.find(a=>a.key===npc.dancerKey);
+      if(act) return {
+        npcId:npc.id,npcName:npc.name,gender:"female",dancerKey:act.key,text:act.intro,
+        choices:[
+          {id:"deck_story",label:"How did you get here?",tone:"smooth"},
+          {id:"bye",label:"Back to the dance floor",tone:"smooth"},
+        ],
+      };
       const stage = playerPosse?.dancerStages[npc.id] ?? 0;
       const tip = dancerTipCost(stage);
       const artist = DANCERS.find(d => d.key===npc.dancerKey)!;
@@ -5190,6 +5198,16 @@ export class GameWorld {
       else if (Object.hasOwn(CLUB_TRACKS,choiceId)) {
         posse.clubTrack = choiceId as ClubTrack;
         posse.dialogue = jukebox(posse);
+      }
+      return;
+    }
+    if(npc?.buildingId===DAYDREAM.id && npc.npcRole==="dancer"){
+      const boss=this.leader(posse);
+      const act=DECK_ACTS.find(a=>a.key===npc.dancerKey);
+      if(act && npc.alive && boss?.alive && !boss.incapacitated && posse.insideBuildingId===DAYDREAM.id &&
+          dist(boss.x,boss.y,npc.x,npc.y)<=INTERACT_RANGE+.55 && choiceId==="deck_story"){
+        d.text=act.story;
+        d.choices=d.choices.filter(c=>c.id==="bye");
       }
       return;
     }

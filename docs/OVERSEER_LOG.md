@@ -831,3 +831,7 @@ Applied continuous street materials and framed architectural panels. Build, 56 c
 ### 2026-12-23 — Safe-zone storefronts
 
 - Opened all five remaining safe-zone fronts with playable services and a City Hall investigation. Tested map routes, doors, payout and exits across the safe zone. Build, 75 contracts, smoke and REX passed.
+
+### 2026-12-23 — Daydream Yacht
+
+- Added Daydream Yacht at the north harbour with three adult performers, sunset deck art and an original 32-bar track. Verified service isolation, safe return, playback, dialogue and exit with server, desktop and emulated touch tests.

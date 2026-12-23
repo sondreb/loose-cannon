@@ -22,7 +22,12 @@ const shot = name => page.screenshot({path:"playtest-out/"+(mobile?"phone-":"des
 try {
   await page.addInitScript(() => {
     localStorage.setItem("lc_onboard_v1","1");
-    localStorage.setItem("lc_audio_v1",JSON.stringify({sfx:false,voice:false,music:false}));
+    localStorage.setItem("lc_audio_v1",JSON.stringify({sfx:false,voice:false,music:true}));
+    const play=HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play=function(){
+      if(this.src.endsWith("/music/daydream.mp3")) window.boatMusic=this;
+      return play.call(this);
+    };
     window.WebSocket = class extends WebSocket {
       constructor(...args) {
         super(...args);
@@ -53,30 +58,40 @@ try {
   await page.waitForFunction(b=>window.frame.units.some(u=>u.isPlayerLeader&&u.posseId===window.frame.you.posseId&&Math.hypot(u.x-b.doorX-.5,u.y-b.doorY-.5)<1.8),b,{timeout:65000});
   await page.waitForTimeout(850);
   await shot(id+"-front");
-  await tap(door);
+  await tap(id==="daydream" ? (mobile?[158,410]:[603,388]) : door);
   await page.waitForFunction(id=>window.frame.you.insideBuildingId===id,id,{timeout:8000});
   await page.waitForTimeout(850);
   await shot(id+"-room");
-  await tap(desk);
-  await click('[data-choice="receipt"]');
-  await page.waitForFunction(()=>window.frame.dialogue?.text.includes("left wall"));
-  await shot(id+"-receipt");
-  if(id!=="rex_lobby") {
-   await click('[data-choice="service"]');
-   await page.waitForFunction(()=>!window.frame.dialogue?.text.includes("left wall"));
-   await shot(id+"-service");
+  if(id==="daydream"){
+    await page.waitForFunction(()=>window.boatMusic?.currentTime>0.5 && !window.boatMusic.paused,null,{timeout:7000});
+    await tap(mobile?[234,360]:[834,308]);
+    await click('[data-choice="deck_story"]');
+    await page.waitForFunction(()=>window.frame.dialogue?.text.includes("customs agent"));
+    assert.equal(await page.locator("#dlgProfileVenue").textContent(),"Daydream Yacht");
+    await shot(id+"-captain");
+  }else{
+    await tap(desk);
+    await click('[data-choice="receipt"]');
+    await page.waitForFunction(()=>window.frame.dialogue?.text.includes("left wall"));
+    await shot(id+"-receipt");
+    if(id!=="rex_lobby") {
+     await click('[data-choice="service"]');
+     await page.waitForFunction(()=>!window.frame.dialogue?.text.includes("left wall"));
+     await shot(id+"-service");
+    }
+    await click('#dlgClose');
+    await page.locator("#dlgClose").waitFor({state:"hidden"});
+    await tap(fixture);
+    const answers={rex_lobby:2,royal_palms:1,last_resort:0,laundry:1,lucky_7:2};
+    await click('[data-choice="search_'+answers[id]+'"]');
+    await page.waitForFunction(()=>window.frame.dialogue?.text.includes("Still missing"),null,{timeout:6000});
+    await shot(id+"-evidence");
   }
-  await click('#dlgClose');
-  await page.waitForTimeout(510);
-  await tap(fixture);
-  const answers={rex_lobby:2,royal_palms:1,last_resort:0,laundry:1,lucky_7:2};
-  await click('[data-choice="search_'+answers[id]+'"]');
-  await page.waitForFunction(()=>window.frame.dialogue?.text.includes("Still missing"),null,{timeout:6000});
-  await shot(id+"-evidence");
   await click("#dlgClose");
-  await page.waitForTimeout(510);
+  await page.locator("#dlgClose").waitFor({state:"hidden"});
   await tap(exit);
   await page.waitForFunction(()=>!window.frame.you.insideBuildingId,undefined,{timeout:9000});
+  if(id==="daydream")await page.waitForFunction(()=>window.boatMusic.paused,null,{timeout:7000});
   assert.deepEqual(errors,[]);
   console.log("VENUE_OK",id);
 } catch (error) {

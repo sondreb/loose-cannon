@@ -91,7 +91,7 @@ export interface WorldMapDef {
       | "icehand";
     buildingId?: string;
     /** Gentleman's club dancer art variant */
-    dancerKey?: typeof DANCERS[number]["key"];
+    dancerKey?: typeof DANCERS[number]["key"] | typeof DECK_ACTS[number]["key"];
   }>;
   aiPosseSpawns: Array<{
     id: string;
@@ -192,6 +192,19 @@ export const CITY_BLOCKS = [
 /** The five neon fronts have custom street art. Interior coordinates are
  * shared like a mission template, with a distinct building layer per shop. */
 export const VENUE_ROOM = { x:161, y:28, w:11, h:8 } as const;
+export const DAYDREAM = { id:"daydream", name:"Daydream Yacht", doorX:165, doorY:23,
+  blurb:"North pier · Free deck party · No fighting" } as const;
+export const DECK_ACTS = [
+  { key:"marina", name:"Marina Cruz", age:34, x:5.5,
+    intro:"Welcome aboard. I’m the captain until somebody asks to see a licence. Leave the guns below and take the floor.",
+    story:"I won this boat playing pool with a customs agent. Turns out he was only supposed to be watching it." },
+  { key:"rio", name:"Rio Valentine", age:32, x:2.45,
+    intro:"See that light across the water? My old boss is still in the office. Let’s give him a wave.",
+    story:"Used to count the take at Lucky 7. Now I count to four, and every fourth Friday I send the casino a postcard." },
+  { key:"pearl", name:"Pearl West", age:36, x:8.55,
+    intro:"That bass line? Recorded it in the engine room. You can feel it right through your shoes.",
+    story:"I played piano on a cruise ship. The passengers wanted the same song every night. So I stole the piano and got off here." },
+] as const;
 export const VENUE_SEARCH = { id:"case_search", x:VENUE_ROOM.x+1.6, y:VENUE_ROOM.y+4 };
 export const VENUES = [
   { id:"rex_lobby", sign:"REX", name:"REX Cinema", host:"Matinee Max", accent:0xffad52, blurb:"Box office · Double Feature" },
@@ -696,6 +709,15 @@ export function createSkidrowMap(): WorldMapDef {
     });
   }
 
+  // The gangway connects the last row of the north pier to a private deck layer.
+  tiles[DAYDREAM.doorY][DAYDREAM.doorX]="door";
+  buildings.push({
+    ...DAYDREAM,kind:"venue",ex0:160,ey0:23,ex1:171,ey1:27,stories:1,
+    ix0:room.x,iy0:room.y,ix1:room.x+room.w-1,iy1:room.y+room.h-1,
+    spawnX:room.x+5.5,spawnY:room.y+5.8,exitX:room.x+5,exitY:room.y+room.h,
+    exteriorSpawnX:DAYDREAM.doorX,exteriorSpawnY:DAYDREAM.doorY-1,accentColor:0x48f5ea,
+  });
+
   const respawnPoints: Array<{ x: number; y: number }> = [];
   for (let y = 10; y < height - 10; y += 4) {
     for (let x = 10; x < width - 10; x += 4) {
@@ -786,6 +808,8 @@ export function createSkidrowMap(): WorldMapDef {
     respawnPoints,
     props,
     npcSpawns: [
+      ...DECK_ACTS.map(a=>({id:"deck_"+a.key,name:a.name,dancerKey:a.key,role:"dancer" as const,
+        x:room.x+a.x,y:room.y+2,buildingId:DAYDREAM.id})),
       ...VENUES.map(v=>({id:"clerk_"+v.id,name:v.host,x:room.x+5.5,y:room.y+1.65,role:"clerk" as const,buildingId:v.id})),
       { id:"ped_courier", name:"Eddie the Courier", x:43.5, y:32.5, role:"civilian" },
       { id:"ped_nurse", name:"May Nightshift", x:23.5, y:23.5, role:"civilian" },

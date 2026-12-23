@@ -1,6 +1,6 @@
 import {
   ARMORS,
-  CLUB_STATIONS, DANCERS, TWISTER, VENUES, VENUE_SEARCH,
+  DAYDREAM, DECK_ACTS, CLUB_STATIONS, DANCERS, TWISTER, VENUES, VENUE_SEARCH,
   TICK_HZ,
   RECRUITS,
   TRADES,
@@ -185,6 +185,7 @@ const dlgProfileStage = $("dlgProfileStage");
 const dlgProfileHeader = $("dlgProfileHeader");
 
 function dancerProfileUrl(key: string, stage: number): string {
+  if(DECK_ACTS.some(a=>a.key===key))return `/art/club/show/portrait-${key}-0.webp`;
   const k = DANCERS.find(d=>d.key===key)?.key ?? "a";
   const s = Math.max(0, Math.min(2, Math.floor(stage)));
   return k==="d" || k==="e" ? `/art/club/show/portrait-${k}-${s}.webp`
@@ -621,7 +622,7 @@ function handlePrimaryPointer(clientX: number, clientY: number, asAttack: boolea
     }
     const door = view.pickBuilding(clientX, clientY);
     const point = view.screenToWorld(clientX, clientY);
-    if (door && Math.hypot(point.x - door.doorX - 0.5, point.y - door.doorY - 0.5) < 1) {
+    if (door && (door.id===DAYDREAM.id || Math.hypot(point.x - door.doorX - 0.5, point.y - door.doorY - 0.5) < 1)) {
       clickInteractAt(door.doorX + 0.5, door.doorY + 0.5);
       return;
     }
@@ -1744,9 +1745,11 @@ function renderDialogue(): void {
   if (isDancer) {
     dlgProfileHeader.classList.remove("hidden");
     dlgProfileMeta.classList.remove("hidden");
-    dlgProfileRole.textContent = `Featured talent · ${DANCERS.find(a=>a.key===d.dancerKey)?.age ?? ""}`;
+    const deck=DECK_ACTS.find(a=>a.key===d.dancerKey);
+    $("dlgProfileVenue").textContent=deck ? DAYDREAM.name : "The Titty Twister";
+    dlgProfileRole.textContent = `Featured talent · ${deck?.age ?? DANCERS.find(a=>a.key===d.dancerKey)?.age ?? ""}`;
     const st = Math.max(0, Math.min(2, Math.floor(d.revealStage ?? 0)));
-    dlgProfileStage.textContent = DANCER_STAGE_LABELS[st] ?? DANCER_STAGE_LABELS[0]!;
+    dlgProfileStage.textContent = deck ? "North pier · Sunset set" : DANCER_STAGE_LABELS[st] ?? DANCER_STAGE_LABELS[0]!;
   } else {
     dlgProfileHeader.classList.add("hidden");
     dlgProfileMeta.classList.add("hidden");
@@ -1756,7 +1759,7 @@ function renderDialogue(): void {
   dlgText.textContent = d.brawl && !d.text ? "Duck under hooks, parry jabs and sidestep a rush. First win earns 1 rep." : d.text;
   dlgChoices.innerHTML = "";
   for (const c of d.choices) {
-    if((counter || d.npcId===VENUE_SEARCH.id) && c.id==="bye") continue;
+    if((counter || d.npcId===VENUE_SEARCH.id || d.npcId.startsWith("deck_")) && c.id==="bye") continue;
     const b = document.createElement("button");
     b.type = "button";
     // Friendlier labels for club talent
@@ -2419,8 +2422,9 @@ function onShopClick(ev: MouseEvent): void {
 function updateActionBanner(s: WorldSnapshot): void {
   const action = s.you.action || "IDLE";
   const detail = s.you.actionDetail;
-  actionStatus.textContent = action;
-  actionDetail.textContent = detail ?? "";
+  const aboard=s.you.insideBuildingId===DAYDREAM.id;
+  actionStatus.textContent = aboard ? "OFF DUTY" : action;
+  actionDetail.textContent = aboard ? "" : detail ?? "";
   actionBanner.classList.remove("assault", "moving", "idle", "safe", "war");
   if (action === "ASSASSINATE" || action === "ENGAGING" || action === "ALERT") {
     actionBanner.classList.add("assault");
@@ -2436,7 +2440,8 @@ function updateActionBanner(s: WorldSnapshot): void {
 /** Fixed top-of-HUD place name (not drawn in world space). */
 function updateInteriorPlaceHud(s: WorldSnapshot): void {
   $("game").classList.toggle("at-twister",!!s.you.clubTrack);
-  $("game").classList.toggle("at-venue",VENUES.some(v=>v.id===s.you.insideBuildingId));
+  const b = s.buildings.find((bb) => bb.id === s.you.insideBuildingId);
+  $("game").classList.toggle("at-venue",b?.kind==="venue");
   $("game").classList.toggle("in-raid",!!s.mission?.instanced);
   if (!interiorPlace || !interiorPlaceName) return;
   if (!s.you.insideBuildingId) {
@@ -2444,7 +2449,6 @@ function updateInteriorPlaceHud(s: WorldSnapshot): void {
     interiorPlace.classList.remove("club");
     return;
   }
-  const b = s.buildings.find((bb) => bb.id === s.you.insideBuildingId);
   const name = (b?.name ?? "Interior").toUpperCase();
   interiorPlaceName.textContent = name;
   interiorPlace.classList.remove("hidden");
@@ -2454,10 +2458,10 @@ function updateInteriorPlaceHud(s: WorldSnapshot): void {
 
 function updateZoneObjective(s: WorldSnapshot): void {
   const venue=VENUES.find(v=>v.id===s.you.insideBuildingId);
-  if(venue){
+  if(venue || s.you.insideBuildingId===DAYDREAM.id){
     objective.classList.remove("zone-war");
     objective.classList.add("zone-safe");
-    objective.textContent=venue.host+" · "+venue.blurb;
+    objective.textContent=venue ? venue.host+" · "+venue.blurb : "Deck party · Meet the dancers · Safe aboard";
     return;
   }
   const compact = isMobileLayout();
@@ -2591,7 +2595,7 @@ function onSnapshot(s: WorldSnapshot): void {
     inSafeZone: s.you.inSafeZone,
     instancedMission: !!s.shootout || !!s.mission?.instanced,
     shootout: !!s.shootout,
-    clubTrack: s.you.clubTrack,
+    clubTrack: s.you.insideBuildingId===DAYDREAM.id ? "marina" : s.you.clubTrack,
     districtId: s.you.insideBuildingId ? undefined : s.you.districtId,
     dialogue: !!s.dialogue,
     combatFx,

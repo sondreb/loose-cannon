@@ -1,6 +1,6 @@
 import {
   aiRoleLabel,
-  CLUB_STATIONS, TWISTER, VENUE_ROOM, VENUE_SEARCH,
+  DAYDREAM, CLUB_STATIONS, TWISTER, VENUE_ROOM, VENUE_SEARCH,
   activeTicks,
   TICK_HZ,
   dayPhaseFromTick,
@@ -28,6 +28,7 @@ import {
   type WorldSnapshot,
 } from "@loose-cannon/shared";
 import { Application, Container, Graphics, Sprite, Text } from "pixi.js";
+import { yacht, DeckLights } from "./daydream";
 import { venueInterior } from "./venueInterior";
 import { easeZoom } from "./zoom";
 import { CombatEffects } from "./combatEffects";
@@ -189,6 +190,8 @@ export class WorldView {
   private street = new StreetMotion();
   private storefronts!: Storefronts;
   private venue?: Sprite;
+  private moored?: Sprite;
+  private deck=new DeckLights();
   private buildingGfx = new Graphics();
   private entityGfx = new Graphics();
   private hoverGfx = new Graphics();
@@ -369,6 +372,7 @@ export class WorldView {
         this.streetLights.update(this.lastSnap, this.look, this.time, { x: this.followX, y: this.followY }, this.cachedFloors);
         this.vault.update(this.lastSnap.mission?.vault, this.time, this.zoom, this.combat.reduced);
         this.crossing.update(this.time, this.combat.reduced);
+        if(this.deck.visible && this.lastSnap.you.insideBuildingId===DAYDREAM.id)this.deck.update(this.time,this.combat.reduced);
         this.twister.update(this.lastSnap.you.clubTrack, this.time, this.combat.reduced);
         this.raidRoom.update(this.time, this.combat.reduced);
         this.raidEffects.draw(this.lastSnap, followDt, this.combat.reduced);
@@ -1565,6 +1569,9 @@ export class WorldView {
   }
 
   private drawBuildings(snap: WorldSnapshot): void {
+    this.moored?.destroy({texture:true,textureSource:true});
+    this.moored=undefined;
+    this.deck.visible=false;
     this.venue?.destroy({texture:true,textureSource:true});
     this.venue=undefined;
     this.raidRoom.clear();
@@ -1588,6 +1595,8 @@ export class WorldView {
     }
 
     this.drawZoneDivider(g);
+    this.moored=yacht(false);
+    this.buildingLayer.addChild(this.moored);
 
     const buildings = [...snap.buildings]
       .filter((b) => b.ex0 != null && b.kind!=="venue")
@@ -1633,8 +1642,13 @@ export class WorldView {
     const kind = b.kind ?? "";
     const isTwister = b.id === "club_neon" || kind === "club" || /titty|twister/i.test(b.name);
     if (kind==="venue") {
-      this.venue=venueInterior(b);
+      const aboard=b.id===DAYDREAM.id;
+      this.venue=aboard?yacht(true):venueInterior(b);
       this.buildingLayer.addChild(this.venue);
+      if(aboard){
+        this.deck.visible=true;
+        this.buildingLayer.addChild(this.deck);
+      }
     }
     else if (snap.mission?.vault) this.vault.setRoom(bounds.x0,bounds.y0,snap.mission.vault);
     else if (snap.mission?.id==="neon_crossfire") {
@@ -2939,6 +2953,9 @@ export class WorldView {
     const guest = u.npcRole==="regular" ? this.twister.guestPose(u.id,this.combat.reduced) : undefined;
     const poseFacing = guest?.facing ?? this.combat.aim(u.id) ?? vis.facing;
     const modelTex = isDancer ? null : modelUnitTexture(modelCrewSkin(u), poseFacing, guest?.phase ?? vis.phase, guest?.dance ?? vis.moving,u.look);
+    const aboard=snap.you.insideBuildingId===DAYDREAM.id;
+    const performer=aboard && isDancer;
+    const pulse=this.deck.beat;
     let tex = modelTex ?? unitTexture({
       id: u.id,
       name: u.name,
@@ -2946,7 +2963,7 @@ export class WorldView {
       isNpc,
       npcRole: u.npcRole,
       dancerKey: u.dancerKey,
-      revealStage: u.revealStage,
+      revealStage: performer ? this.deck.pose(u.dancerKey!) : u.revealStage,
     });
     const dancing=!!u.dancerKey && !this.combat.reduced && !!snap.you.clubTrack;
     if (tex && dancing) tex=this.show.pose(u.dancerKey!,u.revealStage??0,tex,this.twister.beat);
@@ -2964,7 +2981,7 @@ export class WorldView {
       if (spr.texture !== tex) spr.texture = tex;
       spr.anchor.set(0.5, modelTex ? MODEL_UNIT_ANCHOR_Y : 0.98);
       const targetH = modelTex ? (snap.shootout || this.crossing.layer.visible ? 94 : MODEL_UNIT_SPRITE_H)
-        : dancing ? 93 : isDancer ? DANCER_SPRITE_H + (u.revealStage===2 ? 7 : 0) : UNIT_SPRITE_H;
+        : performer ? 96 : dancing ? 93 : isDancer ? DANCER_SPRITE_H + (u.revealStage===2 ? 7 : 0) : UNIT_SPRITE_H;
       const scale = targetH / Math.max(1, tex.height);
       const sxMul = isDancer ? 1 : walk.scaleX;
       const syMul = isDancer ? 1 : walk.scaleY;
@@ -2988,6 +3005,15 @@ export class WorldView {
         spr.y+=guest.y;
         spr.rotation=guest.rotation;
         spr.tint=hover ? 0xffffff : guest.tint;
+      }
+      if(aboard && !this.combat.reduced && !vis.moving && !u.incapacitated){
+        if(performer) spr.scale.x=Math.abs(spr.scale.x);
+        else if(mine){
+          const t=pulse*Math.PI+u.id.length;
+          spr.rotation=.058*Math.sin(t);
+          spr.y-=Math.max(0,Math.sin(t*2))*2.6;
+          spr.scale.y*=1-.04*Math.cos(t*2);
+        }
       }
       this.combat.react(spr, u.id);
       if (u.burning) this.combat.scorch(u.id, spr);
@@ -3472,6 +3498,7 @@ export class WorldView {
   }
 
   pickStation(clientX:number, clientY:number) {
+    if(this.lastSnap?.you.insideBuildingId===DAYDREAM.id)return;
     if(this.venue){
       const point=this.screenToWorld(clientX,clientY);
       const {sx,sy}=worldToScreen(point.x-VENUE_ROOM.x,point.y-VENUE_ROOM.y);
@@ -3495,7 +3522,7 @@ export class WorldView {
     const w = this.screenToWorld(clientX, clientY);
     let best: UnitPublic | null = null;
     let bestD = radius;
-    if (snap.you.clubTrack) {
+    if (snap.you.clubTrack || snap.you.insideBuildingId===DAYDREAM.id) {
       const point=worldToScreen(w.x,w.y);
       const contact=this.floorContact(snap,point.sx,point.sy);
       if (contact) return contact;
@@ -3544,6 +3571,9 @@ export class WorldView {
       return null;
     }
 
+    const pier=worldToScreen(w.x-DAYDREAM.doorX-.5,w.y-DAYDREAM.doorY-.5);
+    if(Math.abs(pier.sx)<=44 && Math.abs(pier.sy+28)<=23)
+      return snap.buildings.find(b=>b.id===DAYDREAM.id)??null;
     const shop=this.storefronts.frontDoor(w.x,w.y);
     if(shop)return snap.buildings.find(b=>b.id===shop)??null;
     let best: BuildingPublic | null = null;

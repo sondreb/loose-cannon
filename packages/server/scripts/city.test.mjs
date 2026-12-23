@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  DISTRICTS, QUAY_X, SAFE_Y_MAX, TICK_HZ, CITY_BLOCKS, VENUES, VENUE_SEARCH,
+  DAYDREAM, DECK_ACTS, DISTRICTS, QUAY_X, SAFE_Y_MAX, TICK_HZ, CITY_BLOCKS, VENUES, VENUE_SEARCH,
   crewTravelSpeed, districtAt, moveSpeedTilesPerSec, nearestWalkableTile,
 } from "@loose-cannon/shared";
 import { GameWorld } from "../src/game.ts";
@@ -26,7 +26,20 @@ test("every safe street building has a walkable entrance and a working return do
     send({type:"intent.interact"});
     assert.equal(posse.insideBuildingId,b.id,b.name);
     assert.ok(world.unitInSafeZone(boss));
-    if(b.kind==="venue"){
+    if(b.id===DAYDREAM.id){
+      const cash=posse.cash;
+      for(const a of DECK_ACTS){
+        const act=world.units.get("deck_"+a.key);
+        walk("intent.move",act.x,act.y+1);
+        send({type:"intent.interact",targetUnitId:act.id});
+        assert.equal(posse.dialogue?.text,a.intro);
+        send({type:"dialogue.choice",choiceId:"tip_dancer"});
+        assert.equal(posse.cash,cash);
+        send({type:"dialogue.choice",choiceId:"deck_story"});
+        assert.equal(posse.dialogue?.text,a.story);
+        send({type:"dialogue.close"});
+      }
+    } else if(b.kind==="venue"){
       const clerk=world.units.get("clerk_"+b.id);
       walk("intent.move",clerk.x,clerk.y+1);
       send({type:"intent.interact",targetUnitId:clerk.id});

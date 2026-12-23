@@ -1,7 +1,13 @@
 # Implementation Status
 
-Last updated: 2026-12-23 (Safe-zone storefronts)
+Last updated: 2026-12-23 (Daydream Yacht)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Daydream Yacht (2026-12-23)
+
+- MAP → Daydream Yacht on the harbour's north pier. Board at (165, 23) for a free, combat-free sunset party. All 15 safe-zone destinations have working doors and return routes.
+- Marina Cruz, Rio Valentine and Pearl West share their stories. Their illustrated steps, stage lights and idle crew follow an original 120 BPM track. Music settings and reduced motion are respected. The boat stays moored.
+- Build, 75 contracts, smoke, audio checks and desktop and emulated phone boarding passed. Next check the gangway and dancer targets on a physical phone.
 
 ## Safe-zone storefronts (2026-12-23)
 

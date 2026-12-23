@@ -2,7 +2,7 @@
  * Combat-scene style pixel sprites (Grok Imagine) for units & street props.
  * Magenta-keyed PNGs under /art/sprites/.
  */
-import { DANCERS } from "@loose-cannon/shared";
+import { DANCERS, DECK_ACTS } from "@loose-cannon/shared";
 import { Assets, Texture } from "pixi.js";
 
 const GOON_M = [
@@ -27,7 +27,7 @@ const PROP_TEX: Record<string, string> = {
   hydrant: "/art/sprites/prop-cone.png",
 };
 
-const DANCER_KEYS = DANCERS.map(d=>d.key);
+const DANCER_KEYS = [...DANCERS,...DECK_ACTS].map(d=>d.key);
 const DANCER_STAGES = [0, 1, 2] as const;
 
 const CLUB_PROP_TEX = {

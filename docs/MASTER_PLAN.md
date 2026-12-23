@@ -193,6 +193,8 @@ Full design: [realms.md](./realms.md). Friend groups on one beta/in-memory serve
 
 - [x] Open every safe-zone storefront with walkable rooms, clerks, services and a five-stop investigation.
 
+- [x] Board Daydream Yacht at the north pier for a free sunset party with original music, lights and a three-woman floor show.
+
 ### M8 — Explicitly deferred (do not start unless user asks)
 
 - [ ] Postgres / durable accounts
