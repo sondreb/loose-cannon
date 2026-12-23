@@ -199,6 +199,8 @@ export interface DialogueState {
   npcName: string;
   text: string;
   choices: DialogueChoice[];
+  /** Only set in this crew's private Last Resort suite. */
+  room12?: boolean;
   /** Offline Grok TTS clip under /voice/{id}.mp3 */
   voiceLineId?: string;
   /** For portrait selection (crew art / gender) */

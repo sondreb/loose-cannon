@@ -67,7 +67,7 @@ export function warmActor(skin: CastSheet) {
   requested.add(skin);
   void Assets.load<Texture>(castAsset(skin, "sprite")).then(atlas => {
     atlas.source.scaleMode = "linear";
-    frames.set(skin, sliceAtlas(atlas, 96, 128, 12));
+    frames.set(skin, sliceAtlas(atlas, atlas.width/12, atlas.height/8, 12));
   }).catch(error => console.warn("Unable to load character", skin, error));
 }
 
@@ -110,7 +110,7 @@ export function syncBossLooks(snap:WorldSnapshot) {
         } else if(wanted.has(key)) {
           const atlas=Texture.from(data.bitmap as ImageBitmap,true);
           atlas.source.scaleMode="linear";
-          readyLooks.set(key,sliceAtlas(atlas,96,128,12));
+          readyLooks.set(key,sliceAtlas(atlas,atlas.width/12,atlas.height/8,12));
         } else data.bitmap.close();
         idleTimer=window.setTimeout(()=>{maker?.terminate(); maker=undefined;},15000);
       };
@@ -128,9 +128,9 @@ export function bossFightSheet(look:BossLook) {
   const sheet=readyLooks.get(key);
   if(!sheet) return;
   const canvas=document.createElement("canvas");
-  canvas.width=1152;
-  canvas.height=128;
-  canvas.getContext("2d")!.drawImage(sheet[0].source.resource,0,384,1152,128,0,0,1152,128);
+  const w=canvas.width=sheet[0].width*12;
+  const h=canvas.height=sheet[0].height;
+  canvas.getContext("2d")!.drawImage(sheet[0].source.resource,0,h*3,w,h,0,0,w,h);
   fightRow={key,url:canvas.toDataURL()};
   return fightRow.url;
 }

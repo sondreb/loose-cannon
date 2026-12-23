@@ -60,6 +60,7 @@ export async function loadGameSprites(): Promise<void> {
     for (const s of DANCER_STAGES) dancerUrls.push(dancerUrl(k, s));
   }
   const urls = [
+    "/art/marlowe.webp",
     ...GOON_M,
     ...GOON_F,
     NPC_TEX.bartender,
@@ -97,6 +98,7 @@ export function unitTexture(opts: {
   if (!ready) return null;
   if (opts.isNpc) {
     const role = (opts.npcRole ?? "").toLowerCase();
+    if(role==="companion")return cache.get("/art/marlowe.webp")??null;
     if (role === "dancer" || opts.dancerKey) {
       const key = opts.dancerKey ?? "a";
       const stage = opts.revealStage ?? 0;

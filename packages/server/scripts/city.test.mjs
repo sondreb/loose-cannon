@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  DAYDREAM, DECK_ACTS, DISTRICTS, QUAY_X, SAFE_Y_MAX, TICK_HZ, CITY_BLOCKS, VENUES, VENUE_SEARCH,
+  MARLOWE, DAYDREAM, DECK_ACTS, DISTRICTS, QUAY_X, SAFE_Y_MAX, TICK_HZ, CITY_BLOCKS, VENUES, VENUE_SEARCH,
   crewTravelSpeed, districtAt, moveSpeedTilesPerSec, nearestWalkableTile,
 } from "@loose-cannon/shared";
 import { GameWorld } from "../src/game.ts";
@@ -55,6 +55,42 @@ test("every safe street building has a walkable entrance and a working return do
     assert.equal(posse.insideBuildingId,null,b.name);
     assert.ok(Math.hypot(boss.x-b.exteriorSpawnX,boss.y-b.exteriorSpawnY)<1);
   }
+});
+
+test("Last Resort checks the offer, proximity and funds, then isolates the suite and charges once",()=>{
+  const {world,boss,posse,send}=player();
+  const stranger=world.join("Clive",{characterId:null,send(){}});
+  const other=world.posses.get(stranger.posseId);
+  const lobby=()=>world.buildSnapshot(world.sessions.get(stranger.characterId));
+  const guest=world.units.get(MARLOWE.id);
+  const talk=()=>send({type:"intent.interact",targetUnitId:guest.id});
+  const hire=()=>send({type:"dialogue.choice",choiceId:"hire"});
+  world.enterBuilding(other,MARLOWE.hotel);
+  world.enterBuilding(posse,MARLOWE.hotel);
+  const approach=()=>Object.assign(boss,{x:guest.x-1,y:guest.y});
+  const cash=posse.cash;
+  hire();
+  assert.equal(posse.cash,cash);
+  approach();talk();
+  boss.x-=5;hire();
+  assert.equal(posse.cash,cash);
+  approach();
+  posse.cash=MARLOWE.price-1;hire();
+  assert.equal(posse.cash,MARLOWE.price-1);
+  assert.equal(posse.insideBuildingId,MARLOWE.hotel);
+  send({type:"dialogue.close"});
+  posse.cash=cash;talk();
+  send({type:"dialogue.choice",choiceId:"about"});
+  hire();hire();talk();
+  assert.equal(posse.cash,cash-MARLOWE.price);
+  assert.ok(posse.dialogue.room12);
+  assert.ok(world.unitInSafeZone(boss));
+  assert.ok(!lobby().units.some(u=>u.posseId===posse.id));
+  assert.equal(lobby().dialogue,null);
+  send({type:"dialogue.close"});
+  assert.equal(posse.insideBuildingId,MARLOWE.hotel);
+  assert.equal(posse.dialogue,null);
+  assert.ok(lobby().units.some(u=>u.id===boss.id));
 });
 
 test("City Hall pays once, choices respect distance, and the five businesses deliver their services",t=>{

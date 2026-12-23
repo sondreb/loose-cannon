@@ -77,7 +77,10 @@ function faceMap(profile,image) {
       const q=Math.sin(Math.min(Math.abs(a),Math.PI/2));
       const extent=(sign>0?right-centre:centre-left);
       // Keep both pupils and the centre line fixed, even in three-quarter views.
-      const half=span*.5*taper;
+      // The mouth in the two bob portraits is foreshortened. Reserve
+      // more surface for it without moving the eyes or the chin.
+      const lipScale=profile.cut==="bob" ? 1-.30*bell(0,t-.218,1,.078) : 1;
+      const half=span*.5*taper*lipScale;
       const across=sign===far;
       const wing=across ? span*.96*taper : Math.min(span*1.03*taper,extent);
       const dx=q<.412?half*q/.412:half+(Math.max(half,wing)-half)*(q-.412)/.588;
@@ -115,7 +118,7 @@ export function sculptFace(profile,image){
   const radius=.161*breadth;
   const contour=[[0,.32,.075],[.045,.54,.063],[.14,.75,.033],[.24,.86,.019],
     [.39,.987,.003],[.56,1,0],[.73,.974,-.012],[.85,.88,-.019],[.94,.65,-.021],[.984,.36,-.018],[1,.01,-.018]];
-  const geometry=new T.PlaneGeometry(1,1,76,52);
+  const geometry=new T.PlaneGeometry(1,1,108,72);
   const {position,uv}=geometry.attributes;
   for(let i=0;i<position.count;i++){
     const a=position.getX(i)*2*Math.PI,t=position.getY(i)+.5;

@@ -25,6 +25,8 @@ for(const [name,spec]of Object.entries({...manifest.specs,...cast})) {
   if(spec.frames>1)assert.deepEqual(model.animations.map(a=>a.name),['Street walk','Armed idle']);
   if(spec.portrait) {
     assert.ok((await readFile(new URL(spec.portrait,base))).length>0);
+    assert.equal(spec.w,144);
+    assert.equal(spec.h,192);
     const heads=model.nodes.filter(node=>node.name==="portrait");
     assert.equal(heads.length,1,`${name}: one face`);
     const face=model.meshes[heads[0].mesh].primitives[0];
@@ -54,7 +56,7 @@ for (const id of ["pistol","uzi","tommy","pipe","switchblade","shotgun","minigun
   const sheet=await readFile(new URL(`sprites/models/weapon-${id}.webp`,base));
   assert.equal(sheet.toString("ascii",8,16),"WEBPVP8X");
   assert.ok(sheet[20]&16,`${id}: transparent overlay`);
-  assert.equal(sheet.readUIntLE(24,3)+1,96*12,`${id}: atlas columns`);
-  assert.equal(sheet.readUIntLE(27,3)+1,128*8,`${id}: atlas directions`);
+  assert.equal(sheet.readUIntLE(24,3)+1,144*12,`${id}: atlas columns`);
+  assert.equal(sheet.readUIntLE(27,3)+1,192*8,`${id}: atlas directions`);
 }
 console.log('MODEL_ASSETS_OK');

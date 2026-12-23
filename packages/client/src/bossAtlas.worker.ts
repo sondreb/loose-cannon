@@ -4,7 +4,7 @@ import * as T from "three";
 import type { BossLook } from "@loose-cannon/shared";
 import { loadActor, fitActor, disposeObject } from "./tailor";
 
-const w=96,h=128,view=2.7;
+const w=144,h=192,view=2.7;
 const surface=new OffscreenCanvas(w*12,h*8);
 const renderer=new T.WebGLRenderer({canvas:surface,alpha:true,antialias:true});
 renderer.toneMapping=T.ACESFilmicToneMapping;

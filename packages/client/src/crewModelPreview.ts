@@ -69,6 +69,39 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
   for (const button of [idle, walk, framing, zoomOut, zoomIn, reset]) button.disabled = true;
   panel.append(top, viewport, controls);
   host.append(panel);
+  // Keep the original camera, animation mixer and WebGL context on expansion.
+  const theater=document.createElement("dialog");
+  theater.className="inspection-dialog";
+  theater.setAttribute("aria-label","Inspect crew model");
+  const expand=document.createElement("button");
+  expand.type="button";
+  expand.className="inspection-expand";
+  expand.setAttribute("aria-expanded","false");
+  expand.title="Expand model";
+  expand.setAttribute("aria-label",expand.title);
+  expand.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>';
+  panel.append(expand);
+  const collapse=()=>{
+    if(!theater.open)return;
+    theater.close();
+    host.append(panel);
+    theater.remove();
+    expand.setAttribute("aria-expanded","false");
+    expand.setAttribute("aria-label",expand.title="Expand model");
+    expand.focus({preventScroll:true});
+  };
+  expand.addEventListener("click",()=>{
+    if(theater.open)return collapse();
+    host.append(theater);
+    theater.append(panel);
+    expand.setAttribute("aria-expanded","true");
+    expand.setAttribute("aria-label",expand.title="Shrink model");
+    theater.showModal();
+    viewport.focus({preventScroll:true});
+  });
+  theater.addEventListener("cancel",e=>{e.preventDefault();collapse();});
+  theater.addEventListener("click",e=>{if(e.target===theater)collapse();});
+  theater.addEventListener("keydown",e=>e.stopPropagation());
 
   let disposed = false;
   let cleanup = (): void => {};
@@ -103,6 +136,8 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
       controller.abort();
       cleanup();
       cleanup = () => {};
+      theater.close();
+      theater.remove();
       panel.remove();
     },
   };
@@ -112,7 +147,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
   void Promise.all([import("three"), import("./tailor"), import("./weaponModels")]).then(async ([THREE, { loadActor, fitActor, disposeObject }, { weaponModel }]) => {
     if (disposed) return;
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "low-power" });
-    renderer.setPixelRatio(Math.min(2, Math.max(1.5, window.devicePixelRatio || 1)));
+    renderer.setPixelRatio(Math.min(2.5, Math.max(2, window.devicePixelRatio || 1)));
     renderer.setClearColor(0, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -128,9 +163,9 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     const key = new THREE.DirectionalLight(0xffe5c8, 3.4);
     key.position.set(-3, 6, 5);
     key.castShadow = true;
-    key.shadow.mapSize.set(512, 512);
+    key.shadow.mapSize.set(1024, 1024);
     Object.assign(key.shadow.camera, { left: -2, right: 2, top: 3, bottom: -1, near: .1, far: 15 });
-    key.shadow.normalBias = .018;
+    key.shadow.normalBias = .009;
     scene.add(key);
     const rim = new THREE.DirectionalLight(0x77d6ed, 2.8);
     rim.position.set(4, 3, -3);

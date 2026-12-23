@@ -53,6 +53,12 @@ export function fitActor(root:Group,look:BossLook) {
   torso.userData.width ??= torso.scale.x;
   const width=look.build==="Classic" ? torso.userData.width : shoulders;
   torso.scale.set(width,1,waist);
+  const hips=body.getObjectByName("hips");
+  if(hips){
+    hips.userData.rest ??= hips.scale.clone();
+    hips.scale.copy(hips.userData.rest).multiplyScalar(waist);
+    hips.scale.y=hips.userData.rest.y;
+  }
   for (const side of [-1,1]) {
     const suffix=side<0?"L":"R";
     const arm=body.getObjectByName("arm"+suffix)!;

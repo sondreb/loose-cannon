@@ -2952,7 +2952,8 @@ export class WorldView {
     // ——— Painted combat-scene sprite when available ———
     const guest = u.npcRole==="regular" ? this.twister.guestPose(u.id,this.combat.reduced) : undefined;
     const poseFacing = guest?.facing ?? this.combat.aim(u.id) ?? vis.facing;
-    const modelTex = isDancer ? null : modelUnitTexture(modelCrewSkin(u), poseFacing, guest?.phase ?? vis.phase, guest?.dance ?? vis.moving,u.look);
+    const companion=u.npcRole==="companion";
+    const modelTex = isDancer || companion ? null : modelUnitTexture(modelCrewSkin(u), poseFacing, guest?.phase ?? vis.phase, guest?.dance ?? vis.moving,u.look);
     const aboard=snap.you.insideBuildingId===DAYDREAM.id;
     const performer=aboard && isDancer;
     const pulse=this.deck.beat;
@@ -2981,7 +2982,7 @@ export class WorldView {
       if (spr.texture !== tex) spr.texture = tex;
       spr.anchor.set(0.5, modelTex ? MODEL_UNIT_ANCHOR_Y : 0.98);
       const targetH = modelTex ? (snap.shootout || this.crossing.layer.visible ? 94 : MODEL_UNIT_SPRITE_H)
-        : performer ? 96 : dancing ? 93 : isDancer ? DANCER_SPRITE_H + (u.revealStage===2 ? 7 : 0) : UNIT_SPRITE_H;
+        : companion ? 71 : performer ? 96 : dancing ? 93 : isDancer ? DANCER_SPRITE_H + (u.revealStage===2 ? 7 : 0) : UNIT_SPRITE_H;
       const scale = targetH / Math.max(1, tex.height);
       const sxMul = isDancer ? 1 : walk.scaleX;
       const syMul = isDancer ? 1 : walk.scaleY;
@@ -3000,6 +3001,11 @@ export class WorldView {
       else if (isNpc) spr.tint = mulTint(0xe8f4ff, lightTint);
       else if (posse?.hostile) spr.tint = mulTint(0xffd0d0, lightTint);
       else spr.tint = mulTint(0xffffff, lightTint);
+      if(companion){
+        spr.scale.x=Math.abs(spr.scale.x);
+        spr.tint=0xffffff;
+        if(!this.combat.reduced)spr.rotation=.02*Math.sin(this.time*1.65);
+      }
       if (guest) {
         spr.x+=guest.x;
         spr.y+=guest.y;
@@ -3490,8 +3496,9 @@ export class WorldView {
       if (!u.alive || u.kind!=="npc" || u.dancerKey) continue;
       const sprite=this.unitSprites.get(u.id);
       if (!sprite?.visible) continue;
+      const companion=u.npcRole==="companion";
       const d=Math.hypot((sx-sprite.x)/Math.max(17,15/this.zoom),
-        (sy-sprite.y+23)/Math.max(28,17/this.zoom));
+        (sy-sprite.y+(companion?34:23))/Math.max(companion?38:28,17/this.zoom));
       if (d<score) { score=d; contact=u.id; }
     }
     return contact;
@@ -3522,7 +3529,7 @@ export class WorldView {
     const w = this.screenToWorld(clientX, clientY);
     let best: UnitPublic | null = null;
     let bestD = radius;
-    if (snap.you.clubTrack || snap.you.insideBuildingId===DAYDREAM.id) {
+    if (snap.you.clubTrack || snap.you.insideBuildingId===DAYDREAM.id || this.venue) {
       const point=worldToScreen(w.x,w.y);
       const contact=this.floorContact(snap,point.sx,point.sy);
       if (contact) return contact;

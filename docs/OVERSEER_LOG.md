@@ -835,3 +835,7 @@ Applied continuous street materials and framed architectural panels. Build, 56 c
 ### 2026-12-23 — Daydream Yacht
 
 - Added Daydream Yacht at the north harbour with three adult performers, sunset deck art and an original 32-bar track. Verified service isolation, safe return, playback, dialogue and exit with server, desktop and emulated touch tests.
+
+### 2026-12-23 — Crew detail, glass controls and Room 12
+
+- Sculpted and rebuilt 24 models, the wardrobe, actor and weapon atlases and 20 burn sequences. Added expandable inspection, adjustable glass, and Marlowe’s private hotel scene. Checked entry, payments, isolation and return, plus the crew viewer and settings on desktop and phone viewports.

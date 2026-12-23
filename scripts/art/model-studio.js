@@ -375,7 +375,7 @@ async function bake(name,asset,cast=false,attachment=false) {
   const grip=root.getObjectByName("sidearm");
   if (grip) grip.visible=attachment;
   const sheet=document.createElement('canvas');sheet.width=spec.w*spec.frames;sheet.height=spec.h*8;const ctx=sheet.getContext('2d');
-  const scale=cast?2:1;
+  const scale=cast?1.5:1;
   renderer.setSize(spec.w*scale,spec.h*scale);scene.add(root);
   const support=grip && root.getObjectByName("armL");
   const elbow=grip && root.getObjectByName("elbowL");
@@ -431,7 +431,7 @@ async function generateCast(proof) {
   for(const [i,profile] of profiles.entries()) {
     const name=profile.name;
     const asset=await createActor(profile);
-    portraits[name]=specs[name]={w:96,h:128,view:2.7,anchor:.86,display:78,frames:12,portrait:profile.portrait};
+    portraits[name]=specs[name]={w:144,h:192,view:2.7,anchor:.86,display:78,frames:12,portrait:profile.portrait};
     if(!proof)await bake(name,asset,true);
     const x=(i%4)*360,y=Math.floor(i/4)*322;
     const img=asset.image;

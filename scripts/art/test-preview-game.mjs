@@ -32,6 +32,22 @@ try {
   assert.equal(await walking.getAttribute('aria-pressed'),'true','Snapshot updates preserve selected animation');
   await mkdir('playtest-out',{recursive:true});
   await page.screenshot({path:'playtest-out/crew-editor-3d-desktop.png'});
+  async function inspect(device) {
+    const panel=page.locator(".inspection-dialog[open]");
+    await page.getByRole("button",{name:"Expand model"}).click();
+    await panel.waitFor();
+    await page.waitForTimeout(650);
+    assert.ok((await panel.boundingBox()).height>500);
+    assert.ok(await canvas.evaluate(c=>c.height>900));
+    await page.screenshot({path:"playtest-out/inspection-"+device+".png"});
+    if(device==="mobile") await page.getByRole("button",{name:"Shrink model"}).click();
+    else await page.keyboard.press("Escape");
+    await panel.waitFor({state:"detached"});
+    assert.equal(await canvas.count(),1);
+  }
+  await inspect("desktop");
+  assert.ok(await page.evaluate(()=>window.previewCanvasId===document.querySelector('.crew-model-preview canvas')));
+  assert.equal(await walking.getAttribute("aria-pressed"),"true");
   await page.locator('#crewEditorClose').click();
   assert.equal(await canvas.count(),0,'Editor close releases its canvas');
   await page.locator('#openFullEditor').click();
@@ -40,6 +56,7 @@ try {
   await page.setViewportSize({width:390,height:844});
   await page.waitForTimeout(200);
   await page.screenshot({path:'playtest-out/crew-editor-3d-mobile.png'});
+  await inspect("mobile");
   const mobileBounds=await page.locator('.crew-model-preview').boundingBox();
   assert.ok(mobileBounds.x>=0&&mobileBounds.x+mobileBounds.width<=390,'Preview fits mobile viewport');
   await page.locator('#crewEditorClose').click();

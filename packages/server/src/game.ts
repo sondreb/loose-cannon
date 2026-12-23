@@ -1,7 +1,7 @@
 import { counter, investigate, serve, type Customer } from "./venues.js";
 import { conversation, exchange, highLow, guestHistory, jukebox, ROUND_COST, SIGNING_FEE, type ClubPlayer } from "./club.js";
 import {
-  DAYDREAM, DECK_ACTS, VENUES, VENUE_SEARCH, parseLook, CLUB_STATIONS, CLUB_TRACKS, DANCERS, REGULARS, type ClubTrack, type Regular,
+  MARLOWE, DAYDREAM, DECK_ACTS, VENUES, VENUE_SEARCH, parseLook, CLUB_STATIONS, CLUB_TRACKS, DANCERS, REGULARS, type ClubTrack, type Regular,
   ARMORS,
   CHAT_RANGE,
   COMBAT,
@@ -544,7 +544,7 @@ export class GameWorld {
   chat: ChatLine[] = [];
   chatSeq = 0;
   private uid = 0;
-  mapRevision = 10;
+  mapRevision = 11;
   /** Prop interaction cooldowns: propId -> tick available */
   propReadyAt = new Map<string, number>();
   /** Rooms share coordinates. Keep gunfire, sounds and damage numbers in their own layer. */
@@ -634,7 +634,7 @@ export class GameWorld {
       const guest = n.role==="regular" ? REGULARS.find(r=>r.id===unitId) : undefined;
       const street = n.role === "thug";
       const gender: Gender = guest ? (guest.portrait.startsWith("goon-f") ? "female" : "male") :
-        n.role === "dancer" || femaleNpc
+        n.role === "dancer" || n.role==="companion" || femaleNpc
           ? "female"
           : street
             ? Math.random() < 0.4
@@ -1083,6 +1083,15 @@ export class GameWorld {
     const session = this.sessions.get(characterId);
     const posse = session ? this.posses.get(session.posseId) : null;
     if (!session || !posse) return;
+
+    // Room 12 is private to the booking crew. Repeated hires, movement
+    // and queued interactions cannot escape the scene or bill a second time.
+    if(posse.insideBuildingId==="suite_"+posse.id){
+      if(msg.type==="dialogue.close" || msg.type==="intent.exit" ||
+          (msg.type==="dialogue.choice" && msg.choiceId==="bye"))
+        this.enterBuilding(posse,MARLOWE.hotel);
+      return;
+    }
 
     if (posse.shootout && (msg.type === "intent.interact" || msg.type === "intent.exit" ||
         msg.type === "party.invite" || msg.type === "party.accept")) {
@@ -1992,6 +2001,7 @@ export class GameWorld {
   /** Real map building, or template for a private mission layer (`mi_*`). */
   private resolveBuildingDef(id: string | null | undefined): (typeof this.map.buildings)[number] | null {
     if (!id) return null;
+    if(id.startsWith("suite_"))return this.map.buildings.find(b=>b.id===MARLOWE.hotel)??null;
     const real = this.map.buildings.find((b) => b.id === id);
     if (real) return real;
     if (id.startsWith("mi_")) {
@@ -4977,6 +4987,14 @@ export class GameWorld {
         ],
       };
     }
+    if (role==="companion") return {
+      npcId:npc.id,npcName:npc.name,gender:"female",
+      text:"I’m Marlowe. I work the late shift. Room twelve has a view, a lock and a very discreet night clerk. Interested?",
+      choices:[
+        {id:"about",label:"What’s the story with room twelve?",tone:"smooth"},
+        {id:"hire",label:"Hire Marlowe · Private room · $"+MARLOWE.price,tone:"business"},
+      ],
+    };
     if (role === "dancer") {
       const act=DECK_ACTS.find(a=>a.key===npc.dancerKey);
       if(act) return {
@@ -5154,6 +5172,30 @@ export class GameWorld {
       return;
     }
 
+    if(d.npcId===MARLOWE.id){
+      const boss=this.leader(posse);
+      if(!npc?.alive || npc.npcRole!=="companion" || !boss?.alive || boss.incapacitated ||
+          posse.insideBuildingId!==MARLOWE.hotel || npc.buildingId!==MARLOWE.hotel ||
+          dist(boss.x,boss.y,npc.x,npc.y)>INTERACT_RANGE+.55 || !d.choices.some(c=>c.id===choiceId))return;
+      if(choiceId==="about"){
+        d.text="Used to sing in the lounge. Now I keep my own hours. The walls are thin, but we’ve got the only room with a record player.";
+        d.choices=d.choices.filter(c=>c.id!=="about");
+        return;
+      }
+      if(choiceId!=="hire")return;
+      if(posse.cash<MARLOWE.price){
+        d.text="You’re short. Keep your cab fare, sweetheart.";
+        d.choices=[];
+        return;
+      }
+      this.cmdStop(posse);
+      this.enterBuilding(posse,"suite_"+posse.id);
+      if(!posse.insideBuildingId?.startsWith("suite_"))return;
+      posse.cash-=MARLOWE.price;
+      posse.dialogue={npcId:MARLOWE.id,npcName:"Room 12",room12:true,choices:[],
+        text:"Last Resort · Private suite"};
+      return;
+    }
     if(d.npcId===VENUE_SEARCH.id){
       const venue=VENUES.find(v=>v.id===posse.insideBuildingId);
       const leader=this.leader(posse);
@@ -8327,11 +8369,14 @@ export class GameWorld {
       buildings: (() => {
         const list = this.map.buildings.map((b) => this.buildingPublicFromDef(b));
         // Private mission layer: clone warehouse (etc.) under mi_* id so client renders interior
-        if (posse.insideBuildingId?.startsWith("mi_")) {
+        if (posse.insideBuildingId?.startsWith("mi_") || posse.insideBuildingId?.startsWith("suite_")) {
           const tmpl = this.resolveBuildingDef(posse.insideBuildingId);
           if (tmpl) {
             const room = this.buildingPublicFromDef(tmpl, posse.insideBuildingId);
-            if (posse.shootout) {
+            if(posse.dialogue?.room12){
+              room.name="Last Resort · Room 12";
+              room.blurb="Do not disturb";
+            } else if (posse.shootout) {
               room.name = "REX · Double Feature";
               room.blurb = "Private screening. Phones off. Safeties off.";
             }

@@ -52,7 +52,8 @@ try {
    ? [[211,398],[241,386],[107,361],[107,464]]
    : [[656,376],[851,373],[513,311],[513,570]];
   const tap = ([x,y]) => mobile ? page.touchscreen.tap(x,y) : page.mouse.click(x,y);
-  const id=process.env.VENUE??"laundry";
+  const suite=process.argv.includes("--suite");
+  const id=suite?"last_resort":process.env.VENUE??"laundry";
   const b=await page.evaluate(id=>window.frame.buildings.find(b=>b.id===id),id);
   await click("#minimap");await click('[data-stop="'+id+'"]');await click("#cityMapGo");
   await page.waitForFunction(b=>window.frame.units.some(u=>u.isPlayerLeader&&u.posseId===window.frame.you.posseId&&Math.hypot(u.x-b.doorX-.5,u.y-b.doorY-.5)<1.8),b,{timeout:65000});
@@ -62,6 +63,27 @@ try {
   await page.waitForFunction(id=>window.frame.you.insideBuildingId===id,id,{timeout:8000});
   await page.waitForTimeout(850);
   await shot(id+"-room");
+  if(suite){
+    const cash=await page.evaluate(()=>window.frame.you.cash);
+    await tap(mobile?[234,435]:[834,497]);
+    await click('[data-choice="about"]');
+    await shot("marlowe");
+    await click('[data-choice="hire"]');
+    await page.locator("#suiteScene").waitFor({timeout:7000});
+    await page.waitForFunction(()=>window.frame.you.insideBuildingId?.startsWith("suite_"));
+    assert.equal(await page.evaluate(()=>window.frame.you.cash),cash-150);
+    await page.waitForTimeout(1850);
+    await shot("suite");
+    if(!mobile){
+      await page.waitForTimeout(2250);
+      await shot("suite-privacy");
+      await page.waitForTimeout(4900);
+      await shot("suite-morning");
+    }
+    await click("#dlgClose");
+    await page.waitForFunction(()=>window.frame.you.insideBuildingId==="last_resort");
+    await page.locator("#suiteScene").waitFor({state:"detached"});
+  }
   if(id==="daydream"){
     await page.waitForFunction(()=>window.boatMusic?.currentTime>0.5 && !window.boatMusic.paused,null,{timeout:7000});
     await tap(mobile?[234,360]:[834,308]);

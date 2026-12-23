@@ -1,7 +1,14 @@
 # Implementation Status
 
-Last updated: 2026-12-23 (Daydream Yacht)
+Last updated: 2026-12-23 (Crew detail, glass controls and Room 12)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Crew detail, glass controls and Room 12 (2026-12-23)
+
+- All 24 character models have denser face and body geometry, refined proportions and boots, with individually fitted tops, fuller busts and tapered legs on the female rigs. Street art and custom boss rendering now use 144 × 192 frames (2.25× the pixels), including matching weapon overlays. Expand crew inspection to orbit and zoom the live model.
+- Glass panels use a layered tint and directional highlights. Settings → Display adjusts transparency from 10–65% (45% default), with solid and system accessibility overrides.
+- Last Resort → Marlowe Vale (35) offers a $150 private booking. The server checks the price, proximity and offer, then isolates the crew in Room 12. A skippable, censored nine-second scene returns to the lobby via the button or Escape. Reduced motion uses a still.
+- Model validation, 76 contracts, smoke, cast matching, editor expansion, style persistence and desktop and emulated phone hotel runs passed. Next check GPU memory use during long play sessions on physical phones.
 
 ## Daydream Yacht (2026-12-23)
 

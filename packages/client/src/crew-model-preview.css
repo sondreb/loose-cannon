@@ -100,3 +100,37 @@
   #crewEditorModel .crew-model-preview__controls { border:0; display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:5px; }
   #crewEditorModel .crew-model-preview__controls button { height:44px; font-weight:700; }
 }
+
+#crewEditorModel .crew-model-preview { position:relative; }
+.inspection-expand {
+  position:absolute; z-index:2; right:8px; top:30px;
+  display:grid; place-items:center; padding:0; width:36px; height:36px;
+  border:1px solid #cceff447; border-radius:9px; background:#101922b0; color:#d4f2ef;
+}
+.inspection-expand:hover { background:#284a4e; color:white; }
+.inspection-expand[aria-expanded=true] svg { display:none; }
+.inspection-expand[aria-expanded=true]::after { content:"×"; font:400 26px system-ui; }
+.inspection-dialog {
+  margin:auto; padding:0; border:none; border-radius:15px;
+  width:min(780px,96vw); height:min(840px,92dvh); color:white; background:#0f1e29;
+  box-shadow:0 24px 80px #0009;
+}
+.inspection-dialog::backdrop { background:#040711bf; }
+#game #crewEditorModel .inspection-dialog .crew-model-preview {
+  height:100%; display:grid; grid-template-columns:1fr; grid-template-rows:auto minmax(0,1fr) auto;
+  background:radial-gradient(ellipse at 50% 28%,#264b56,#131621 72%);
+}
+#game #crewEditorModel .inspection-dialog .crew-model-preview__header {
+  display:flex; padding:16px 60px 16px 18px; font-size:16px;
+}
+#game #crewEditorModel .inspection-dialog .crew-model-preview__viewport {
+  height:100%; min-height:0;
+}
+#game #crewEditorModel .inspection-dialog .crew-model-preview__controls {
+  display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); padding:8px; gap:5px;
+}
+#game #crewEditorModel .inspection-dialog .crew-model-preview__controls button { min-height:44px; }
+@media (max-width:900px) {
+  #game #crewEditorModel .inspection-expand { width:44px; height:44px; right:109px; top:4px; }
+}
+#game #crewEditorModel .inspection-dialog .inspection-expand { top:5px; right:7px; width:44px; height:44px; }

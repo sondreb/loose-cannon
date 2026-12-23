@@ -87,6 +87,7 @@ export interface WorldMapDef {
       | "regular"
       | "dancer"
       | "smuggler"
+      | "companion"
       | "clerk"
       | "icehand";
     buildingId?: string;
@@ -205,11 +206,12 @@ export const DECK_ACTS = [
     intro:"That bass line? Recorded it in the engine room. You can feel it right through your shoes.",
     story:"I played piano on a cruise ship. The passengers wanted the same song every night. So I stole the piano and got off here." },
 ] as const;
+export const MARLOWE = { id:"marlowe", name:"Marlowe Vale", age:35, price:150, hotel:"last_resort" } as const;
 export const VENUE_SEARCH = { id:"case_search", x:VENUE_ROOM.x+1.6, y:VENUE_ROOM.y+4 };
 export const VENUES = [
   { id:"rex_lobby", sign:"REX", name:"REX Cinema", host:"Matinee Max", accent:0xffad52, blurb:"Box office · Double Feature" },
   { id:"laundry", sign:"CITY LAUNDRY", name:"City Laundry", host:"Ivy Suds", accent:0x64ede3, blurb:"Wash away street heat" },
-  { id:"last_resort", sign:"LAST RESORT", name:"Last Resort", host:"Rocco Nightshift", accent:0xff936f, blurb:"Rent a room · Patch up the crew" },
+  { id:"last_resort", sign:"LAST RESORT", name:"Last Resort", host:"Rocco Nightshift", accent:0xff936f, blurb:"Crew rest · Meet Marlowe by the lounge" },
   { id:"lucky_7", sign:"LUCKY 7", name:"Lucky 7", host:"Cherry Chips", accent:0xff69b0, blurb:"Three reels · $10 a pull" },
   { id:"royal_palms", sign:"ROYAL PALMS", name:"Royal Palms", host:"Jade Keys", accent:0x7cf7b7, blurb:"Concierge · Crash Pad cash transfers" },
 ] as const;
@@ -808,6 +810,7 @@ export function createSkidrowMap(): WorldMapDef {
     respawnPoints,
     props,
     npcSpawns: [
+      {id:MARLOWE.id,name:MARLOWE.name,role:"companion",x:room.x+8.1,y:room.y+4.6,buildingId:MARLOWE.hotel},
       ...DECK_ACTS.map(a=>({id:"deck_"+a.key,name:a.name,dancerKey:a.key,role:"dancer" as const,
         x:room.x+a.x,y:room.y+2,buildingId:DAYDREAM.id})),
       ...VENUES.map(v=>({id:"clerk_"+v.id,name:v.host,x:room.x+5.5,y:room.y+1.65,role:"clerk" as const,buildingId:v.id})),

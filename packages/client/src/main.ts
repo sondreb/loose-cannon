@@ -1,6 +1,6 @@
 import {
   ARMORS,
-  DAYDREAM, DECK_ACTS, CLUB_STATIONS, DANCERS, TWISTER, VENUES, VENUE_SEARCH,
+  MARLOWE, DAYDREAM, DECK_ACTS, CLUB_STATIONS, DANCERS, TWISTER, VENUES, VENUE_SEARCH,
   TICK_HZ,
   RECRUITS,
   TRADES,
@@ -42,6 +42,7 @@ import { statBonus, upgradeTier } from "./avatar.js";
 import "./auto-upgrade.css";
 import { wardrobe } from "./styleCatalog";
 import { createBossStyle, savedLook, storeLook } from "./bossStyle";
+import { renderSuite } from "./suite";
 import { renderEncounter } from "./clubEncounter";
 import { unitFaceUrl } from "./crewPortraits.js";
 import {
@@ -104,15 +105,26 @@ const settingsRenameBtn = $("settingsRenameBtn");
 const solidPanels = $<HTMLInputElement>("solidPanels");
 const solidKey = "lc_solid_panels";
 const reduceGlass = matchMedia("(prefers-reduced-transparency: reduce), (prefers-contrast: more)");
+const glassLevel=$<HTMLInputElement>("glassLevel");
+const glassPercent=$("glassPercent");
+const glassKey="lc_glass_transparency";
 let solidPreference = false;
+try { glassLevel.value=localStorage.getItem(glassKey)??"45"; } catch { /* Session only. */ }
 try { solidPreference = localStorage.getItem(solidKey) === "1"; } catch { /* Private session. */ }
 function updatePanels(): void {
   solidPanels.disabled = reduceGlass.matches;
   solidPanels.checked = reduceGlass.matches || solidPreference;
   document.documentElement.classList.toggle("solid-panels", solidPanels.checked);
+  glassLevel.disabled=solidPanels.checked;
+  glassPercent.textContent=(solidPanels.checked?"0":glassLevel.value)+"%";
+  document.documentElement.style.setProperty("--glass-opacity",String(1-glassLevel.valueAsNumber/100));
 }
 updatePanels();
 reduceGlass.addEventListener("change", updatePanels);
+glassLevel.addEventListener("input",updatePanels);
+glassLevel.addEventListener("change",()=>{
+  try { localStorage.setItem(glassKey,glassLevel.value); } catch { /* Session only. */ }
+});
 solidPanels.addEventListener("change", () => {
   solidPreference = solidPanels.checked;
   try { localStorage.setItem(solidKey, solidPreference ? "1" : "0"); } catch { /* Keep the session setting. */ }
@@ -198,6 +210,7 @@ function dialoguePortraitUrl(
   gender?: string | null,
   opts?: { dancerKey?: string; revealStage?: number },
 ): string {
+  if(npcId===MARLOWE.id)return "/art/marlowe-profile.webp";
   if (opts?.dancerKey) {
     return dancerProfileUrl(opts.dancerKey, opts.revealStage ?? 0);
   }
@@ -1704,6 +1717,7 @@ let lastDialogueKey = "";
 
 function renderDialogue(): void {
   if (!snap?.dialogue) {
+    if (dialogueModal.classList.contains("in-suite")) renderSuite(dialogueModal,false);
     if (!dialogueModal.classList.contains("hidden")) voice.stop();
     dialogueModal.classList.add("hidden");
     dialogueModal.querySelector(".dialogue-card")?.classList.remove("is-dancer", "has-portrait");
@@ -1717,6 +1731,12 @@ function renderDialogue(): void {
   dialogueModal.classList.remove("hidden");
   if (key === lastDialogueKey) return;
   lastDialogueKey = key;
+  renderSuite(dialogueModal,!!d.room12);
+  if(d.room12){
+    dlgClose.textContent="Return to lobby";
+    dlgClose.focus({preventScroll:true});
+    return;
+  }
 
   if (d.voiceLineId) {
     sfx.unlock();
@@ -1740,16 +1760,17 @@ function renderDialogue(): void {
   card?.classList.toggle("has-portrait",!hidePortrait);
   if (card) renderEncounter(card,d,snap);
   dlgClose.textContent=d.brawl && d.choices.length ? "Back down" : "Walk away";
-  const isDancer = !!d.dancerKey;
+  const marlowe=d.npcId===MARLOWE.id;
+  const isDancer = !!d.dancerKey || marlowe;
   card?.classList.toggle("is-dancer", isDancer);
   if (isDancer) {
     dlgProfileHeader.classList.remove("hidden");
     dlgProfileMeta.classList.remove("hidden");
     const deck=DECK_ACTS.find(a=>a.key===d.dancerKey);
-    $("dlgProfileVenue").textContent=deck ? DAYDREAM.name : "The Titty Twister";
-    dlgProfileRole.textContent = `Featured talent · ${deck?.age ?? DANCERS.find(a=>a.key===d.dancerKey)?.age ?? ""}`;
+    $("dlgProfileVenue").textContent=marlowe ? "Last Resort" : deck ? DAYDREAM.name : "The Titty Twister";
+    dlgProfileRole.textContent = marlowe ? "Companion · "+MARLOWE.age : `Featured talent · ${deck?.age ?? DANCERS.find(a=>a.key===d.dancerKey)?.age ?? ""}`;
     const st = Math.max(0, Math.min(2, Math.floor(d.revealStage ?? 0)));
-    dlgProfileStage.textContent = deck ? "North pier · Sunset set" : DANCER_STAGE_LABELS[st] ?? DANCER_STAGE_LABELS[0]!;
+    dlgProfileStage.textContent = marlowe ? "Private bookings" : deck ? "North pier · Sunset set" : DANCER_STAGE_LABELS[st] ?? DANCER_STAGE_LABELS[0]!;
   } else {
     dlgProfileHeader.classList.add("hidden");
     dlgProfileMeta.classList.add("hidden");
@@ -1771,7 +1792,7 @@ function renderDialogue(): void {
           : "·"
       : `[${c.tone}]`;
     b.dataset.choice = c.id;
-    b.textContent = station || counter || d.guest ? c.label : isDancer ? `${toneTag} ${c.label}` : `[${c.tone}] ${c.label}`;
+    b.textContent = marlowe || station || counter || d.guest ? c.label : isDancer ? `${toneTag} ${c.label}` : `[${c.tone}] ${c.label}`;
     b.addEventListener("click", (ev) => {
       ev.preventDefault();
       ev.stopPropagation();

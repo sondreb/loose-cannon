@@ -21,15 +21,15 @@ for (const mobile of [false,true]){
     this.addEventListener("message",e=>{
       if(e.data?.error) console.error(e.data.error);
       const bitmap=e.data?.bitmap;
-      if(!bitmap || bitmap.width!==1152) return;
+      if(!bitmap || bitmap.width!==1728 || bitmap.height!==1536) return;
       const c=document.createElement("canvas");
       c.width=bitmap.width;c.height=bitmap.height;
       const ctx=c.getContext("2d");ctx.drawImage(bitmap,0,0);
       const pixels=ctx.getImageData(0,0,c.width,c.height).data;
       window.framesReady=Array.from({length:96},(_,i)=>{
         let count=0;
-        for(let y=0;y<128;y++)for(let x=0;x<96;x++){
-          const p=4*((Math.floor(i/12)*128+y)*1152+(i%12)*96+x);
+        for(let y=0;y<192;y++)for(let x=0;x<144;x++){
+          const p=4*((Math.floor(i/12)*192+y)*1728+(i%12)*144+x);
           if(pixels[p+3]>100)count++;
         }
         return count;
@@ -89,7 +89,7 @@ for (const mobile of [false,true]){
  await page.waitForFunction(()=>window.framesReady,null,{timeout:30000});
  const frames=await page.evaluate(()=>window.framesReady);
  console.log("Street frame coverage",Math.min(...frames),Math.max(...frames));
- assert.ok(Math.min(...frames)>700 && Math.max(...frames)<6000,"expected visible characters with transparent backgrounds");
+ assert.ok(Math.min(...frames)>1575 && Math.max(...frames)<13500,"expected visible characters with transparent backgrounds");
  assert.deepEqual(await page.evaluate(()=>window.frame.units.find(u=>u.isPlayerLeader&&u.posseId===window.frame.you.posseId).look),look);
  await click("#crewEditorClose");
  if(mobile)await click("#possePanelToggle");
@@ -100,6 +100,8 @@ for (const mobile of [false,true]){
  }
  await shot("custom");
  await click(mobile?"#mobSettings":"#settingsBtnDesktop");
+ await page.locator("#glassLevel").press("End");
+ assert.equal(await page.locator("#glassPercent").innerText(),"65%");
  await shot("settings");
  await click("#solidPanels");
  assert.equal(await page.locator(".settings-card").evaluate(el=>getComputedStyle(el).backdropFilter),"none");
@@ -111,6 +113,8 @@ for (const mobile of [false,true]){
  }
  await page.reload();
  await page.waitForSelector("html.solid-panels");
+ assert.equal(await page.locator("#glassLevel").inputValue(),"65");
+ assert.ok(await page.locator("#glassLevel").isDisabled());
  assert.equal(await page.locator("#nameInput").inputValue(),"Dusty");
  await page.locator("#realmInput").fill("fresh-"+Date.now().toString(36));
  await click("#joinBtn");
