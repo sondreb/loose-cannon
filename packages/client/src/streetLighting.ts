@@ -116,9 +116,16 @@ export class StreetLighting {
         if (b.ex0 == null || !near(b.doorX, b.doorY)) continue;
         const p = worldToScreen(b.doorX + .5, b.doorY + .5), color = buildingAccent(b);
         this.glow(p.sx, p.sy + 9, 218, 106, color, .49 * intensity);
+        // Warm light spilling from inside reads separately from the sign.
+        const south = b.ey1 != null && b.doorY >= b.ey1;
+        const north = b.ey0 != null && b.doorY <= b.ey0;
+        const dx = south || (!north && b.doorX <= b.ex0) ? -1 : 1;
+        const dy = north || (!south && b.doorX <= b.ex0) ? -1 : 1;
+        this.glow(p.sx+dx*26,p.sy+dy*13,104,42,0xffb567,.52*intensity,
+          false,this.texture,Math.atan(.5*dx*dy));
         this.glow(p.sx, p.sy - 45, 130, 100, color, .12 * intensity, true);
         if (look.wet > .2) {
-          this.glow(p.sx, p.sy + 62, 87, 176, color, .6 * look.wet * intensity, false, this.puddle);
+          this.glow(p.sx, p.sy + 62, 98, 181, color, .79 * look.wet * intensity, false, this.puddle);
         }
         // Steam rising from rooftop vents, slow drifting translucent plumes.
         const vent = worldToScreen(b.ex0 + (b.ex1! - b.ex0 + 1) * .7, b.ey0! + (b.ey1! - b.ey0! + 1) * .28);

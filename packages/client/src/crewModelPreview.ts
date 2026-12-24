@@ -151,30 +151,54 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     renderer.setClearColor(0, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.17;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.domElement.setAttribute("aria-hidden", "true");
     viewport.append(renderer.domElement);
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(35, 1, .1, 30);
-    const hemi = new THREE.HemisphereLight(0xd4dfef, 0x79594f, 1.81);
+    const hemi = new THREE.HemisphereLight(0xd6e7ff, 0x957364, 1.27);
     scene.add(hemi);
-    const key = new THREE.DirectionalLight(0xffe8dc, 2.77);
-    key.position.set(-4, 4.8, 5);
+    const key = new THREE.DirectionalLight(0xffe1bf, 3.35);
+    key.position.set(-4.8, 4.3, 5.6);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
-    Object.assign(key.shadow.camera, { left: -2, right: 2, top: 3, bottom: -1, near: .1, far: 15 });
-    key.shadow.normalBias = .005;
+    Object.assign(key.shadow.camera, { left: -1.2, right: 1.2, top: 2.25, bottom: -.6, near: 5, far: 11 });
+    key.shadow.camera.updateProjectionMatrix();
+    key.shadow.normalBias = .003;
     key.shadow.radius = 2.4;
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0x77d6ed, 2.8);
-    rim.position.set(4, 3, -3);
+    const rim = new THREE.DirectionalLight(0x62dfff, 4.6);
+    rim.position.set(3, 2.3, -4.7);
     scene.add(rim);
-    const bounce = new THREE.DirectionalLight(0xffc3ae, .52);
-    bounce.position.set(4, .7, 3);
+    const bounce = new THREE.DirectionalLight(0xffc7b4, .84);
+    bounce.position.set(3, .2, 4);
     scene.add(bounce);
-    const platform = new THREE.Mesh(new THREE.CylinderGeometry(.60, .64, .07, 48), new THREE.MeshStandardMaterial({ color: 0x252c31, roughness: .88, metalness: .3 }));
+    const kick = new THREE.DirectionalLight(0xff5273, 2.25);
+    kick.position.set(-3, 1, -4);
+    scene.add(kick);
+    // Scuffed gunmetal turntable with baked, diffuse occlusion under the boots.
+    const disk = document.createElement("canvas");
+    disk.width = disk.height = 256;
+    const brush = disk.getContext("2d")!;
+    const pool = brush.createRadialGradient(128,128,12,128,128,128);
+    pool.addColorStop(0,"#0b1017");
+    pool.addColorStop(.66,"#3d4851");
+    pool.addColorStop(.95,"#2c343d");
+    pool.addColorStop(1,"#191922");
+    brush.fillStyle = pool;
+    brush.fillRect(0,0,256,256);
+    for (let i = 0; i < 96; i++) {
+      brush.strokeStyle = i % 4 ? "#05131e35" : "#ffdfac25";
+      brush.beginPath();
+      brush.arc(128,128,29 + i,i * 3.7,i * 3.7 + .35 + (i % 5) * .27);
+      brush.stroke();
+    }
+    const metal = new THREE.CanvasTexture(disk);
+    metal.colorSpace = THREE.SRGBColorSpace;
+    const platform = new THREE.Mesh(new THREE.CylinderGeometry(.60, .64, .07, 48),
+      new THREE.MeshStandardMaterial({ map: metal, roughness: .54, metalness: .32 }));
     platform.position.y = -.055;
     platform.receiveShadow = true;
     scene.add(platform);
@@ -189,7 +213,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     const startYaw = .32, startPitch = .075;
     let yaw = startYaw, pitch = startPitch;
     let turnTo: { yaw: number; pitch: number } | undefined;
-    const close = 1.06, full = 3.84;
+    const close = 1.06, full = 3.53;
     const inspection = full;
     let distance = inspection, targetDistance = distance;
     let mixer: Three.AnimationMixer | undefined;
@@ -202,7 +226,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     const canDraw = (): boolean => !disposed && visible && !document.hidden && panel.isConnected && viewport.clientWidth > 0;
     const draw = (): void => {
       // Ease from a face study to a full-body view without cropping the head.
-      const focus = 1.04 + Math.min(.704, Math.max(0, (full - distance) * .27));
+      const focus = 1 + .744 * THREE.MathUtils.clamp((full - distance) / (full - close), 0, 1);
       camera.position.set(Math.sin(yaw) * Math.cos(pitch) * distance, focus + Math.sin(pitch) * distance, Math.cos(yaw) * Math.cos(pitch) * distance);
       camera.lookAt(0, focus, 0);
       renderer.render(scene, camera);
@@ -263,6 +287,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
       mixer?.stopAllAction();
       if (model) mixer?.uncacheRoot(model);
       disposeObject(scene);
+      key.shadow.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
     };

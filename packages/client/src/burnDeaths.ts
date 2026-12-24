@@ -1,6 +1,6 @@
 import type { CombatFxEvent, CrewPortrait } from "@loose-cannon/shared";
 import { Assets, Container, Graphics, Rectangle, Sprite, Texture } from "pixi.js";
-import { modelUnitTexture } from "./modelSprites";
+import { MODEL_UNIT_SPRITE_H, modelUnitTexture } from "./modelSprites";
 
 const sheets = new Map<CrewPortrait, Texture[]>();
 export function warmBurn(portrait: CrewPortrait): void {
@@ -57,7 +57,7 @@ export class BurnDeaths {
     body.visible=false;
     let seed=0;
     for (const c of victim.id) seed=(seed*31+c.charCodeAt(0))>>>0;
-    this.falls.push({...victim,body,age:0,phase:seed%29,direction:seed%2?1:-1,size:large?94/78:1});
+    this.falls.push({...victim,body,age:0,phase:seed%29,direction:seed%2?1:-1,size:(large?94:MODEL_UNIT_SPRITE_H)/78});
   }
 
   clear():void {

@@ -6,7 +6,7 @@ import type { BossLook, WorldSnapshot } from "@loose-cannon/shared";
 import { Assets, Rectangle, Texture } from "pixi.js";
 import { castAsset, type CastSheet } from "./crewPortraits";
 
-export const MODEL_UNIT_SPRITE_H = 78;
+export const MODEL_UNIT_SPRITE_H = 84;
 export const MODEL_UNIT_ANCHOR_Y = 0.86;
 export type ModelPropKind = "taxi" | "sedan" | "dumpster" | "motorcycle" | "phonebooth" | "mailbox" | "hydrant" | "cone";
 const props: readonly ModelPropKind[] = ["taxi", "sedan", "dumpster", "motorcycle", "phonebooth", "mailbox", "hydrant", "cone"];

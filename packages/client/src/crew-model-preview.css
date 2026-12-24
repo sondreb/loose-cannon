@@ -83,7 +83,7 @@
 #crewEditorModel .crew-model-preview__header { padding:8px 10px; color:#eec582; }
 #crewEditorModel .crew-model-preview__header span { display:none; }
 #crewEditorModel .crew-model-preview__viewport {
-  height:clamp(175px,31vh,290px);
+  height:clamp(175px,34vh,350px);
   background:radial-gradient(ellipse at 50% 38%, #525455, #222b2d 65%, #161c1e);
 }
 @media (min-width:901px) {
@@ -95,7 +95,7 @@
   #crewEditorModal .crew-editor-body { overflow-y:auto; }
   #crewEditorModal .crew-editor-gallery, #crewEditorModal .crew-editor-main { flex:none; max-height:none; overflow:visible; }
   #crewEditorModel .crew-model-preview { margin:0; display:grid; grid-template-columns:minmax(0,1fr) 104px; }
-  #crewEditorModel .crew-model-preview__viewport { height:158px; }
+  #crewEditorModel .crew-model-preview__viewport { height:clamp(158px,22dvh,194px); }
   #crewEditorModel .crew-model-preview__header { display:none; }
   #crewEditorModel .crew-model-preview__controls { border:0; display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:5px; }
   #crewEditorModel .crew-model-preview__controls button { height:44px; font-weight:700; }

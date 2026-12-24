@@ -46,6 +46,7 @@ import { StreetMotion, drawPier } from "./streetMotion";
 import { syncBossLooks, loadModelSprites, warmActor, modelUnitTexture, modelPropTexture, modelPropStyle, MODEL_UNIT_ANCHOR_Y, MODEL_UNIT_SPRITE_H } from "./modelSprites";
 import { modelCrewSkin } from "./crewPortraits";
 import { StreetLighting, drawStreetLamp, isStreetLamp } from "./streetLighting";
+import { StreetLabels } from "./streetLabels";
 import { isoDetailBox, buildingHeight, drawArchitecture, loadArchitecture } from "./architecture";
 import { asphaltColor, asphaltGrit, asphaltNoise, sidewalkColor } from "./asphalt.js";
 import { screenToWorld as isoScreenToWorld, worldToScreen } from "./iso.js";
@@ -201,6 +202,7 @@ export class WorldView {
   private raidEffects = new RaidEffects();
   private rainGfx = new Graphics();
   private labels = new Container();
+  private streetLabels = new StreetLabels();
   private overlayLayer = new Container();
   private exitSign = new Container();
   private exitPlate = new Graphics();
@@ -1192,9 +1194,15 @@ export class WorldView {
         const t=this.tileType(x+(side===1?sign:0),y+(side===-1?sign:0));
         if(t!=="sidewalk") continue;
         const ex=sx+hw*side*sign, ey=cy+hh*sign;
-        g.moveTo(sx,ey).lineTo(ex,cy).stroke({color:0x060913,width:5,alpha:.68});
-        g.moveTo(sx,ey+sign*1.5).lineTo(ex,cy+sign*1.5)
-          .stroke({color:0xb6a7af,width:1.6,alpha:.56});
+        // Keep the bevel inside the road so the next block cannot paint
+        // over the lit lip. The far curb exposes its vertical face.
+        const step = sign < 0 ? 4 : 2;
+        g.moveTo(sx,ey-sign*step).lineTo(ex,cy-sign*step)
+          .stroke({color:0x060913,width:step+3,alpha:.76});
+        g.moveTo(sx,ey-sign*1.7).lineTo(ex,cy-sign*1.7)
+          .stroke({color:side>0?0x555261:0x34374a,width:3.4});
+        g.moveTo(sx,ey-sign*.65).lineTo(ex,cy-sign*.65)
+          .stroke({color:wet>.2?0xadd3ed:0xd8c9bc,width:1.25,alpha:.44+grit*.34});
       }
       return;
     }
@@ -2635,6 +2643,7 @@ export class WorldView {
       }
       this.drawUnit(g, u, snap, used);
     }
+    this.streetLabels.draw(g);
 
     for (const [id, lab] of this.labelPool) {
       if (!used.has(id) && !used.has(id + ":g") && id !== "hoverTip") {
@@ -2872,9 +2881,11 @@ export class WorldView {
       if (!lab) {
         lab = new Text({
           text: u.name,
+          resolution: 2,
           style: {
             fontSize: 11,
             fill: silCol,
+            stroke: { color: 0x000000, width: 3 },
             fontWeight: "700",
             fontFamily: "system-ui,sans-serif",
           },
@@ -2885,8 +2896,13 @@ export class WorldView {
       lab.visible = true;
       lab.text = focusName ?? u.name;
       lab.style.fill = hover ? 0xfff2d2 : selected ? 0xffcc33 : silCol;
+      lab.scale.set(mine ? Math.min(1.35,Math.max(1,1/this.zoom)) : 1);
       lab.x = sx - lab.width / 2;
-      lab.y = baseSy - 36;
+      lab.y = baseSy - 36 - lab.height;
+      if (!snap.you.insideBuildingId) {
+        this.streetLabels.add({id:u.id,name:lab,mine,hover:!!hover,
+          priority:hover ? 6 : selected ? 5 : mine ? 3 : marked || targeted ? 2 : 0},sx,baseSy-33,baseSy);
+      }
       used.add(u.id);
       return;
     }
@@ -2995,7 +3011,7 @@ export class WorldView {
       spr.zIndex = baseSy;
       // Team tint: posse color wash (keep readable) × day/district atmosphere
       const lightTint = this.look.entityTint;
-      if (mine) spr.tint = mulTint(0xffffff, lightTint);
+      if (mine) spr.tint = snap.you.insideBuildingId ? lightTint : lerpColor(lightTint,0xffffff,.58);
       else if (isDancer) spr.tint = 0xffffff;
       else if (isNpc) spr.tint = mulTint(0xe8f4ff, lightTint);
       else if (posse?.hostile) spr.tint = mulTint(0xffd0d0, lightTint);
@@ -3022,7 +3038,8 @@ export class WorldView {
       }
       this.combat.react(spr, u.id);
       if (u.burning) this.combat.scorch(u.id, spr);
-      if(modelTex)this.wetFooting.reflect(spr, this.crossing.layer.visible ? 1 : this.look.wet);
+      if(modelTex)this.wetFooting.reflect(spr, this.crossing.layer.visible ? 1 : this.look.wet,
+        !snap.you.insideBuildingId && mine ? .42-.17*this.look.neon : 0);
       if (u.incapacitated) spr.tint = 0x99767b;
       // The baked model contains transparent headroom. Anchor the gauges to the figure.
       bh = targetH * (modelTex ? .5 : dancing ? .84 : isDancer ? .92 : .85);
@@ -3153,7 +3170,9 @@ export class WorldView {
       }
     }
 
-    if (snap.shootout || snap.mission?.instanced || posse?.hostile || (u.health < u.maxHealth && (!mine || !snap.you.inSafeZone || hover))) {
+    const showHealth = snap.shootout || snap.mission?.instanced || posse?.hostile ||
+      (u.health < u.maxHealth && (!mine || !snap.you.inSafeZone || hover));
+    if (showHealth) {
       const hp = Math.max(0, Math.min(1, u.health / u.maxHealth));
       const bar = sy-bh-19;
       const tint = mine ? hp < .26 ? 0xffaa3a : 0x59ecae : 0xff5350;
@@ -3189,10 +3208,13 @@ export class WorldView {
       lab.style.fill = u.incapacitated ? 0xff6f5d : hover ? 0xfff1c9 : marked ? 0xffcf49
         : mine ? 0xffe080 : isDancer ? 0xffefcf : u.npcRole==="civilian" ? 0xc0d3ba : isNpc ? 0x90d8ff
         : snap.shootout || targeted || posse?.hostile || threat>=3 ? 0xffa0a0 : 0xe8e8e8;
-      lab.scale.set((snap.you.clubTrack || snap.shootout || snap.mission?.instanced) ? Math.max(1,Math.min(snap.you.clubTrack ? 1.64 : 1.25,1/this.zoom)) : 1);
+      const street = !snap.you.insideBuildingId;
+      lab.scale.set(street && (mine || hover) ? Math.max(1,Math.min(1.35,1/this.zoom)) :
+        (snap.you.clubTrack || snap.shootout || snap.mission?.instanced) ? Math.max(1,Math.min(snap.you.clubTrack ? 1.64 : 1.25,1/this.zoom)) : 1);
       lab.x = sx - lab.width / 2;
-      lab.y = sy - bh - (isDancer ? 6 : 18) - lab.height;
-      if (hover) {
+      lab.y = (street ? baseSy - bh - (showHealth ? 23 : threat && !mine && !isNpc ? 18 : 10) - (selected ? 10 : 0)
+        : sy - bh - (isDancer ? 6 : 18)) - lab.height;
+      if (hover && !street) {
         g.roundRect(lab.x-5,lab.y-1,lab.width+10,lab.height+2,4).fill({color:0x090912,alpha:.86});
       }
       used.add(u.id);
@@ -3248,8 +3270,16 @@ export class WorldView {
       used.add(gid);
     }
 
+    if (!snap.you.insideBuildingId && lab.visible) {
+      const role = used.has(u.id+":role") ? this.labelPool.get(u.id+":role") : undefined;
+      const gear = used.has(u.id+":g") ? this.labelPool.get(u.id+":g") : undefined;
+      const priority = hover ? 6 : u.incapacitated ? 5 : selected ? 4 : mine ? 3 :
+        targeted || marked ? 2 : role || isNpc && u.npcRole !== "civilian" ? 1 : 0;
+      this.streetLabels.add({id:u.id,name:lab,mine,role,gear,hover:!!hover,priority},sx,
+        lab.y+lab.height+3,baseSy);
+    }
     if (selected) {
-      const top = hideOwnNameIndoors ? sy-bh-8 : lab.y-2;
+      const top = !snap.you.insideBuildingId ? lab.y+lab.height+10 : hideOwnNameIndoors ? sy-bh-8 : lab.y-2;
       g.moveTo(sx, top);
       g.lineTo(sx - 5, top - 7);
       g.lineTo(sx + 5, top - 7);

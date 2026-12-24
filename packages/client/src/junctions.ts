@@ -1,6 +1,7 @@
 import { AVENUES, QUAY_X, STREETS, type LightingLook } from "@loose-cannon/shared";
-import { Container, Graphics, Sprite, Texture } from "pixi.js";
+import { Container, Graphics, Matrix, Sprite, Texture } from "pixi.js";
 import { worldToScreen } from "./iso";
+import { paintRuts } from "./asphalt";
 
 // One transparent detail pass above the four-tile roads. Keep the curb arcs,
 // worn paint and irregular pools in world space through zoom and camera moves.
@@ -111,6 +112,7 @@ export class Junctions {
   readonly lights=new Container();
   private signals=new Graphics();
   private pools=new Container();
+  private wear=new Graphics();
   private phase=-1;
   private poles:{x:number;y:number;axis:number;dir:number}[]=[];
   constructor() {
@@ -118,11 +120,24 @@ export class Junctions {
     // Draw both stripes after terrain blocks. Painting them per tile lets
     // the neighbouring diamond cover half the centre seam.
     const stripes = new Graphics();
+    const road = document.createElement("canvas");
+    road.width = 256;
+    road.height = 512;
+    paintRuts(road.getContext("2d")!);
+    const texture = Texture.from(road);
+    texture.source.addressMode = "repeat";
+    texture.source.autoGenerateMipmaps = true;
+    const wear = this.wear;
     function paint(axis:number, across:boolean, crossings:number[], end:number) {
       let start=0;
       for(const stop of [...crossings,end+.5]) {
         const a=across?worldToScreen(start,axis):worldToScreen(axis,start);
         const b=across?worldToScreen(stop-.5,axis):worldToScreen(axis,stop-.5);
+        // Project each run as one strip. Reverse the U axis on east-west
+        // roads, and leave the intersections to their own painted plates.
+        const dx = across ? -64 : 64;
+        wear.poly([a.sx-dx,a.sy-32, a.sx+dx,a.sy+32, b.sx+dx,b.sy+32, b.sx-dx,b.sy-32])
+          .fill({texture, textureSpace:"global", matrix:new Matrix(dx/128,.25,-dx/128,.25,a.sx-dx,a.sy-32)});
         for(const shift of [-1.65,1.65]) {
           stripes.moveTo(a.sx,a.sy+shift).lineTo(b.sx,b.sy+shift)
             .stroke({color:0xe3a838,width:1.55,alpha:.59});
@@ -132,7 +147,7 @@ export class Junctions {
     }
     for(const x of AVENUES)paint(x+2,false,STREETS,90);
     for(const y of STREETS)paint(y+2,true,AVENUES,QUAY_X);
-    this.floor.addChild(stripes,this.pools);
+    this.floor.addChild(stripes,this.wear,this.pools);
     const base=plate(false,0), wet=[plate(true,0),plate(true,1),plate(true,2)];
     const pole=post().context;
     for(const x of AVENUES)for(const y of STREETS) {
@@ -156,6 +171,7 @@ export class Junctions {
   update(inside:boolean, look:LightingLook, time:number) {
     this.floor.visible=this.lights.visible=!inside;
     if(inside)return;
+    this.wear.alpha=.72+.28*look.wet;
     this.pools.alpha=look.wet*(.62+.38*look.neon);
     const phase=Math.floor(time/1.5)%10;
     if(this.phase===phase)return;

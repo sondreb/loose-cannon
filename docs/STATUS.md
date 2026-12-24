@@ -1,7 +1,13 @@
 # Implementation Status
 
-Last updated: 2026-12-24 (Facial geometry and character motion)
+Last updated: 2026-12-25 (Crew Loadout and street readability)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Crew Loadout and street readability (2026-12-25)
+
+- Crew Loadout and the custom boss atlas worker fit the existing cast rigs with new jacket cuts, collars, hardware, boot straps and a fedora for the slick hairstyle. The viewer has closer full-body framing, warmer face lighting, red and blue edge lights and a scuffed turntable. Stock street sheets and exported GLBs remain unchanged.
+- Larger street figures, directional shadows, warm doorway light, tire wear, chipped paint and broken reflections give the streets more depth. Outdoor names avoid nearby bodies and one another. Hover, downed crew and the selected unit have priority. Health bars and targeting stay on the characters.
+- Added offline panel and crowded-label checks in `scripts/art/street.test.mjs`. Next verify live WebGL lighting, animation fit, label placement and frame pacing on desktop and mobile with client dependencies available.
 
 ## Facial geometry and character motion (2026-12-24)
 

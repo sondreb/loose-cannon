@@ -29,16 +29,31 @@ function bloom(c: Brush, x: number, y: number, w: number, h: number, alpha: numb
 
 /** Irregular strips of reflected light anchored to the pavement. */
 export function reflection(): Texture {
-  return mask(64, 160, c => {
-    bloom(c, 0, -6, 27, 74, .38);
+  return mask(96, 192, c => {
+    bloom(c, 0, -15, 46, 81, .32);
+    bloom(c, -3, -32, 13, 63, .48);
     let seed = 127;
     const rand = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
+    // A reflection is coherent near the source. Farther away, ripples
+    // break the tube into longer streaks and scatter them to either side.
     c.fillStyle = "#fff";
-    for (let i = 0; i < 135; i++) {
-      const y = (rand() - .5) * 156;
-      const width = 2 + rand() * 19;
-      c.globalAlpha = (.16 + rand() * .66) * (1 - Math.abs(y / 78));
-      c.fillRect((rand() - rand()) * 21 - width / 2, y, width, .8 + rand() * 2);
+    for (let i = 0; i < 100; i++) {
+      const t = i / 100, y = t * 184 - 92;
+      const shift = (rand() - .5) * (6 + 32*t);
+      for (const x of [-19,-4,3,17]) {
+        if (rand() < .18 + .45*t) continue;
+        const width = 2 + rand() * (6 + 15*t);
+        c.globalAlpha = (.28 + rand() * .72) * Math.sin(Math.PI * t) * (1 - .48*t);
+        c.fillRect(x + shift - width/2, y, width, .55 + rand() * 1.9);
+      }
+    }
+    c.globalAlpha = .34;
+    c.lineWidth = .85;
+    c.strokeStyle = "#fff";
+    for (const [x,y,r] of [[17,32,11],[-22,-16,7],[-9,62,13]]) {
+      c.beginPath();
+      c.ellipse(x,y,r,r*.32,0,.18,2.85);
+      c.stroke();
     }
   });
 }

@@ -18,8 +18,8 @@ function light(color:number,power:number,x:number,y:number,z:number) {
   scene.add(lamp);
 }
 light(0xffdfac,3.8,-4,8,5);
-light(0x73b9d8,2,5,4,-5);
-light(0xb88cac,.7,-5,2,-2);
+light(0x70dcff,3.35,5,3,-5);
+light(0xff6984,1.42,-5,2,-3);
 const half=view/2;
 const camera=new T.OrthographicCamera(-half*w/h,half*w/h,half,-half,.01,100);
 const focus=.36*view/Math.cos(Math.PI/6);

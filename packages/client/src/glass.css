@@ -142,8 +142,12 @@
   border-color:#68cfab;
 }
 #game #crewEditorModel .crew-model-preview__viewport {
-  background:radial-gradient(ellipse at 50% 39%,#b8ebe140,#3f727849 51%,#0f162fb0 93%),
-    linear-gradient(45deg,#6d305936,transparent 40%);
+  background:
+    radial-gradient(ellipse at 50% 94%,#070e18 4%,transparent 45%),
+    linear-gradient(180deg,#080e19aa,transparent 18% 66%,#07101ae6 96%),
+    repeating-linear-gradient(167deg,#07091325 0 5%,transparent 5.2% 10%),
+    radial-gradient(ellipse at 70% 29%,#4695a4,transparent 55%),
+    radial-gradient(ellipse at 22% 55%,#92424b,transparent 48%),#18212d;
 }
 #game #crewEditorModal[data-section=kit] .equip-section {
   border-radius:9px; border-color:#adc6bb35; background:#07101370;

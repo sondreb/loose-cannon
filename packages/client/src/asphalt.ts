@@ -23,6 +23,48 @@ export function asphaltGrit(wx: number, wy: number): number {
   return n * 0.5 + 0.5;
 }
 
+/** One transparent eight-tile road repeat. Longitudinal wear follows the
+ * lanes, while the base asphalt keeps its continuous city-wide UVs. */
+export function paintRuts(c: CanvasRenderingContext2D): void {
+  let seed = 917;
+  const random = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
+  const falloff = c.createLinearGradient(0, 0, 256, 0);
+  for (const [at, color] of [
+    [0, "#030614da"], [.045, "#0709129c"], [.14, "#1b273e30"],
+    [.28, "#85a8cd36"], [.47, "#22345316"], [.5, "#0c0d1836"],
+    [.63, "#34446438"], [.77, "#799bbe27"], [.93, "#17142028"], [1, "#070914bb"],
+  ] as const) falloff.addColorStop(at, color);
+  c.fillStyle = falloff;
+  c.fillRect(0, 0, 256, 512);
+  for (const x of [37, 89, 167, 219]) {
+    for (let i = 0; i < 34; i++) {
+      const dx = (random() - .5) * 16, y = random() * 512;
+      const length = 10 + 174 * random(), width = 1 + random() * 2;
+      c.fillStyle = i % 5 === 0 ? "#aacbfc20" : "#05061427";
+      for (const start of [y, y - 512]) c.fillRect(x + dx, start, width, length);
+    }
+  }
+  // Broken white shoulder paint, scratches in the centre stripe and
+  // aluminium road studs with a warm reflective face.
+  for (const x of [15, 238]) {
+    c.fillStyle = "#bebbb88a";
+    c.fillRect(x, 0, 3, 512);
+  }
+  for (let i = 0; i < 600; i++) {
+    const x = [15, 238, 124, 131][i % 4];
+    c.fillStyle = i % 3 ? "#17152685" : "#0c0b18aa";
+    c.fillRect(x + random() * 4 - 2, random() * 512, 1 + random() * 3, 1 + random() * 8);
+  }
+  for (let y = 60; y < 512; y += 128) {
+    c.fillStyle = "#0b0b13";
+    c.fillRect(125, y, 6, 7);
+    c.fillStyle = "#ab8761";
+    c.fillRect(125, y, 5, 5);
+    c.fillStyle = "#ffe8ad";
+    c.fillRect(125, y, 5, 2);
+  }
+}
+
 /**
  * Base asphalt RGB matching combat-scene night streets:
  * dry charcoal with cool bias; wet deep blue-black.

@@ -94,8 +94,7 @@ export class WetFooting {
     for(let i=0;i<this.used;i++) this.pool[i]!.visible=false;
     this.used=0;
   }
-  reflect(body:Sprite, wet:number) {
-    if(wet<.18)return;
+  private copy(body:Sprite) {
     let s=this.pool[this.used++];
     if(!s){
       s=new Sprite();
@@ -105,6 +104,22 @@ export class WetFooting {
     s.visible=true;
     s.texture=body.texture;
     s.anchor.copyFrom(body.anchor);
+    s.skew.set(0,0);
+    return s;
+  }
+  reflect(body:Sprite, wet:number, shade=0) {
+    if(shade) {
+      // Flatten the current pose onto the same diagonal as the buildings.
+      const cast=this.copy(body);
+      cast.position.copyFrom(body.position);
+      cast.rotation=0;
+      cast.skew.x=-1.18;
+      cast.scale.set(body.scale.x,-body.scale.y*.54);
+      cast.tint=0x080c18;
+      cast.alpha=shade;
+    }
+    if(wet<.18)return;
+    const s=this.copy(body);
     s.scale.set(body.scale.x,-body.scale.y*.6);
     s.position.set(body.x,body.y-1);
     s.rotation=-body.rotation;

@@ -105,8 +105,16 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
   const style = industrial ? "freight" : b.kind==="shop" || b.kind==="club" ? "arcade"
     : b.kind==="hospital" || b.kind==="church" ? "stone" : "tenement";
   const tex = worldTexture(style) ?? facades.get(industrial ? "industrial" : "brownstone") ?? worldTexture("brick");
-  // Broad directional shadow plus a narrow contact band grounds the mass.
-  polygon(g, [west, s, { sx: s.sx + 68, sy: s.sy + 28 }, { sx: west.sx + 68, sy: west.sy + 28 }], 0x060811, 0.28);
+  // Key light from upper left. Shorter, darker bands at the foundations.
+  const reach = Math.min(90, h * .48);
+  const cast = (p: Point, n: number) => ({sx:p.sx + n, sy:p.sy + n * .41});
+  for (const k of [1, .84, .66]) {
+    polygon(g, [e, s, cast(s,reach*k), cast(e,reach*k)], 0x030515, .14 - look.neon*.055);
+  }
+  for (const p of [west, e]) {
+    polygon(g, [p,s,raised(s,-13),raised(p,-13)], 0x060613, .18);
+    polygon(g, [p,s,raised(s,-5),raised(p,-5)], 0x04040c, .4);
+  }
   // Keep the windows narrow on the long elevations. Frame each bay
   // independently so the ink lines follow the wall through camera zoom.
   for (const [start, length, tint] of [[e,d,0xfff6ee],[west,w,0xbab8e2]] as const) {
