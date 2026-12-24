@@ -58,7 +58,7 @@ export interface UnitPublic {
   isPlayerLeader?: boolean;
   /** Boss is too hurt to fight but still "alive" while goons cover him */
   incapacitated?: boolean;
-  /** Presentation / portrait (street mix ~40% female) */
+  /** Presentation / portrait. Random street profiles use even odds. */
   gender?: "male" | "female";
   portrait?: CrewPortrait;
   look?: BossLook;

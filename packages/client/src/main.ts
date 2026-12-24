@@ -3803,7 +3803,7 @@ const ONBOARD_STEPS: OnboardStep[] = [
     text: "Talk to street NPCs and bar muscle. Hire them, equip better iron, and keep the boss in the middle of the pack.",
     bullets: [
       "E / Use — doors, shops, talk, recruit.",
-      "Street meat is ~40% women / 60% men — both can join the crew.",
+      "Random street hires are equally likely to be women or men.",
       "Boss goes DOWNED if bodyguards still stand — they cover you until the wipe.",
     ],
     art: "/art/gangster-female.jpg",

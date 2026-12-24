@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { GameWorld } from "../src/game.ts";
+import { randomRecruitProfile } from "../src/names.ts";
 import { WEAPONS, ARMORS, RECRUITS, SAFE_Y_MAX, TICK_HZ, TRADES, crewRank } from "@loose-cannon/shared";
+
+test("random street profiles split evenly without enforcing a posse quota", () => {
+  const profiles = Array.from({length:100}, (_, i) => randomRecruitProfile(() => i / 100));
+  assert.equal(profiles.filter(p => p.gender === "female").length, 50);
+  assert.equal(profiles.filter(p => p.gender === "male").length, 50);
+});
 
 function fixture(world = new GameWorld("orders", false), name = "Lou") {
   const joined = world.join(name, { characterId: null, send() {} });

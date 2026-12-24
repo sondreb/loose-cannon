@@ -4,6 +4,27 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { fedora, gaiter, jacket } from "../../packages/client/src/crewCuts.ts";
 import { StreetLabels } from "../../packages/client/src/streetLabels.ts";
+import { barRegulars, crewOutline } from "../../packages/client/src/streetCrew.ts";
+
+test("Rusty Nail regulars have four distinct profiles and an even cast", () => {
+  assert.equal(barRegulars.filter(id => id.startsWith("goon-f-")).length, 2);
+  assert.equal(barRegulars.filter(id => id.startsWith("goon-m-")).length, 2);
+  assert.equal(new Set(barRegulars.map(id => crewOutline(id,0).join(","))).size, 4);
+});
+
+test("street silhouettes clear the name tag and keep boots planted with armour and custom builds", async () => {
+  const cast = JSON.parse(await readFile(new URL("../../packages/client/public/art/sprites/models/cast.json", import.meta.url)));
+  for (const id of Object.keys(cast)) {
+    for (const build of ["Classic", "Lean", "Heavy", "Power"]) {
+      const outline = crewOutline(id,3,{face:id,outfit:id,build});
+      const xs = outline.filter((_,i) => i%2 === 0), ys = outline.filter((_,i) => i%2 === 1);
+      assert.equal(xs.length,ys.length);
+      assert.ok(xs.every(x => Math.abs(x)<15),id);
+      assert.ok(Math.min(...ys)>-38,id);
+      assert.equal(Math.max(...ys),6,id);
+    }
+  }
+});
 
 test("crew panels have bounded, indexed geometry for each cast member", async () => {
   const cast = JSON.parse(await readFile(new URL("../../packages/client/public/art/sprites/models/cast.json", import.meta.url)));

@@ -47,6 +47,7 @@ import { syncBossLooks, loadModelSprites, warmActor, modelUnitTexture, modelProp
 import { modelCrewSkin } from "./crewPortraits";
 import { StreetLighting, drawStreetLamp, isStreetLamp } from "./streetLighting";
 import { StreetLabels } from "./streetLabels";
+import { crewOutline } from "./streetCrew";
 import { isoDetailBox, buildingHeight, drawArchitecture, loadArchitecture } from "./architecture";
 import { asphaltColor, asphaltGrit, asphaltNoise, sidewalkColor } from "./asphalt.js";
 import { screenToWorld as isoScreenToWorld, worldToScreen } from "./iso.js";
@@ -2741,40 +2742,6 @@ export class WorldView {
     return snap.buildings.some(b => b.kind!=="venue" && !this.fadedBuildings.has(b.id) && this.projectedBuildingContains(b, ux, uy));
   }
 
-  /** Flat silhouette when unit is behind a building (readable through façades). */
-  private drawUnitSilhouette(
-    g: Graphics,
-    sx: number,
-    baseSy: number,
-    color: number,
-    bulk: number,
-    female: boolean,
-  ): void {
-    const bw = 12 + bulk * 1.5;
-    const bh = 18 + bulk;
-    const col = color;
-    // Soft ground contact
-    g.ellipse(sx, baseSy + 5, 9, 3.5);
-    g.fill({ color: col, alpha: 0.2 });
-    // Legs
-    g.rect(sx - 5, baseSy - 2, 3.5, 8);
-    g.fill({ color: col, alpha: 0.85 });
-    g.rect(sx + 1.5, baseSy - 2, 3.5, 8);
-    g.fill({ color: col, alpha: 0.85 });
-    // Torso
-    g.roundRect(sx - bw / 2, baseSy - bh - 2, bw, bh, 3);
-    g.fill({ color: col, alpha: 0.9 });
-    // Head
-    const hr = female ? 4.2 : 4.6;
-    g.circle(sx, baseSy - bh - 6, hr);
-    g.fill({ color: col, alpha: 0.92 });
-    // Bright outline so it pops through dark façades
-    g.roundRect(sx - bw / 2 - 1, baseSy - bh - 3, bw + 2, bh + 2, 3.5);
-    g.stroke({ color: 0xffffff, width: 1.4, alpha: 0.55 });
-    g.circle(sx, baseSy - bh - 6, hr + 1.2);
-    g.stroke({ color: 0xffffff, width: 1.3, alpha: 0.5 });
-  }
-
   private showHoverTip(sx: number, sy: number, text: string, color: number): void {
     let lab = this.labelPool.get("hoverTip");
     if (!lab) {
@@ -2875,7 +2842,12 @@ export class WorldView {
           : posse?.hostile
             ? 0xff6060
             : 0xc0c0d0;
-      this.drawUnitSilhouette(g, sx, baseSy, silCol, bulk, female);
+      const profile = crewOutline(modelCrewSkin(u), bulk, u.look);
+      for (let i = 0; i < profile.length; i += 2) {
+        profile[i] += sx;
+        profile[i+1] += baseSy;
+      }
+      g.poly(profile).fill({color:silCol,alpha:.92}).stroke({color:0x12121b,width:1.6,join:"round"});
       // Name only — keep readable through walls
       let lab = this.labelPool.get(u.id);
       if (!lab) {
@@ -2898,10 +2870,10 @@ export class WorldView {
       lab.style.fill = hover ? 0xfff2d2 : selected ? 0xffcc33 : silCol;
       lab.scale.set(mine ? Math.min(1.35,Math.max(1,1/this.zoom)) : 1);
       lab.x = sx - lab.width / 2;
-      lab.y = baseSy - 36 - lab.height;
+      lab.y = baseSy - 40 - lab.height;
       if (!snap.you.insideBuildingId) {
         this.streetLabels.add({id:u.id,name:lab,mine,hover:!!hover,
-          priority:hover ? 6 : selected ? 5 : mine ? 3 : marked || targeted ? 2 : 0},sx,baseSy-33,baseSy);
+          priority:hover ? 6 : selected ? 5 : mine ? 3 : marked || targeted ? 2 : 0},sx,baseSy-38,baseSy);
       }
       used.add(u.id);
       return;
@@ -2916,6 +2888,12 @@ export class WorldView {
       }
     }
     if (mine) {
+      // Street-only boot rings sit underneath the sprites and combat indicators.
+      if (!snap.you.insideBuildingId && !u.incapacitated && g.visible) {
+        const r = selected ? 15 : 12;
+        shadow.ellipse(sx,baseSy+5,r,r*.5).stroke({color:0x100e18,width:selected ? 4 : 3,alpha:.75});
+        shadow.ellipse(sx,baseSy+5,r,r*.5).stroke({color:0xffce46,width:selected ? 2.3 : 1.4,alpha:selected ? 1 : .68});
+      }
       const orders = snap.you.orders;
       if (orders?.engaged && !u.incapacitated) {
         const time = this.combat.reduced ? 0 : this.time;

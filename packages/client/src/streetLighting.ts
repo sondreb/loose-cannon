@@ -2,6 +2,7 @@ import { Container, Graphics, Sprite, Texture } from "pixi.js";
 import { CITY_BLOCKS, type LightingLook, type WorldSnapshot } from "@loose-cannon/shared";
 import { worldToScreen } from "./iso";
 import { buildingAccent, buildingHeight } from "./architecture";
+import { bayOffset } from "./landmarks";
 import { lampCone, reflection } from "./streetOptics";
 
 /** Sparse deterministic placement, shared between visible lamp geometry and light pools. */
@@ -126,6 +127,16 @@ export class StreetLighting {
         this.glow(p.sx, p.sy - 45, 130, 100, color, .12 * intensity, true);
         if (look.wet > .2) {
           this.glow(p.sx, p.sy + 62, 98, 181, color, .79 * look.wet * intensity, false, this.puddle);
+        }
+        // The two lit bays flank a recessed door. Project their amber light
+        // from the wall line, leaving the central sign reflection distinct.
+        if (b.id === "bar_rusty" || b.id === "shop_pawn") {
+          const offset = bayOffset((b.ex1! - b.ex0 + 1)*32);
+          for (const side of [-1,1]) {
+            const x = p.sx - 16 + side*offset, y = p.sy + 8 + side*offset*.5;
+            this.glow(x,y,144,58,0xff983c,.41*intensity,false,this.texture,Math.atan(.5));
+            if (look.wet > .2) this.glow(x,y+55,57,151,0xffa544,.55*intensity*look.wet,false,this.puddle);
+          }
         }
         // Steam rising from rooftop vents, slow drifting translucent plumes.
         const vent = worldToScreen(b.ex0 + (b.ex1! - b.ex0 + 1) * .7, b.ey0! + (b.ey1! - b.ey0! + 1) * .28);

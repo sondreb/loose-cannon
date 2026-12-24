@@ -131,7 +131,7 @@ import {
   type WeaponId,
   type WorldSnapshot,
 } from "@loose-cannon/shared";
-import { randomGoonName, randomRecruitProfile, type Gender } from "./names.js";
+import { randomGoonName, randomRecruitProfile, rollGender, type Gender } from "./names.js";
 import type { ClientConn } from "./net.js";
 import { WIRE_SCENES, wireDialogue } from "./wire.js";
 
@@ -636,11 +636,7 @@ export class GameWorld {
       const gender: Gender = guest ? (guest.portrait.startsWith("goon-f") ? "female" : "male") :
         n.role === "dancer" || n.role==="companion" || femaleNpc
           ? "female"
-          : street
-            ? Math.random() < 0.4
-              ? "female"
-              : "male"
-            : "male";
+          : street ? rollGender() : "male";
       // Street meat: slow + loiter near spawn (safe downtown). Indoor staff stay put.
       const streetStats = street
         ? defaultStats({ brains: 5, guts: 5, muscle: 5, aim: 4, speed: 2 })

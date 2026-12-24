@@ -2,6 +2,7 @@ import { Assets, Container, Graphics, Matrix, Text, Texture } from "pixi.js";
 import type { BuildingPublic, LightingLook } from "@loose-cannon/shared";
 import { worldToScreen } from "./iso";
 import { worldTexture } from "./textures";
+import { paintLandmark } from "./landmarks";
 
 // Authored elevations are mapped onto world-space faces; no screen-aligned window stamps.
 const facades = new Map<string, Texture>();
@@ -52,12 +53,76 @@ export function isoDetailBox(g: Graphics, x: number, y: number, w: number, d: nu
 }
 
 export function buildingAccent(b: BuildingPublic): number {
+  if (b.id === "bar_rusty") return 0xff5435;
+  if (b.id === "shop_pawn") return 0xffb72b;
   if (b.kind === "bar" || b.kind === "club") return 0xf564b7;
   if (b.kind === "hospital") return 0xf07464;
   if (b.kind === "safehouse") return 0x7bd2a6;
   if (b.kind === "gym" || b.kind === "church") return 0xe1b760;
   if (b.kind === "shop") return 0x63d6da;
   return 0x7eaec3;
+}
+
+// Two fixed elevations. Share across cutaways, weather changes and re-entry.
+function landmarkFace(id: string, width: number, height: number): Texture {
+  const cached = facades.get(id);
+  if (cached) return cached;
+  const canvas = document.createElement("canvas");
+  canvas.width = width * 2;
+  canvas.height = height * 2;
+  const c = canvas.getContext("2d")!;
+  c.scale(2,2);
+  paintLandmark(c,id === "bar_rusty",width,height);
+  const texture = Texture.from(canvas);
+  texture.source.scaleMode = "linear";
+  texture.source.autoGenerateMipmaps = true;
+  facades.set(id,texture);
+  return texture;
+}
+
+/** Riveted salvage tank and a service walk entirely inside the pawn roof. */
+function salvageWorks(g: Graphics, p: Point, end: Point, labels: Container): void {
+  const {sx:x,sy:y} = p;
+  g.ellipse(x+25,y+6,75,26).fill({color:0x070812,alpha:.48});
+  g.rect(x-52,y-89,104,89).fill(0x23232a);
+  g.ellipse(x,y,52,24).fill(0x23232a);
+  const at = (i: number) => ({sx:x-52*Math.cos(i*Math.PI/16),sy:y+24*Math.sin(i*Math.PI/16)});
+  for (let j=0;j<16;j++) {
+    const a=at(j), b=at(j+1);
+    polygon(g,[a,b,raised(b,89),raised(a,89)],j<2 ? 0x444046 : j<6 ? 0x736461 : j<10 ? 0x534d50 : 0x303039);
+    if (j>=3 && j<8) polygon(g,[raised(a,70),raised(b,70),raised(b,88),raised(a,88)],0xe59b2a,.86);
+    line(g,a,raised(a,89),0x171824,1.5,.8);
+    line(g,raised(mix(a,b,.24),85),raised(mix(a,b,.24),23+(j*17)%47),0x1d131a,2,.22);
+    for (const z of [5,62,86]) line(g,raised(a,z),raised(b,z),0x171824,2);
+  }
+  g.ellipse(x,y-89,53,25).fill(0x191923);
+  g.ellipse(x,y-90,50,23).fill(0x64606a);
+  g.ellipse(x,y-90,44,20).stroke({color:0x262532,width:2});
+  g.ellipse(x-15,y-93,12,6).fill(0x26232a);
+  g.ellipse(x-15,y-96,12,6).fill(0x888185);
+  // Ladder catches the same left-hand light as the rim.
+  for (let i=0;i<14;i++) {
+    g.moveTo(x-44,y+12-i*7).lineTo(x-33,y+17-i*7).stroke({color:0xad9683,width:1.5});
+  }
+  for (const dx of [-45,-33]) g.rect(x+dx,y-85,2,102).fill(0x191822);
+  const stencil = new Text({text:"D3",style:{fontFamily:"Impact, sans-serif",fontSize:23,fontWeight:"bold",fill:0xe4ab55}});
+  stencil.anchor.set(.5);
+  stencil.position.set(x-8,y-28);
+  labels.addChild(stencil);
+  const start = {sx:x+24,sy:y+28}; // 1.25 tiles east, half a tile south
+  const back = (a: Point) => ({sx:a.sx+12,sy:a.sy-6});
+  polygon(g,[start,end,back(end),back(start)],0x070812,.45);
+  polygon(g,[start,end,back(end),back(start)].map(a=>raised(a,32)),0x584e4d);
+  line(g,raised(back(start),47),raised(back(end),47),0x9e7136,2);
+  for (let j=0;j<=6;j++) {
+    const a=mix(start,end,j/6);
+    line(g,raised(back(a),32),raised(back(a),47),0x161723,2);
+    line(g,a,raised(a,47),0x161723,3);
+    if (j<6) line(g,a,raised(mix(start,end,(j+1)/6),28),0x181822,2);
+  }
+  line(g,raised(start,28),raised(end,28),0x11131d,9);
+  line(g,raised(start,32),raised(end,32),0x746762,2);
+  line(g,raised(start,47),raised(end,47),0xe4a130,2);
 }
 
 function waterTower(g: Graphics, p: Point, labels: Container): void {
@@ -101,10 +166,13 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
   const h = buildingHeight(b), accent = buildingAccent(b);
   const a = worldToScreen(x, y), e = worldToScreen(x + w, y), s = worldToScreen(x + w, y + d), west = worldToScreen(x, y + d);
   const roof = [a, e, s, west].map(p => raised(p, h));
-  const industrial = ["warehouse", "garage", "coldstore", "gym"].includes(b.kind);
+  const pawn = b.id === "shop_pawn";
+  const landmark = pawn || b.id === "bar_rusty";
+  const industrial = pawn || ["warehouse", "garage", "coldstore", "gym"].includes(b.kind);
   const style = industrial ? "freight" : b.kind==="shop" || b.kind==="club" ? "arcade"
     : b.kind==="hospital" || b.kind==="church" ? "stone" : "tenement";
-  const tex = worldTexture(style) ?? facades.get(industrial ? "industrial" : "brownstone") ?? worldTexture("brick");
+  const masonry = facades.get(industrial ? "industrial" : "brownstone");
+  const tex = (landmark ? masonry : undefined) ?? worldTexture(style) ?? masonry ?? worldTexture("brick");
   // Key light from upper left. Shorter, darker bands at the foundations.
   const reach = Math.min(90, h * .48);
   const cast = (p: Point, n: number) => ({sx:p.sx + n, sy:p.sy + n * .41});
@@ -118,6 +186,10 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
   // Keep the windows narrow on the long elevations. Frame each bay
   // independently so the ink lines follow the wall through camera zoom.
   for (const [start, length, tint] of [[e,d,0xfff6ee],[west,w,0xbab8e2]] as const) {
+    if (landmark && start === west) {
+      face(g,west,s,h,landmarkFace(b.id,s.sx-west.sx,h),look.phase === "night" ? 0xeee6f6 : 0xffffff);
+      continue;
+    }
     const panels=Math.max(1,Math.round(length*32/(h*1.55)));
     for(let i=0;i<panels;i++){
       face(g,mix(start,s,i/panels),mix(start,s,(i+1)/panels),h,tex,tint);
@@ -125,6 +197,7 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
   }
   // Foundation, stone belt courses, corner pilasters: all follow the wall plane.
   for (const [p, q] of [[e, s], [west, s]] as [Point, Point][]) {
+    if (landmark && p === west) continue;
     for (const z of [3, h * 0.5, h - 3]) {
       line(g, raised(p, z), raised(q, z), 0x090c15, z === 3 ? 7 : 3, 0.55);
       line(g, raised(p, z + 2), raised(q, z + 2), 0xc1bac0, 1, 0.30);
@@ -165,7 +238,7 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
   for (let k=-3;k<=3;k++) g.rect(fc.sx-11,fc.sy+k*1.7,22,1).fill(0x848693);
   if (b.id==="warehouse" || b.id==="bar_rusty" || b.id==="shop_gun" || b.id==="garage") {
     waterTower(g,duct(.3,.24),labels);
-  } else {
+  } else if (!pawn) {
     isoDetailBox(g, x+w*.24, y+d*.23, 1.1, 1.35, h, 28, 0x4b4955);
     isoDetailBox(g, x+w*.24-.04, y+d*.23-.04, 1.18, 1.43, h+28, 4, 0x7b7881);
     const p = duct(.24,.23);
@@ -176,19 +249,22 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
   g.rect(stack.sx - 5, stack.sy - 22, 10, 23).fill({ color: 0x5d5962 });
   g.ellipse(stack.sx, stack.sy - 22, 7, 3.5).fill({ color: 0x969194 });
   g.ellipse(stack.sx, stack.sy - 23, 4, 1.7).fill({ color: 0x10141d });
-  // Fire escape on the left street elevation: landings, rail uprights and diagonal stairs.
+  if (pawn) salvageWorks(g,duct(.23,.26),duct(.83,.26+.5/d),labels);
+  // Move the Rusty Nail's fire escape to the alley, clear of the neon.
   if (!industrial && b.kind !== "church") {
-    const p = mix(west, s, 0.27), q = mix(west, s, 0.49);
+    const wall = landmark ? e : west, out = landmark ? 10 : -10;
+    const p = mix(wall, s, 0.27), q = mix(wall, s, 0.49);
     for (let z = 48; z < h - 20; z += STOREY_HEIGHT) {
       const pa = raised(p, z), qa = raised(q, z);
-      polygon(g, [pa, qa, { sx: qa.sx - 10, sy: qa.sy + 5 }, { sx: pa.sx - 10, sy: pa.sy + 5 }], 0x2c333c);
-      const r1 = { sx: pa.sx - 10, sy: pa.sy - 12 }, r2 = { sx: qa.sx - 10, sy: qa.sy - 12 };
+      polygon(g, [pa, qa, { sx: qa.sx + out, sy: qa.sy + 5 }, { sx: pa.sx + out, sy: pa.sy + 5 }], 0x2c333c);
+      const r1 = { sx: pa.sx + out, sy: pa.sy - 12 }, r2 = { sx: qa.sx + out, sy: qa.sy - 12 };
       line(g, r1, r2, 0x8a9297, 1.5);
       for (let k = 0; k <= 6; k++) { const r = mix(r1, r2, k / 6); line(g, r, { sx: r.sx, sy: r.sy + 18 }, 0x687782, 1); }
       if (z > 48) {
-        const low = { sx: qa.sx - 10, sy: qa.sy + STOREY_HEIGHT + 5 };
-        line(g, { sx: pa.sx - 10, sy: pa.sy + 5 }, low, 0x202630, 6);
-        for (let k = 1; k < 12; k++) { const r = mix({ sx: pa.sx - 10, sy: pa.sy + 5 }, low, k / 12); line(g, { sx: r.sx - 4, sy: r.sy }, { sx: r.sx + 4, sy: r.sy }, 0x9ba1a5, 1); }
+        const low = { sx: qa.sx + out, sy: qa.sy + STOREY_HEIGHT + 5 };
+        const high = { sx: pa.sx + out, sy: pa.sy + 5 };
+        line(g, high, low, 0x202630, 6);
+        for (let k = 1; k < 12; k++) { const r = mix(high, low, k / 12); line(g, { sx: r.sx - 4, sy: r.sy }, { sx: r.sx + 4, sy: r.sy }, 0x9ba1a5, 1); }
       }
     }
   }
@@ -202,7 +278,7 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
   // Actual entrance remains at the server door; painted texture doors are decorative.
   const door = worldToScreen(b.doorX + 0.5, b.doorY + 0.5);
   const rearEntrance = b.doorY <= y || b.doorX <= x;
-  if (!rearEntrance) {
+  if (!rearEntrance && !landmark) {
   g.ellipse(door.sx, door.sy + 5, 25, 10).fill({ color: accent, alpha: 0.12 + look.neon * 0.12 });
   g.roundRect(door.sx - 11, door.sy - 30, 22, 33, 1).fill({ color: 0x0c121c }).stroke({ color: 0xc2bcb2, width: 2, alpha: 0.65 });
   g.rect(door.sx - 8, door.sy - 27, 16, 14).fill({ color: accent, alpha: 0.35 + look.neon * 0.3 });
@@ -236,6 +312,7 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
     labels.addChild(tube);
   }
   // Business lettering, sized to the building. Warm signs complement cool city fill light.
+  if (landmark) return []; // Already lettered on the wall.
   const sign = new Text({ text: b.name.toUpperCase() + (rearEntrance ? " · REAR" : ""), style: { fontFamily: "Impact, Arial Narrow, sans-serif", fontSize: b.kind === "club" ? 19 : 15, fontWeight: "700", fill: accent, letterSpacing: 1.5, stroke: { color: 0x080c14, width: 4 }, dropShadow: { color: accent, blur: 8, distance: 0, alpha: 0.65 } } });
   sign.anchor.set(0.5, 1);
   sign.position.set(door.sx, door.sy - (rearEntrance ? h + 12 : 43));

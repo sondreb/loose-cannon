@@ -1,7 +1,13 @@
 # Implementation Status
 
-Last updated: 2026-12-25 (Crew Loadout and street readability)
+Last updated: 2026-12-25 (Rusty Nail and pawn storefronts)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Rusty Nail and pawn storefronts (2026-12-25)
+
+- The Rusty Nail has a red neon sign, backlit regulars and an alley fire escape. Pawn-O-Matic has barred displays, amber lettering and a rooftop salvage tank with a service walk. Two cached elevations use the existing isometric projection and door positions. Window light and wet reflections share the street light pool.
+- Outdoor crew have gold boot rings and distinct through-wall profiles. The bar shows two women and two men. Random street hires, starting hands and other goons using the same roll have equal odds per character. Fixed cast members and player choices are unchanged.
+- Passed 81 server tests, full loopback smoke, five street tests and model verification using local tooling. An offline Edge canvas preview checked both elevations at full and reduced scale, door alignment, texture reuse and wet/dry/indoor lighting. The new drawing modules passed a focused type check. npm and workspace dependencies were unavailable. Next run the full build and check PixiJS rendering, cutaways, targeting and frame pacing on desktop and mobile.
 
 ## Crew Loadout and street readability (2026-12-25)
 
