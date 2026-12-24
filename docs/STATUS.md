@@ -1,7 +1,13 @@
 # Implementation Status
 
-Last updated: 2026-12-24 (Skin, hair and wardrobe materials)
+Last updated: 2026-12-24 (Facial geometry and character motion)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Facial geometry and character motion (2026-12-24)
+
+- Resculpted 24 heads using individual brow, eye, nose, cheek, lip and chin settings. Added a blink shape in the crew viewer, smoother hair seams, shorter fades, tighter curls and a swept fringe with a barrette. Weighted ends on loose cuts follow head turns and steps, including custom face swaps.
+- Boots roll from heel to toe with independent ankle joints. Knee angles come from foot placement. The hips, shoulders, elbows and head move in counterpoint. Street cadence follows actual travel with a cap on network corrections. Idle breathing and glances share the new rig, with automatic blinks disabled for reduced motion.
+- Rebuilt the models, street and weapon frames, wardrobe previews and burn sequences. Asset checks sample ground contact, foot clearance, joint loops, hair bindings and eyelids. Next check close-up performance on physical phones, especially the long curly styles.
 
 ## Skin, hair and wardrobe materials (2026-12-24)
 

@@ -32,7 +32,11 @@ for(const [name,spec]of Object.entries({...manifest.specs,...cast})) {
     const face=model.meshes[heads[0].mesh].primitives[0];
     const skin=model.materials[face.material];
     assert.equal(skin.alphaMode??"OPAQUE","OPAQUE");
-    assert.ok(model.accessors[face.attributes.POSITION].count>=4000);
+    assert.ok(model.accessors[face.attributes.POSITION].count>=12000);
+    const blink=model.accessors[face.targets[0].POSITION];
+    assert.equal(model.meshes[heads[0].mesh].extras.targetNames[0],"blink");
+    assert.ok(blink.min[1]<-.01 && blink.max[1]>.005,`${name}: both eyelids move`);
+    checkStride(name,model,glb,binaryOffset+8);
     assert.ok(skin.pbrMetallicRoughness.baseColorTexture);
     assert.ok(skin.normalTexture && skin.pbrMetallicRoughness.metallicRoughnessTexture,
       `${name}: face relief and eye/lip gloss`);
@@ -49,6 +53,11 @@ for(const [name,spec]of Object.entries({...manifest.specs,...cast})) {
       const hair=model.meshes[locks[0].mesh].primitives;
       assert.equal(hair.length,1);
       assert.ok(hair[0].attributes.COLOR_0!==undefined && hair[0].attributes.TEXCOORD_0!==undefined);
+      if(["goon-f-01","goon-f-02","goon-f-03","goon-f-04","goon-f-05","goon-f-06","goon-f-07","goon-f-11","kate","venus","rita"].includes(name)){
+        const binding=model.skins[locks[0].skin];
+        assert.deepEqual(binding.joints.map(i=>model.nodes[i].name),["scalp","hairSwing"]);
+        assert.ok(hair[0].attributes.JOINTS_0!==undefined && hair[0].attributes.WEIGHTS_0!==undefined);
+      }
       const fibres=model.materials[hair[0].material];
       assert.ok(fibres.pbrMetallicRoughness.baseColorTexture);
       assert.ok(fibres.extensions.KHR_materials_anisotropy.anisotropyStrength>0,`${name}: directional hair`);
@@ -111,3 +120,40 @@ for (const id of ["pistol","uzi","tommy","pipe","switchblade","shotgun","minigun
   assert.equal(sheet.readUIntLE(27,3)+1,192*8,`${id}: atlas directions`);
 }
 console.log('MODEL_ASSETS_OK');
+
+// Check the exported rotations, not just the input curves. Compose the
+// actual thigh, shin and ankle chain at each sample of the walking clip.
+function checkStride(name,model,glb,offset){
+  const clip=model.animations[0];
+  function track(joint){
+    const channel=clip.channels.find(c=>model.nodes[c.target.node].name===joint);
+    assert.ok(channel,`${name}: ${joint} motion`);
+    const acc=model.accessors[clip.samplers[channel.sampler].output];
+    const view=model.bufferViews[acc.bufferView];
+    const start=offset+(view.byteOffset??0)+(acc.byteOffset??0);
+    const size=acc.type==="VEC4"?4:3;
+    const sample=i=>Array.from({length:size},(_,j)=>glb.readFloatLE(start+i*(view.byteStride??size*4)+4*j));
+    assert.equal(acc.count,25);
+    sample(0).forEach((v,i)=>assert.ok(Math.abs(v-sample(24)[i])<1e-5,`${name}: ${joint} seam`));
+    return sample;
+  }
+  const body=track("body");
+  for(const joint of ["hairSwing","hips","elbowL","elbowR"]){
+    const samples=track(joint);
+    assert.ok(samples(0).some((v,i)=>Math.abs(v-samples(6)[i])>.005),`${name}: ${joint} static`);
+  }
+  const feet=["L","R"].map(side=>{
+    const angles=["leg","knee","ankle"].map(part=>track(part+side));
+    return Array.from({length:24},(_,i)=>{
+      const [hip,knee,ankle]=angles.map(sample=>{
+        const [x,,,w]=sample(i);
+        return 2*Math.atan2(x,w);
+      });
+      const pitch=hip+knee+ankle;
+      const height=.942+body(i)[1]-.408*(Math.cos(hip)+Math.cos(hip+knee))-.095*Math.cos(pitch);
+      return Math.min(height+.124*Math.sin(pitch),height-.236*Math.sin(pitch));
+    });
+  });
+  for(let i=0;i<24;i++)assert.ok(Math.abs(Math.min(feet[0][i],feet[1][i]))<.001,`${name}: ground contact at ${i}`);
+  for(const foot of feet)assert.ok(Math.max(...foot)>.065,`${name}: swinging foot clears ground`);
+}

@@ -201,6 +201,8 @@ Full design: [realms.md](./realms.md). Friend groups on one beta/in-memory serve
 
 - [x] Add contact shading, directional hair highlights and dyeable garment textures to the portrait rigs, with compressed model delivery.
 
+- [x] Refine portrait-specific facial geometry, hair movement and blinks. Animate heel-to-toe steps and match street cadence to distance travelled.
+
 ### M8 — Explicitly deferred (do not start unless user asks)
 
 - [ ] Postgres / durable accounts

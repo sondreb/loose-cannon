@@ -126,10 +126,9 @@ export function walkCycle(phase: number, moving: boolean, speedNorm = 1): WalkCy
   };
 }
 
-/** Phase advance rate — scales with unit move speed (baseline 5 → ~10). */
-export function walkPhaseRate(speedStat: number, moving: boolean): number {
-  if (!moving) return 1.2; // idle breath
-  const tiles = Math.max(3, Math.min(9, speedStat));
-  // ~2 full strides per second at speed 5
-  return 8 + (tiles - 5) * 1.1;
+/** Use distance actually travelled, including road pace, partial steps and
+ * wall slides. Cap catch-up from network corrections at two strides/sec. */
+export function strideAdvance(distance: number, dt: number, moving: boolean): number {
+  const turns = moving ? Math.min(distance / 3.45, dt * 2) : dt / 3.6;
+  return turns * 2 * Math.PI;
 }

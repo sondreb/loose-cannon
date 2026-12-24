@@ -847,3 +847,7 @@ Applied continuous street materials and framed architectural panels. Build, 56 c
 ### 2026-12-24 — Skin, hair and wardrobe materials
 
 - Added baked contact shadows, skin grain and gloss, directional hair shading, garment textures and cloth folds. Preserved face swaps, dye controls and motion. The static client negotiates gzip for GLB downloads. Verified all 24 rigs, model delivery, the build, 76 contracts, gameplay smoke, cast matching, inspection and desktop and emulated mobile customization. Refined the crown, neckline and folds after close inspection and checked the staged export.
+
+### 2026-12-24 — Facial geometry and character motion
+
+- Resculpted all 24 portrait heads, added independent blinks and weighted hair, and rebuilt walk and idle clips with ankle articulation and coordinated weight transfer. Street stride rate now follows travel. Regenerated all cast assets. The build, 76 contracts, smoke, 24-model animation checks, hair and face swaps, cast matching, editor and desktop and emulated mobile style tests passed.

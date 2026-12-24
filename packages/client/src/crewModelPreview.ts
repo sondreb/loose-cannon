@@ -195,6 +195,8 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     let mixer: Three.AnimationMixer | undefined;
     let model: Three.Group | undefined;
     let activeAction: Three.AnimationAction | undefined;
+    let eyelids: number[] | undefined;
+    let blinkTime = 0;
     let walking = false;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const canDraw = (): boolean => !disposed && visible && !document.hidden && panel.isConnected && viewport.clientWidth > 0;
@@ -218,6 +220,14 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
         if (Math.abs(turnTo.yaw - yaw) + Math.abs(turnTo.pitch - pitch) < .001) turnTo = undefined;
       }
       if (!reduceMotion || walking) mixer?.update(delta);
+      if (eyelids && !reduceMotion) {
+        // Quick closure, slower release. Keep this separate from the walk
+        // clip so blinking never locks to the rhythm of the feet.
+        blinkTime += delta;
+        if (blinkTime > .196) blinkTime = -2.6 - Math.random() * 3.2;
+        const t = blinkTime < .068 ? blinkTime / .068 : (.196 - blinkTime) / .128;
+        eyelids[0] = THREE.MathUtils.smoothstep(t, 0, 1);
+      }
       draw();
       if (!reduceMotion || walking) frame = requestAnimationFrame(animate);
     };
@@ -322,6 +332,8 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
       activeAction=undefined;
       clips=gltf.animations;
       model=gltf.scene;
+      eyelids=(model.getObjectByName("portrait") as Three.Mesh | undefined)?.morphTargetInfluences;
+      blinkTime=-1.5-Math.random()*1.6;
       panel.dataset.look=skin;
       refit=()=>{
         if(request!==version || !model || !look) return;
@@ -357,8 +369,11 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
       if (clip && mixer) {
         const next = mixer.clipAction(clip);
         if (next !== activeAction) {
-          activeAction?.fadeOut(.18);
-          next.reset().fadeIn(.18).play();
+          if (reduceMotion) activeAction?.stop();
+          else activeAction?.fadeOut(.25);
+          next.reset().play();
+          if (activeAction && !reduceMotion) next.fadeIn(.25);
+          if (reduceMotion) mixer.update(0);
           activeAction = next;
         }
       }

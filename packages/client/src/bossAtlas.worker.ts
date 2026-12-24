@@ -51,10 +51,12 @@ async function render(look:BossLook) {
           joint("legR").rotation.x=.14;
           joint("kneeL").rotation.x=.31;
           joint("kneeR").rotation.x=.26;
+          joint("ankleL").rotation.x=.18;
+          joint("ankleR").rotation.x=-.4;
+          joint("elbowL").rotation.x=-.94;
           // GLB idle has 24 samples. Keep the crouch independent of mixer caching.
-          joint("body").position.y=(base?.values[frame*18+1] ?? 0)-.082;
+          joint("body").position.y=(base?.values[frame*18+1] ?? 0)-.034;
         }
-        joint("elbowL").rotation.x=walking?-.53:-.94;
         for(let dir=0;dir<8;dir++){
           root.rotation.y=1.5*Math.PI-dir*Math.PI/4;
           const x=(frame+(walking?4:0))*w,y=(7-dir)*h;

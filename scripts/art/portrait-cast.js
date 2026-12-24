@@ -1,7 +1,8 @@
+import { footfall, hipLevel } from "./locomotion.js";
 import { shadeCast } from "./cast-occlusion.js";
 import { cloth, complexion } from "./cast-materials.js";
 import { bindTailoring, movement } from "./garment-motion.js";
-import { comb } from "./combed-hair.js";
+import { comb, rigHair } from "./combed-hair.js";
 import { sculptFace } from "./face-rig.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -147,7 +148,7 @@ function hairdo(g,p) {
     const lock=ball(g,mat,x,y,z,w,h,d); lock.rotation.z=tilt;
     return lock;
   };
-  if(!["bald","hawk","knot","beanie","braids"].includes(cut)){
+  if(!["bald","hawk","knot","beanie","braids","crop"].includes(cut)){
     hairline(0,.046,-.057,.171,.193,.159);
     hairline(0,.166,-.008,.145,.063,.119);
   }
@@ -188,6 +189,12 @@ function hairdo(g,p) {
   }
   if(cut==="sweep" && p.outfit==="leopard"){
     band(g,color("cc1970"),0,.2,-.18,.073,.056,.03);
+    // The angled enamel barrette from the leopard-print portrait.
+    const clip=group(g,"barrette",.128,.113,.163);
+    clip.rotation.set(-.21,.56,.7);
+    box(clip,boot,0,0,0,.09,.025,.012);
+    box(clip,color("ec2489"),0,0,.008,.079,.018,.008);
+    ball(clip,ivory,-.027,0,.013,.005,.005,.004);
   }
   if(cut==="braids"||cut==="beanie"){
     const wool=cloth(cut==="braids"?"c95e25":"292432");
@@ -435,7 +442,7 @@ function wardrobe(g,p,coat,shirt,skin) {
     line(g,gold,[-.035,1.518,.106],[.164,1.34,.153],.012);
     for(let i=0;i<3;i++)box(g,gold,.098,1.326-i*.061,.167,.114,.015,.019);
   }
-  if(kind==="club"||kind==="studs"||kind==="chrome"){
+  if(kind==="club"||kind==="studs"||kind==="chrome"||kind==="leopard"){
     shaped(g,ink,[[.081,1.552],[.086,1.554],[.079,1.57],[.074,1.571]],.97);
     ball(g,kind==="club"?gold:silver,0,1.559,.082,.009,.01,.005);
   }
@@ -549,7 +556,8 @@ export async function createActor(p){
   skull.scale.set(.874,.742,.834);
   head(skull,p,skin,image);
   hairdo(skull,p);
-  const legs=[], knees=[], arms=[];
+  const hairSwing=rigHair(skull,p);
+  const legs=[], knees=[], ankles=[], arms=[], elbows=[];
   for(const side of sides){
     const suffix=side<0?"L":"R";
     const leg=group(body,"leg"+suffix,side*.111,.942,0);legs.push(leg);
@@ -569,19 +577,22 @@ export async function createActor(p){
     }
     shaped(knee,boot,[[.091,-.39],[.086,-.31],[.083,-.271],[.093,-.224],[.096,-.194],[.067,-.19]],1.09);
     band(knee,ink,0,-.204,0,.098,.106,.025);
+    const ankle=group(knee,"ankle"+suffix,0,-.408,0);ankles.push(ankle);
     const shoe=p.female?.84:.95;
-    ball(knee,boot,0,-.399,.024,.095*shoe,.092,.14);
-    ball(knee,boot,0,-.418,.126,.096*shoe,.065,.109);
-    box(knee,ink,0,-.48,.056,.19*shoe,.046,.341);
-    ball(knee,ink,0,-.48,.167,.089*shoe,.023,.075);
-    box(knee,boot,0,-.39,.142,.13*shoe,.073,.122).rotation.x=.22;
+    const sole=group(ankle,"boot"+suffix,0,.408,0);
+    ball(sole,boot,0,-.399,.024,.095*shoe,.092,.14);
+    ball(sole,boot,0,-.418,.126,.096*shoe,.065,.109);
+    box(sole,ink,0,-.48,.056,.19*shoe,.046,.341);
+    ball(sole,ink,0,-.48,.167,.089*shoe,.023,.075);
+    box(sole,boot,0,-.39,.142,.13*shoe,.073,.122).rotation.x=.22;
     for(let i=0;i<4;i++)for(const s of sides){
       const y=-.341-i*.02,z=.156+i*.017;
-      line(knee,boot,[s*.048,y,z],[-s*.048,y-.016,z+.016],.005);
-      ball(knee,piping,s*.049,y,z,.006,.006,.005);
+      line(sole,boot,[s*.048,y,z],[-s*.048,y-.016,z+.016],.005);
+      ball(sole,piping,s*.049,y,z,.006,.006,.005);
     }
     const arm=group(body,"arm"+suffix,side*(.252*p.build+.018),1.456,0); arms.push(arm);
     const lower=group(arm,"elbow"+suffix,0,-.266,0);
+    elbows.push(lower);
     lower.rotation.x=p.staff?-.55:side===1?-.92:-.53;
     limbDetails(arm,lower,p,side,coat,skin);
     if(!p.staff&&side===1)sidearm(lower);
@@ -590,30 +601,49 @@ export async function createActor(p){
   const moving=torso.getObjectByName("tailoring")?.children??[];
   const cycles=[];
   function pose(phase,walking) {
-    const step=Math.sin(phase), swing=walking?step:0;
-    body.position.set(.024*swing,0,0);
-    torso.position.y=walking?0:.006*step;
-    torso.rotation.y=walking?swing*.1:.026*step;
-    skull.rotation.y=walking?-.04*swing:step*.096;
-    skull.position.y=1.752+torso.position.y;
-    skull.rotation.x=.012+Math.cos(phase)*.021;
+    const breath=Math.sin(phase-.15)+.11*Math.sin(2*phase+.45);
+    const sway=Math.sin(phase-.2),stride=Math.cos(phase-.26);
+    const glance=.08*Math.sin(phase-.54)+.044*Math.sin(2*phase+.21);
+    const lean=walking?.029*sway:.012*Math.cos(phase+.38);
+    const height=walking?hipLevel(phase):.942;
+    body.position.set(walking?-.028*sway:.004*Math.sin(phase),height-.942,0);
+    // Counter-rotate shoulders and hips, tipping about the waist.
+    hips.rotation.set(0,walking?-.11*stride:0,walking?.049*sway:0);
+    torso.rotation.set(0,walking?.129*stride:.03*breath,lean);
+    torso.position.set(lean*1.08,walking?0:.0065*breath,0);
+    skull.position.set(-.48*lean,1.752+torso.position.y+(walking?.006*Math.cos(2*phase-.81):0),.01);
+    skull.rotation.set(walking?.033+.018*Math.sin(2*phase-.55):.012+.022*Math.cos(phase),
+      walking?.048*Math.cos(phase-.72):glance,walking?-.019*sway:-.024*Math.sin(phase-.6));
+    hairSwing.rotation.set(walking?.061*Math.cos(2*phase-.95):.017*Math.cos(phase-.45),
+      walking?-.056*Math.cos(phase-.95):-.043*Math.sin(phase-1.1),
+      walking?.081*Math.sin(phase-.77):.024*Math.sin(phase-1.28));
     for(let i=0;i<2;i++){
-      const side=sides[i], stride=side*swing;
-      legs[i].rotation.set(.455*stride,side*.085,side*.081);
-      knees[i].rotation.x=walking?.055+.72*Math.max(0,side*Math.cos(phase)):.045;
+      const side=sides[i],swing=side*stride;
       const aim=!p.staff&&i===1;
-      arms[i].rotation.set((aim?-.52:-.12)-(aim?.135:.36)*stride+.019*step,aim?-.29:0,side*(aim?-.145:.11));
+      if(walking){
+        const leg=footfall(phase/(2*pi)+i*.5,height);
+        legs[i].rotation.set(leg.thigh,0,0);
+        knees[i].rotation.x=leg.knee;
+        ankles[i].rotation.x=leg.ankle;
+      }else{
+        legs[i].rotation.set(-.045+side*.043,side*.088,side*.072);
+        knees[i].rotation.x=.089;
+        ankles[i].rotation.x=-.044-side*.043;
+      }
+      const swingAngle=walking?(aim?.124:.335)*swing:.019*breath;
+      arms[i].rotation.set((aim?-.52:-.12)-swingAngle,aim?-.29:0,side*(aim?-.145:.11)+lean*.55);
+      elbows[i].rotation.x=(aim?-.92:-.53)-(walking?(aim?.056:.128)*side*Math.cos(phase-.61):.018*breath);
     }
     // Ground the lower of heel and toe on the support leg at every phase.
-    body.updateMatrixWorld(true);
-    const corners=knees.flatMap(knee=>[-.124,.236].map(z=>new T.Vector3(0,-.503,z).applyMatrix4(knee.matrixWorld).y));
-    body.position.y=-Math.min(...corners);
+    body.updateWorldMatrix(true,true);
+    const corners=ankles.flatMap(ankle=>[-.124,.236].map(z=>new T.Vector3(0,-.095,z).applyMatrix4(ankle.matrixWorld).y));
+    body.position.y-=Math.min(...corners);
     const weights=cycles[+walking]?.[Math.round(phase*12/pi)%24];
     if(weights)for(const m of moving)m.morphTargetInfluences.splice(0,3,...weights);
   }
   // Sample the same rig for the GLB clips and the street frames.
   const clips=[true,false].map(walking=>{
-    const nodes=[torso,skull,...legs,...knees,...arms];
+    const nodes=[torso,hips,skull,hairSwing,...legs,...knees,...ankles,...arms,...elbows];
     const times=[],positions=[],breath=[],nod=[],angles=nodes.map(()=>[]);
     for(let i=0;i<=24;i++){
       times.push(i/24*(walking?1:3.6));

@@ -72,7 +72,7 @@ import {
   facingLean,
   facingToDir,
   walkCycle,
-  walkPhaseRate,
+  strideAdvance,
 } from "./unitAnim.js";
 
 
@@ -770,9 +770,9 @@ export class WorldView {
       const speed = crewTravelSpeed(u.stats?.speed ?? 5, u.y, !!this.lastSnap.you.insideBuildingId,
         this.tileType(Math.floor(u.x), Math.floor(u.y)) === "road", u.ride?.kind);
 
-      const spdStat = u.stats?.speed ?? 5;
       if (v.predMode === "dir" && (v.predDirX !== 0 || v.predDirY !== 0)) {
         // Same tiles/sec as server free-move and click-to-move (no stick boost)
+        const startX = v.x, startY = v.y;
         const nx = v.x + v.predDirX * speed * dt, ny = v.y + v.predDirY * speed * dt;
         const clear = (x: number, y: number) => {
           const t = this.tileType(Math.floor(x), Math.floor(y));
@@ -789,8 +789,9 @@ export class WorldView {
           v.y = v.lastServerY + (v.y - v.lastServerY) * s;
         }
         v.facing = facingFromDelta(v.predDirX, v.predDirY);
-        v.moving = true;
-        v.phase += dt * walkPhaseRate(spdStat, true);
+        const travel = Math.hypot(v.x - startX, v.y - startY);
+        v.moving = travel > .0001;
+        v.phase += strideAdvance(travel, dt, v.moving);
       } else if (v.predMode === "click") {
         const dx = v.tx - v.x;
         const dy = v.ty - v.y;
@@ -801,12 +802,12 @@ export class WorldView {
           v.y += (dy / d) * step;
           v.facing = facingFromDelta(dx, dy);
           v.moving = true;
-          v.phase += dt * walkPhaseRate(spdStat, true);
+          v.phase += strideAdvance(step, dt, true);
         } else {
           v.x = v.tx;
           v.y = v.ty;
           v.moving = false;
-          v.phase += dt * walkPhaseRate(spdStat, false);
+          v.phase += strideAdvance(0, dt, false);
           // Hold prediction until server arrives nearby, then hand off to interpolation
           const err = Math.hypot(v.x - v.lastServerX, v.y - v.lastServerY);
           if (err < 0.35) {
@@ -839,7 +840,6 @@ export class WorldView {
       const dx = u.x - v.x;
       const dy = u.y - v.y;
       const dist = Math.hypot(dx, dy);
-      const spdStat = u.stats?.speed ?? 5;
       if (dist > 0.001) {
         // Never leave the camera multiple blocks behind after a long frame.
         const catchUp = Math.max(k, 1 - 1.2 / dist);
@@ -852,11 +852,11 @@ export class WorldView {
           // Idle: trust server (combat aim / last order facing)
           v.facing = u.facing;
         }
-        v.phase += dt * walkPhaseRate(spdStat, v.moving);
+        v.phase += strideAdvance(dist * catchUp, dt, v.moving);
       } else {
         v.moving = false;
         v.facing = u.facing;
-        v.phase += dt * walkPhaseRate(spdStat, false);
+        v.phase += strideAdvance(0, dt, false);
       }
     }
     // Camera follows even when interpolating
@@ -882,7 +882,6 @@ export class WorldView {
       const dx = u.x - v.x;
       const dy = u.y - v.y;
       const dist = Math.hypot(dx, dy);
-      const spdStat = u.stats?.speed ?? 5;
       if (dist > 0.001) {
         v.x += dx * k;
         v.y += dy * k;
@@ -892,11 +891,11 @@ export class WorldView {
         } else {
           v.facing = u.facing;
         }
-        v.phase += dt * walkPhaseRate(spdStat, v.moving);
+        v.phase += strideAdvance(dist * k, dt, v.moving);
       } else {
         v.moving = false;
         v.facing = u.facing;
-        v.phase += dt * walkPhaseRate(spdStat, false);
+        v.phase += strideAdvance(0, dt, false);
       }
     }
   }

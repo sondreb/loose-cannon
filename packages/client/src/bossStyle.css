@@ -57,7 +57,7 @@
 #bossStyle i { display:block; height:30px; background:var(--dye,linear-gradient(135deg,#564433 49%,#e3c596 51%)); border-radius:2px; }
 #bossStyle [data-value="Original"] i { background:linear-gradient(135deg,#423b31 47%,#ece0bd 49%,#969a9b); }
 #bossStyle .pick-outfit i {
-  height:clamp(40px,5.9vh,60px); background:#171e1e url("/art/crew/wardrobe.webp?cast=8") no-repeat;
+  height:clamp(40px,5.9vh,60px); background:#171e1e url("/art/crew/wardrobe.webp?cast=9") no-repeat;
   background-size:800% 200%;
 }
 .style-actions { justify-content:flex-end; margin-top:10px; padding-top:10px; border-top:1px solid #765830; }

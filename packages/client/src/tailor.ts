@@ -1,6 +1,6 @@
 import { DYES, type BossLook } from "@loose-cannon/shared";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import type { Group, Mesh, MeshStandardMaterial, Object3D, Texture } from "three";
+import type { Group, Mesh, MeshStandardMaterial, Object3D, Skeleton, SkinnedMesh, Texture } from "three";
 import { castAsset, type ModelCrewSkin } from "./crewPortraits";
 import { wardrobe } from "./styleCatalog";
 
@@ -8,14 +8,17 @@ export function disposeObject(root: Object3D): void {
   const textures = new Set<Texture>();
   const materials = new Set<MeshStandardMaterial>();
   const geometry = new Set<Mesh["geometry"]>();
+  const skeletons = new Set<Skeleton>();
   root.traverse(object => {
     const mesh = object as Mesh;
     if (mesh.geometry) geometry.add(mesh.geometry);
+    if ((mesh as SkinnedMesh).isSkinnedMesh) skeletons.add((mesh as SkinnedMesh).skeleton);
     if (mesh.material) for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
       materials.add(material as MeshStandardMaterial);
       for (const value of Object.values(material)) if (value && typeof value === "object" && (value as Texture).isTexture) textures.add(value as Texture);
     }
   });
+  for (const skeleton of skeletons) skeleton.dispose();
   for (const texture of textures) texture.dispose();
   for (const material of materials) material.dispose();
   for (const value of geometry) value.dispose();

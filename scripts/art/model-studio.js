@@ -402,9 +402,11 @@ async function bake(name,asset,cast=false,attachment=false) {
           back.rotation.x=.14;
           left.rotation.x=.31;
           right.rotation.x=.26;
-          body.position.y-=.082;
+          root.getObjectByName("ankleL").rotation.x=.18;
+          root.getObjectByName("ankleR").rotation.x=-.4;
+          body.position.y-=.034;
         }
-        elbow.rotation.x=frame<4?-.94:-.53;
+        if(frame<4)elbow.rotation.x=-.94;
       }
       renderer.render(scene,camera);
       ctx.drawImage(renderer.domElement,frame*spec.w,direction*spec.h,spec.w,spec.h);
