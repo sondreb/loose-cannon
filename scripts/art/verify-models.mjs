@@ -34,13 +34,24 @@ for(const [name,spec]of Object.entries({...manifest.specs,...cast})) {
     assert.equal(skin.alphaMode??"OPAQUE","OPAQUE");
     assert.ok(model.accessors[face.attributes.POSITION].count>=4000);
     assert.ok(skin.pbrMetallicRoughness.baseColorTexture);
+    assert.ok(skin.normalTexture && skin.pbrMetallicRoughness.metallicRoughnessTexture,
+      `${name}: face relief and eye/lip gloss`);
+    const shading=model.accessors[face.attributes.COLOR_0];
+    assert.ok(shading.normalized && shading.min[0]<shading.max[0],`${name}: contact shading`);
+    for(const prefix of ["skin-","cloth-"]){
+      const surfaces=model.materials.filter(mat=>mat.name?.startsWith(prefix));
+      assert.ok(surfaces.length>0 && surfaces.every(mat=>mat.normalTexture && mat.pbrMetallicRoughness.baseColorTexture),
+        `${name}: textured ${prefix} materials`);
+    }
     if(name!=="goon-m-05"){ // shaved head
       const locks=model.nodes.filter(node=>node.name==="combedHair");
       assert.equal(locks.length,1,`${name}: single hair mesh`);
       const hair=model.meshes[locks[0].mesh].primitives;
       assert.equal(hair.length,1);
       assert.ok(hair[0].attributes.COLOR_0!==undefined && hair[0].attributes.TEXCOORD_0!==undefined);
-      assert.ok(model.materials[hair[0].material].pbrMetallicRoughness.baseColorTexture);
+      const fibres=model.materials[hair[0].material];
+      assert.ok(fibres.pbrMetallicRoughness.baseColorTexture);
+      assert.ok(fibres.extensions.KHR_materials_anisotropy.anisotropyStrength>0,`${name}: directional hair`);
     }
     if (name.startsWith("goon-f-") || ["venus","kate","rita"].includes(name)) {
       const front=model.nodes.find(node=>node.name==="neckline");

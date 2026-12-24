@@ -1,7 +1,13 @@
 # Implementation Status
 
-Last updated: 2026-12-23 (Portrait likeness and natural motion)
+Last updated: 2026-12-24 (Skin, hair and wardrobe materials)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Skin, hair and wardrobe materials (2026-12-24)
+
+- All 24 portrait models use baked contact shadows, skin grain, different gloss around the eyes and lips, and individual hair fibres that catch light along the cut. The crew viewer adds a warm fill light and softer facial shadows.
+- Jackets now have curved lapels and the sleeves and trousers gather around joints. Leather, satin, denim, brocade, leopard print, pinstripes and plaid keep their surface detail when recoloured. Rebuilt street frames, wardrobe previews, weapon overlays and burn sequences.
+- The static client streams gzip for GLB requests that accept it. The uncompressed path remains available. Next check first-load performance and texture memory on physical phones.
 
 ## Portrait likeness and natural motion (2026-12-23)
 

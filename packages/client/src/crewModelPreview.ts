@@ -158,18 +158,22 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     viewport.append(renderer.domElement);
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(35, 1, .1, 30);
-    const hemi = new THREE.HemisphereLight(0xd2dfed, 0x594737, 2.1);
+    const hemi = new THREE.HemisphereLight(0xd4dfef, 0x79594f, 1.81);
     scene.add(hemi);
-    const key = new THREE.DirectionalLight(0xffead5, 3.05);
-    key.position.set(-4, 4, 6);
+    const key = new THREE.DirectionalLight(0xffe8dc, 2.77);
+    key.position.set(-4, 4.8, 5);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
     Object.assign(key.shadow.camera, { left: -2, right: 2, top: 3, bottom: -1, near: .1, far: 15 });
-    key.shadow.normalBias = .009;
+    key.shadow.normalBias = .005;
+    key.shadow.radius = 2.4;
     scene.add(key);
     const rim = new THREE.DirectionalLight(0x77d6ed, 2.8);
     rim.position.set(4, 3, -3);
     scene.add(rim);
+    const bounce = new THREE.DirectionalLight(0xffc3ae, .52);
+    bounce.position.set(4, .7, 3);
+    scene.add(bounce);
     const platform = new THREE.Mesh(new THREE.CylinderGeometry(.60, .64, .07, 48), new THREE.MeshStandardMaterial({ color: 0x252c31, roughness: .88, metalness: .3 }));
     platform.position.y = -.055;
     platform.receiveShadow = true;
@@ -328,7 +332,8 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
       refit();
       model.traverse(object=>{
         if (!(object as Three.Mesh).isMesh) return;
-        object.castShadow=object.receiveShadow=object.name!=="portrait";
+        object.castShadow=true;
+        object.receiveShadow=true;
       });
       const grip=model.getObjectByName("sidearm");
       equip=()=>{

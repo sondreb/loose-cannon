@@ -3,6 +3,8 @@
  * Serves Vite build output and falls back to index.html for SPA routes.
  */
 import { createServer } from "node:http";
+import { createGzip } from "node:zlib";
+import { pipeline } from "node:stream";
 import { readFile, stat } from "node:fs/promises";
 import { join, extname, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -85,6 +87,25 @@ const server = createServer(async (req, res) => {
         ? "no-cache"
         : "public, max-age=86400",
   };
+  // The detailed character models carry a lot of compressible geometry.
+  // Stream the compressed variant so inspection can start on slower links.
+  if (ext === ".glb") {
+    headers.Vary = "Accept-Encoding";
+    const acceptsGzip = (req.headers["accept-encoding"] ?? "").split(",").some(value => {
+      const match = /^gzip(?:\s*;\s*q=([\d.]+))?$/i.exec(value.trim());
+      return match && Number(match[1] ?? 1) > 0;
+    });
+    if (acceptsGzip) {
+      delete headers["Content-Length"];
+      headers["Content-Encoding"] = "gzip";
+      res.writeHead(200, headers);
+      if (req.method === "HEAD") return res.end();
+      const gzip = createGzip({ level: 1 });
+      pipeline(gzip, res, error => { if (error) res.destroy(); });
+      gzip.end(body);
+      return;
+    }
+  }
   // Browsers seek the matching bar of the alternate mix during a crossfade.
   // Support single byte ranges even when the rest of the MP3 isn't cached.
   if (ext === ".mp3") {

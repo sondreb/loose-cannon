@@ -74,13 +74,12 @@ export function fitActor(root:Group,look:BossLook) {
     if (part.name==="head") continue;
     part.traverse(obj=>{
       const material=(obj as Mesh).material as MeshStandardMaterial;
-      if (!material?.color || (material.map && !material.name.startsWith("cloth-"))) return;
+      if (!material?.color || (material.map && !/^(cloth|skin)-/.test(material.name))) return;
       const key:string=material.userData.original ??= material.color.getHexString();
       const dye=key===source.skin ? "#"+wardrobe[look.face].skin :
         key===source.coat ? DYES[look.coat] : pants.includes(key) ? DYES[look.pants] : "";
       if(key===source.skin || key===source.coat || pants.includes(key)){
         material.color.set(dye || "#"+key);
-        material.emissive.copy(material.color).multiplyScalar(.08);
       }
     });
   }

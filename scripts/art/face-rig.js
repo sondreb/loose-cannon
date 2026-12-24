@@ -1,3 +1,4 @@
+import { portraitFinish } from "./cast-materials.js";
 import * as T from "three";
 
 // Measured on the same 206-unit portrait as the eyes and chin in portrait-cast.
@@ -105,9 +106,10 @@ function faceMap(profile,image) {
         // Retain the expression and makeup. Ease the ink and the coloured
         // key light baked into the cheeks so relief responds to a new light.
         const feature=Math.max(bell(q-.405,t-.545,.39,.103),bell(q,t-.215,.49,.082),bell(q,t-.35,.27,.052));
-        const skin=base[c]*(.89+.1*t);
-        const pigment=.51+.4*feature;
-        out.data[n+c]=mix(skin,value,fade*pigment);
+        const flush=bell(q-.59,t-.394,.28,.083);
+        const skin=base[c]*(.955+.032*t)+flush*[9,-5,-3][c];
+        const pigment=.52+.42*feature;
+        out.data[n+c]=mix(skin,value,fade*pigment)+flush*[4,-2,-1][c];
       }
       out.data[n+3]=255;
     }
@@ -121,7 +123,7 @@ function faceMap(profile,image) {
 
 export function sculptFace(profile,image){
   const [,,,,,,breadth,jaw,nose]=fit[profile.name];
-  const radius=.161*breadth;
+  const radius=.157*breadth;
   const contour=[[0,.23,.067],[.043,.49,.062],[.116,.689,.038],[.24,.838,.021],
     [.39,.971,.006],[.56,1,-.004],[.73,.98,-.011],[.85,.87,-.017],[.94,.64,-.019],[.984,.34,-.017],[1,.01,-.018]];
   const geometry=new T.PlaneGeometry(1,1,108,72);
@@ -137,7 +139,7 @@ export function sculptFace(profile,image){
     const side=Math.abs(x)/breadth,front=Math.max(0,Math.cos(a));
     const bridge=nose*(.032*bell(x,t-.363,.03,.054)+.023*bell(x,t-.438,.022,.139))
       +.016*bell(side-.027,t-.345,.016,.029)-.006*bell(side-.017,t-.321,.012,.013);
-    const lips=.01*bell(x,t-.239,.048,.032)+.011*bell(x,t-.197,.045,.028)
+    const lips=.008*bell(x,t-.239,.048,.032)+.009*bell(x,t-.197,.045,.028)
       -.004*bell(x,t-.217,.04,.008)-.004*bell(x,t-.156,.035,.02);
     const orbit=-.013*bell(side-.064,t-.519,.052,.074)+.006*bell(side-.064,t-.515,.031,.028)
       +.011*bell(side-.072,t-.606,.058,.038)-.006*bell(side-.142,t-.55,.028,.092);
@@ -150,7 +152,7 @@ export function sculptFace(profile,image){
   const map=faceMap(profile,image);
   // A single opaque surface also works after glTF export, where polygon
   // offset on the old transparent second skin was lost.
-  const material=new T.MeshStandardMaterial({map,roughness:.78,emissiveMap:map,emissive:0x454545});
+  const material=portraitFinish(map);
   const face=new T.Mesh(geometry,material);
   face.name="portrait";
   return {face,radius};

@@ -843,3 +843,7 @@ Applied continuous street materials and framed architectural panels. Build, 56 c
 ### 2026-12-23 — Portrait likeness and natural motion
 
 - Reworked portrait sculpts, hairstyles, body proportions, clothing and inspection lighting. Added motion driven by gait and breathing on 15 female rigs, regenerated the game assets and checked clothing dyes and clip playback in Three.js. Build, asset checks, 76 contracts, cast matching, editor and desktop and emulated phone style tests passed. The first smoke run missed the warehouse snapshot after the entry event. A fresh standalone run passed.
+
+### 2026-12-24 — Skin, hair and wardrobe materials
+
+- Added baked contact shadows, skin grain and gloss, directional hair shading, garment textures and cloth folds. Preserved face swaps, dye controls and motion. The static client negotiates gzip for GLB downloads. Verified all 24 rigs, model delivery, the build, 76 contracts, gameplay smoke, cast matching, inspection and desktop and emulated mobile customization. Refined the crown, neckline and folds after close inspection and checked the staged export.

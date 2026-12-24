@@ -199,6 +199,8 @@ Full design: [realms.md](./realms.md). Friend groups on one beta/in-memory serve
 
 - [x] Refine portrait likeness across the 24-character cast and synchronize body, clothing and accessory movement with footsteps and breathing.
 
+- [x] Add contact shading, directional hair highlights and dyeable garment textures to the portrait rigs, with compressed model delivery.
+
 ### M8 — Explicitly deferred (do not start unless user asks)
 
 - [ ] Postgres / durable accounts
