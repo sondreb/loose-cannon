@@ -19,19 +19,23 @@
       linear-gradient(125deg,#96ced60b 8%,#b9f5ff07 27%,transparent 28%,transparent 73%,#ffc29109),
       linear-gradient(154deg,rgb(14 31 39 / var(--glass-opacity)),rgb(6 14 23 / calc(var(--glass-opacity) + .1)) 72%,rgb(14 21 29 / var(--glass-opacity)));
     --panel-blur:blur(16px) saturate(155%) brightness(.88);
+    /* Keep street shapes visible through the two persistent side panels. */
+    --hud-fill:linear-gradient(155deg,
+      rgb(12 26 33 / calc(var(--glass-opacity) * .82)),
+      rgb(6 14 23 / var(--glass-opacity)));
+    --hud-blur:blur(5px) saturate(120%) brightness(.8);
   }
   @media (max-width:900px) {
     :root { --panel-blur:blur(10px) saturate(135%) brightness(.87); }
   }
   @media (prefers-reduced-transparency:reduce), (prefers-contrast:more) {
-    :root { --panel-fill:#121d20; --panel-blur:none; --panel-edge:#90aaa7; }
+    :root { --panel-fill:#121d20; --panel-blur:none; --panel-edge:#90aaa7; --hud-fill:initial; --hud-blur:initial; }
   }
 }
 
-:root.solid-panels { --panel-fill:#121d20; --panel-blur:none; }
+:root.solid-panels { --panel-fill:#121d20; --panel-blur:none; --hud-fill:initial; --hud-blur:initial; }
 
-#login .login-card.glass,
-#game :is(#possePanel:not(.collapsed),#chatBox,#tutorialHud,#missionHud,#realmHud),
+#game :is(#possePanel:not(.collapsed),#chatBox:not(.collapsed),#tutorialHud,#missionHud,#realmHud),
 #game #dialogueModal:not(.in-suite) > .dialogue-card,
 #game .modal > .modal-card:not(.dialogue-card,.city-atlas) {
   background:var(--panel-fill);
@@ -40,6 +44,11 @@
   border-color:var(--panel-edge);
   border-radius:12px;
   box-shadow:var(--panel-depth);
+}
+#game :is(#possePanel,#chatBox):not(.collapsed) {
+  background:var(--hud-fill,var(--panel-fill));
+  backdrop-filter:var(--hud-blur,var(--panel-blur));
+  -webkit-backdrop-filter:var(--hud-blur,var(--panel-blur));
 }
 #game .modal { background:#0409105c; }
 #game #dialogueModal:not(.in-suite) .dialogue-body { background:#080c1829; }
@@ -94,7 +103,7 @@
   #game .settings-check input:focus-visible { outline:2px solid #ffd189; outline-offset:2px; }
   #game .settings-check input:disabled { opacity:.6; }
 }
-#login .login-card.glass, #game #possePanel { border-top-color:#e2bd79bf; }
+#game #possePanel { border-top-color:#e2bd79bf; }
 #game .modal-card { scrollbar-color:#9eb6ae75 transparent; }
 #game :is(#actionBanner,#objective,#interiorPlace,#minimap,.settings-fab),
 #game #possePanel .posse-card, #game .crew-roster-card { border-radius:8px; }
@@ -113,8 +122,7 @@
 #game #chatForm :is(button,input) { min-height:32px; }
 #game :is(.tiny-btn,.primary-btn,.auto-upgrade,.shop-leave-btn,.confirm-ok-btn,.icon-btn,
   .crew-sections button,.style-actions button,#bossStyle button,#profileStyle,
-  .crew-model-preview__controls button,#dlgChoices button,#chatForm button,#chatInput),
-#login :is(input,button) {
+  .crew-model-preview__controls button,#dlgChoices button,#chatForm button,#chatInput) {
   border-radius:var(--control-radius);
 }
 #game .modal :is(.tiny-btn,.primary-btn,.shop-leave-btn,.confirm-ok-btn,#profileStyle) {
@@ -153,7 +161,7 @@
   border-radius:9px; border-color:#adc6bb35; background:#07101370;
 }
 #game #crewEditorModal .crew-editor-header, #game .style-actions { border-color:#bbd7d138; }
-#game button:focus-visible, #login button:focus-visible { outline:2px solid #ffd189; outline-offset:-3px; }
+#game button:focus-visible { outline:2px solid #ffd189; outline-offset:-3px; }
 @media (hover:hover) {
   #game :is(.modal .tiny-btn,#realmInviteBtn,#tutorialSkip,#openFullEditor,.crew-model-preview__controls button):enabled:hover {
     border-color:#ffda99; color:#ffda99;

@@ -6,13 +6,9 @@ export function bayOffset(width: number): number {
   return (inner + width/2 - outer)/2;
 }
 
-// Both shells have a centred south door. Paint once in wall coordinates,
-// then let architecture.ts project the entire elevation like any other face.
-export function paintLandmark(c: CanvasRenderingContext2D, bar: boolean, width: number, height: number) {
-  const half = width / 2;
-  let seed = bar ? 47 : 93;
-  const rand = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
-  const ink = "#15141c", brass = "#efa537";
+const ink = "#15141c", brass = "#efa537";
+
+function brushes(c: CanvasRenderingContext2D) {
   function rect(x: number, y: number, w: number, h: number, color: string | CanvasGradient) {
     c.fillStyle = color;
     c.fillRect(x,y,w,h);
@@ -23,6 +19,75 @@ export function paintLandmark(c: CanvasRenderingContext2D, bar: boolean, width: 
     g.addColorStop(1,"#ff672000");
     rect(x-radius,y-radius,2*radius,2*radius,g);
   }
+  return { rect, wash };
+}
+
+// Wall coordinates relative to the foot of the opening. The half-tile
+// recess puts the sill at (+16,-16), the projected server tile centre on
+// either face. The pull sits eight pixels above it, inside the hover ring.
+export const entrancePull = { x: 16, y: -24 } as const;
+
+export function paintEntrance(c: CanvasRenderingContext2D, canopy: string, trim = "#e89f63", steel = false) {
+  const { rect, wash } = brushes(c);
+  rect(-22,-60,57,60,ink);
+  rect(-21,-59,2,59,steel ? "#696878" : "#675555");
+  rect(32,-59,2,59,steel ? "#90909a" : "#927664");
+  rect(-18,-58,16,58,steel ? "#272635" : "#613329");
+  rect(-2,-58,34,42,steel ? "#1d1c27" : "#361c19");
+  rect(1,-55,28,36,steel ? "#545460" : "#894629");
+  rect(3,-53,24,18,steel ? "#ffc972" : "#ffae49");
+  rect(3,-46,24,4,"#35162055");
+  for (const x of steel ? [8,14,20] : [14]) rect(x,-54,2,20,ink);
+  rect(3,-33,24,12,steel ? "#282839" : "#492421");
+  rect(4,-32,22,1,steel ? "#9e9083" : "#b26c3e");
+  rect(entrancePull.x-2,entrancePull.y-5,5,10,ink);
+  rect(entrancePull.x-1,entrancePull.y-4,2,8,"#ffe3a2");
+  if (steel) {
+    // Match the striped guards beside the loading bays.
+    for (const x of [-22,31]) {
+      rect(x,-21,4,21,ink);
+      c.save();
+      c.transform(1,-.75,0,1,x,-15);
+      for (let j=0;j<15;j+=6) rect(0,j,4,3,trim);
+      c.restore();
+    }
+  }
+  // In wall space a horizontal surface extends out by (-1,+1) per pixel.
+  c.save();
+  c.beginPath();
+  c.rect(-18,-16,50,16);
+  c.clip();
+  c.transform(1,0,-1,1,-2,-16);
+  rect(0,0,50,16,steel ? "#353440" : "#463639");
+  for (let j=0;j<16;j+=4) {
+    rect(0,j,50,1,steel ? "#a69a92" : "#d09767");
+    rect(0,j+2,50,2,ink);
+  }
+  c.restore();
+  wash(12,-45,29,"#ff962256");
+  c.save();
+  c.transform(1,0,-1,1,-32,-62);
+  rect(0,0,74,12,canopy);
+  for (let k=1;k<74;k+=9) {
+    rect(k,0,1,12,ink);
+    rect(k+1,0,1,12,"#ffcf9255");
+  }
+  c.restore();
+  rect(-44,-50,74,4,ink);
+  rect(-44,-50,74,1,trim);
+  rect(-13,-45,7,11,ink);
+  rect(-12,-43,5,7,"#ffda81");
+  rect(-13,-40,7,1,ink);
+  wash(-10,-39,29,"#ff8e2999");
+}
+
+// Both shells have a centred south door. Paint once in wall coordinates,
+// then let architecture.ts project the entire elevation like any other face.
+export function paintLandmark(c: CanvasRenderingContext2D, bar: boolean, width: number, height: number) {
+  const half = width / 2;
+  let seed = bar ? 47 : 93;
+  const rand = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
+  const { rect, wash } = brushes(c);
   function line(color: string, weight: number, ...points: number[]) {
     c.beginPath();
     c.moveTo(points[0],points[1]);
@@ -130,44 +195,13 @@ export function paintLandmark(c: CanvasRenderingContext2D, bar: boolean, width: 
     rect(x-4,-12,w+8,2,"#aa7758");
     wash(x+w/2,-34,46,"#ff74231e");
   }
-  // Recess the entry half a tile. In this plane the server door is
-  // (+16,-16) relative to the threshold. Leave the handle in the hover ring.
-  rect(-22,-60,54,60,ink);
-  for (let j=0;j<16;j++) {
-    rect(-18+j,-58,1,58-j,"#613329");
-    rect(-18+j,-j,1,j,"#9a6949");
-  }
-  rect(-2,-58,34,42,"#361c19");
-  rect(1,-55,28,36,"#894629");
-  rect(3,-53,24,18,"#ffae49");
-  rect(14,-54,2,20,ink);
-  rect(3,-33,24,12,"#492421");
-  rect(16,-29,3,8,"#ffe3a2");
-  for (let j=0;j<4;j++) {
-    rect(-2-j*4,-16+j*4,34+j*4,4,"#463639");
-    rect(-2-j*4,-16+j*4,34+j*4,1,"#d09767");
-  }
-  wash(12,-45,29,"#ff962256");
-  // Ribbed canopy projects out over the pavement.
-  for (let j=0;j<12;j++) {
-    rect(-32-j,-62+j,74,1,bar ? "#873f38" : "#4d535e");
-    for (let k=-31;k<42;k+=9) {
-      rect(k-j,-62+j,1,1,ink);
-      rect(k-j+1,-62+j,1,1,"#ffcf9255");
-    }
-  }
-  rect(-44,-50,74,4,ink);
-  rect(-44,-50,74,1,"#e89f63");
-  // Torn bills beside the stoop and a caged bulb above the steps.
+  paintEntrance(c,bar ? "#873f38" : "#4d535e");
+  // Torn bills beside the stoop.
   for (const [x,y] of [[-34,-32],[-31,-25],[-32,-15]]) {
     rect(x,y,7,9,"#b5997c");
     rect(x+1,y+1,5,2,ink);
     rect(x+1,y+5,4,1,"#624343");
   }
-  rect(-13,-45,7,11,ink);
-  rect(-12,-43,5,7,"#ffda81");
-  rect(-13,-40,7,1,ink);
-  wash(-10,-39,29,"#ff8e2999");
   // A backlit fascia with exposed neon and a pair of gooseneck lights.
   const span = bar ? 196 : 212;
   rect(-span/2-2,-94,span+4,35,"#0e0c16");

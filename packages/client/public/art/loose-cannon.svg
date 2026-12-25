@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 376 202" fill-rule="evenodd">
+  <title>Loose Cannon</title>
+  <defs>
+    <linearGradient id="paper" x2="0" y2="1">
+      <stop stop-color="#fff9e8"/>
+      <stop offset="1" stop-color="#eaddbf"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#ffda66"/>
+      <stop offset="1" stop-color="#f69c24"/>
+    </linearGradient>
+    <path id="o" d="M10 0H42L52 10V66L42 76H10L0 66V10ZM21 16L19 18V58L21 60H31L33 58V18L31 16Z"/>
+    <path id="n" d="M0 76V0H19L35 40L33 0H51V76H32L16 36L18 76Z"/>
+    <g id="loose">
+      <path d="M0 0H19V59H43V76H0Z"/>
+      <use href="#o" x="47"/>
+      <use href="#o" x="103"/>
+      <path d="M169 0H200L210 10V25H191V18L189 16H180L178 18V26L210 41V66L200 76H169L159 66V51H178V58L180 60H189L191 58V50L159 35V10Z"/>
+      <path d="M214 0H258V16H233V30H255V46H233V60H258V76H214Z"/>
+    </g>
+    <g id="cannon">
+      <path d="M10 0H42L52 10V31H33V18L31 16H21L19 18V58L21 60H31L33 58V45H52V66L42 76H10L0 66V10Z"/>
+      <path d="M54 76L68 0H97L111 76H91L89 63H76L74 76ZM78 48H87L82.5 16Z"/>
+      <use href="#n" x="114"/>
+      <use href="#n" x="169"/>
+      <use href="#o" x="224"/>
+      <use href="#n" x="280"/>
+    </g>
+  </defs>
+  <g transform="translate(35 27) skewY(-4) skewX(-10)">
+    <g stroke="#090810" stroke-width="9" stroke-linejoin="round" fill="#090810">
+      <use href="#loose" x="36" y="5"/>
+      <use href="#cannon" y="87"/>
+      <path d="M-7 26H28V38ZM0 46H28V58ZM302 26H340L302 38ZM302 46H330L302 58Z"/>
+    </g>
+    <path fill="#eb5135" d="M-7 26H28V38ZM0 46H28V58ZM302 26H340L302 38ZM302 46H330L302 58Z"/>
+    <use href="#loose" x="36" fill="url(#paper)"/>
+    <use href="#cannon" y="82" fill="url(#gold)"/>
+    <!-- Nicks in the ink -->
+    <path fill="#0a0911" d="M35 43L50 39L35 46ZM63 77L72 73L68 77ZM122 0L125 0L120 8ZM141 54L149 51L146 54ZM250 17L264 12L249 20ZM282 77L290 72L287 77ZM-1 139L13 135L-1 142ZM74 84L82 81H86ZM108 158L126 151L119 158ZM169 108L182 104L168 111ZM224 117L229 115L224 120ZM297 85L304 82H301ZM331 142L319 148L331 145Z"/>
+  </g>
+</svg>

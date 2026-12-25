@@ -18,17 +18,15 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     return;
   }
   let skin = modelCrewSkin(unit);
-  if (current && !current.panel.querySelector(".is-fallback")) {
+  if (current) {
     current.fit(skin,unit.look);
     current.name.textContent = unit.name;
     current.equip(unit.weapon);
     if (!host.contains(current.panel)) host.append(current.panel);
     return;
   }
-  current?.dispose();
   const panel = document.createElement("section");
   panel.className = "crew-model-preview";
-  panel.dataset.look = skin;
   panel.setAttribute("aria-label", "Interactive crew model");
   const top = document.createElement("div");
   top.className = "crew-model-preview__header";
@@ -44,7 +42,8 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
   viewport.setAttribute("aria-label", "3D crew model. Drag or use left and right arrows to rotate. Use plus and minus to zoom.");
   const status = document.createElement("span");
   status.className = "crew-model-preview__status";
-  status.textContent = "Getting the crew ready…";
+  const loading = "Getting the crew ready…";
+  status.textContent = loading;
   status.setAttribute("role", "status");
   viewport.append(status);
   const controls = document.createElement("div");
@@ -66,7 +65,10 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
   const zoomOut = makeButton("−", "Zoom out");
   const zoomIn = makeButton("+", "Zoom in");
   const reset = makeButton("↺", "Reset model view");
-  for (const button of [idle, walk, framing, zoomOut, zoomIn, reset]) button.disabled = true;
+  const setControls = (enabled: boolean) => {
+    for (const button of [idle, walk, framing, zoomOut, zoomIn, reset]) button.disabled = !enabled;
+  };
+  setControls(false);
   panel.append(top, viewport, controls);
   host.append(panel);
   // Keep the original camera, animation mixer and WebGL context on expansion.
@@ -112,6 +114,14 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
   let version=0;
   let weapon = unit.weapon;
   let equip: (() => void) | undefined;
+  const showFallback = () => {
+    const fallback = document.createElement("div");
+    fallback.className = "crew-model-preview__fallback";
+    fallback.style.backgroundImage = `url(${castAsset(skin, "sprite")})`;
+    viewport.prepend(fallback);
+    status.textContent = "Crew portrait · 3D preview unavailable";
+    status.classList.add("is-fallback");
+  };
   const state: Preview = {
     panel, name: title,
     fit(nextSkin,next) {
@@ -121,8 +131,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
       look=next;
       if(changeModel) {
         version++;
-        delete panel.dataset.style;
-        delete panel.dataset.look;
+        viewport.querySelector(".crew-model-preview__fallback")?.remove();
         reload?.();
       } else refit?.();
     },
@@ -144,7 +153,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
   previews.set(host, state);
 
   // These imports execute only when an editor actually opens.
-  void Promise.all([import("three"), import("./tailor"), import("./weaponModels")]).then(async ([THREE, { loadActor, fitActor, disposeObject }, { weaponModel }]) => {
+  void Promise.all([import("three"), import("./tailor"), import("./weaponModels")]).then(([THREE, { loadActor, fitActor, disposeObject }, { weaponModel }]) => {
     if (disposed) return;
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "low-power" });
     renderer.setPixelRatio(Math.min(2.5, Math.max(2, window.devicePixelRatio || 1)));
@@ -223,13 +232,19 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     let blinkTime = 0;
     let walking = false;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const canDraw = (): boolean => !disposed && visible && !document.hidden && panel.isConnected && viewport.clientWidth > 0;
+    const canDraw = (): boolean => !disposed && !!model && visible && !document.hidden && panel.isConnected && viewport.clientWidth > 0;
     const draw = (): void => {
       // Ease from a face study to a full-body view without cropping the head.
       const focus = 1 + .744 * THREE.MathUtils.clamp((full - distance) / (full - close), 0, 1);
       camera.position.set(Math.sin(yaw) * Math.cos(pitch) * distance, focus + Math.sin(pitch) * distance, Math.cos(yaw) * Math.cos(pitch) * distance);
       camera.lookAt(0, focus, 0);
       renderer.render(scene, camera);
+      // The canvas can retain the last frame even after the old scene is gone.
+      if (!panel.dataset.look) {
+        panel.dataset.look = skin;
+        status.remove();
+        setControls(true);
+      }
     };
     const animate = (time: number): void => {
       frame = 0;
@@ -344,22 +359,32 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
       wake();
     }, { signal: controller.signal });
     let clips:Three.AnimationClip[]=[];
-    const swap=async ()=>{
-      const request=version;
-      const gltf=await loadActor(skin,look);
-      if(disposed || version!==request) { disposeObject(gltf.scene); return; }
+    const clearModel=()=>{
+      pause();
+      delete panel.dataset.look;
+      delete panel.dataset.style;
+      delete panel.dataset.weapon;
+      setControls(false);
+      equip=refit=undefined;
       if(model){
         mixer?.stopAllAction();
         mixer?.uncacheRoot(model);
         scene.remove(model);
         disposeObject(model);
       }
+      model=undefined;
+      mixer=undefined;
+      eyelids=undefined;
+      clips=[];
       activeAction=undefined;
+    };
+    const swap=async (request:number)=>{
+      const gltf=await loadActor(skin,look);
+      if(disposed || version!==request) { disposeObject(gltf.scene); return; }
       clips=gltf.animations;
       model=gltf.scene;
       eyelids=(model.getObjectByName("portrait") as Three.Mesh | undefined)?.morphTargetInfluences;
       blinkTime=-1.5-Math.random()*1.6;
-      panel.dataset.look=skin;
       refit=()=>{
         if(request!==version || !model || !look) return;
         fitActor(model,look);
@@ -383,8 +408,6 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
       equip();
       scene.add(model);
       mixer=new THREE.AnimationMixer(model);
-      for (const button of [idle,walk,framing,zoomOut,zoomIn,reset]) button.disabled=false;
-      status.remove();
       play(walking);
       resize();
     };
@@ -408,28 +431,28 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     };
     idle.addEventListener("click", () => play(false), { signal: controller.signal });
     walk.addEventListener("click", () => { zoom(full - targetDistance); play(true); }, { signal: controller.signal });
-    // Keep camera, pose and WebGL context when comparing styles. Ignore stale loads.
+    // Initial load and later swaps share the same stale success/error checks.
     reload=()=>{
       const request=version;
-      void swap().catch(error=>{
+      clearModel();
+      status.classList.remove("is-fallback");
+      status.textContent=loading;
+      viewport.append(status);
+      void swap(request).catch(error=>{
         if (disposed || version!==request) return;
+        clearModel();
         console.warn("[crew preview] Outfit unavailable",error);
-        status.textContent="Preview unavailable";
-        viewport.append(status);
+        showFallback();
       });
     };
-    await swap();
+    reload();
   }).catch(error => {
     if (disposed) return;
     cleanup();
     cleanup = () => {};
     viewport.querySelector("canvas")?.remove();
     console.warn("[crew preview] 3D unavailable; showing crew sprite", error);
-    const fallback = document.createElement("div");
-    fallback.className = "crew-model-preview__fallback";
-    fallback.style.backgroundImage = `url(${castAsset(skin, "sprite")})`;
-    viewport.prepend(fallback);
-    status.textContent = "Crew portrait · 3D preview unavailable";
-    status.classList.add("is-fallback");
+    reload = showFallback;
+    showFallback();
   });
 }

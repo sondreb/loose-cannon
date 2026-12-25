@@ -3,7 +3,7 @@ import type { CrewOrders, RaidFlash, Trade } from "./crew.js";
 import type { BossLook } from "./appearance.js";
 import type { CrewPortrait } from "./portraits.js";
 import type { NamedPortrait } from "./recruits.js";
-import type { ContractRank } from "./missions.js";
+import type { ContractRank, MissionId } from "./missions.js";
 import type { WireStage } from "./wire.js";
 import type { ArmorId, UpgradeId, WeaponId } from "./weapons.js";
 
@@ -496,6 +496,8 @@ export interface WorldSnapshot {
   mission: MissionRuntime | null;
   shootout: ShootoutState | null;
   missionDebrief: MissionDebrief | null;
+  /** Latest unpaid exit, cleared on payday. The last paid receipt stays intact. */
+  missionSetback?: { missionId: MissionId; tick: number; outcome: "failed" | "abandoned" };
   /** First-session tutorial coach (null if done/skipped) */
   tutorial: TutorialState | null;
   /** Fallen named goons (your posse only) */

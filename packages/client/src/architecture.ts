@@ -1,8 +1,8 @@
 import { Assets, Container, Graphics, Matrix, Text, Texture } from "pixi.js";
 import type { BuildingPublic, LightingLook } from "@loose-cannon/shared";
-import { worldToScreen } from "./iso";
+import { entranceWall, worldToScreen } from "./iso";
 import { worldTexture } from "./textures";
-import { paintLandmark } from "./landmarks";
+import { paintEntrance, paintLandmark } from "./landmarks";
 
 // Authored elevations are mapped onto world-space faces; no screen-aligned window stamps.
 const facades = new Map<string, Texture>();
@@ -63,8 +63,8 @@ export function buildingAccent(b: BuildingPublic): number {
   return 0x7eaec3;
 }
 
-// Two fixed elevations. Share across cutaways, weather changes and re-entry.
-function landmarkFace(id: string, width: number, height: number): Texture {
+// Share painted elevations across cutaways, weather changes and re-entry.
+function paintedFace(id: string, width: number, height: number, paint: (c: CanvasRenderingContext2D) => void): Texture {
   const cached = facades.get(id);
   if (cached) return cached;
   const canvas = document.createElement("canvas");
@@ -72,7 +72,7 @@ function landmarkFace(id: string, width: number, height: number): Texture {
   canvas.height = height * 2;
   const c = canvas.getContext("2d")!;
   c.scale(2,2);
-  paintLandmark(c,id === "bar_rusty",width,height);
+  paint(c);
   const texture = Texture.from(canvas);
   texture.source.scaleMode = "linear";
   texture.source.autoGenerateMipmaps = true;
@@ -167,7 +167,9 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
   const a = worldToScreen(x, y), e = worldToScreen(x + w, y), s = worldToScreen(x + w, y + d), west = worldToScreen(x, y + d);
   const roof = [a, e, s, west].map(p => raised(p, h));
   const pawn = b.id === "shop_pawn";
-  const landmark = pawn || b.id === "bar_rusty";
+  const entrance = entranceWall(b);
+  const landmark = (pawn || b.id === "bar_rusty") && b.doorY === b.ey1 && b.doorX + .5 === x + w/2;
+  const facadeTint = look.phase === "night" ? 0xeee6f6 : 0xffffff;
   const industrial = pawn || ["warehouse", "garage", "coldstore", "gym"].includes(b.kind);
   const style = industrial ? "freight" : b.kind==="shop" || b.kind==="club" ? "arcade"
     : b.kind==="hospital" || b.kind==="church" ? "stone" : "tenement";
@@ -187,7 +189,9 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
   // independently so the ink lines follow the wall through camera zoom.
   for (const [start, length, tint] of [[e,d,0xfff6ee],[west,w,0xbab8e2]] as const) {
     if (landmark && start === west) {
-      face(g,west,s,h,landmarkFace(b.id,s.sx-west.sx,h),look.phase === "night" ? 0xeee6f6 : 0xffffff);
+      const width = s.sx - west.sx;
+      const elevation = paintedFace(b.id,width,h,c => paintLandmark(c,!pawn,width,h));
+      face(g,west,s,h,elevation,facadeTint);
       continue;
     }
     const panels=Math.max(1,Math.round(length*32/(h*1.55)));
@@ -275,16 +279,14 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
     line(g, raised(p, 98), raised(p, 73), 0xd4b972, 3);
     line(g, { sx: p.sx - 8, sy: p.sy - 89 }, { sx: p.sx + 8, sy: p.sy - 89 }, 0xd4b972, 3);
   }
-  // Actual entrance remains at the server door; painted texture doors are decorative.
-  const door = worldToScreen(b.doorX + 0.5, b.doorY + 0.5);
-  const rearEntrance = b.doorY <= y || b.doorX <= x;
-  if (!rearEntrance && !landmark) {
-  g.ellipse(door.sx, door.sy + 5, 25, 10).fill({ color: accent, alpha: 0.12 + look.neon * 0.12 });
-  g.roundRect(door.sx - 11, door.sy - 30, 22, 33, 1).fill({ color: 0x0c121c }).stroke({ color: 0xc2bcb2, width: 2, alpha: 0.65 });
-  g.rect(door.sx - 8, door.sy - 27, 16, 14).fill({ color: accent, alpha: 0.35 + look.neon * 0.3 });
-  g.circle(door.sx + 6, door.sy - 8, 1.5).fill(0xe5cc8a);
-  g.poly([door.sx - 28, door.sy - 38, door.sx + 24, door.sy - 38, door.sx + 33, door.sy - 30, door.sx - 20, door.sy - 30]).fill({ color: accent, alpha: 0.7 });
-  line(g, { sx: door.sx - 20, sy: door.sy - 29 }, { sx: door.sx + 33, sy: door.sy - 29 }, 0x131721, 4);
+  if (entrance && !landmark) {
+    // Three tiles wide, including the canopy overhang and light falloff.
+    const width = 96;
+    const entry = paintedFace(`door:${style}:${accent}`,width,STOREY_HEIGHT,c => {
+      c.translate(width/2,STOREY_HEIGHT);
+      paintEntrance(c,"#454654",`#${accent.toString(16).padStart(6,"0")}`,industrial);
+    });
+    face(g,entrance(-1.5),entrance(1.5),STOREY_HEIGHT,entry,facadeTint);
   }
   // Blade signs hang off brackets at the corner, clear of the door hit area.
   const word = b.kind === "bar" ? "BAR" : b.kind === "club" ? "LIVE"
@@ -313,9 +315,17 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
   }
   // Business lettering, sized to the building. Warm signs complement cool city fill light.
   if (landmark) return []; // Already lettered on the wall.
-  const sign = new Text({ text: b.name.toUpperCase() + (rearEntrance ? " · REAR" : ""), style: { fontFamily: "Impact, Arial Narrow, sans-serif", fontSize: b.kind === "club" ? 19 : 15, fontWeight: "700", fill: accent, letterSpacing: 1.5, stroke: { color: 0x080c14, width: 4 }, dropShadow: { color: accent, blur: 8, distance: 0, alpha: 0.65 } } });
-  sign.anchor.set(0.5, 1);
-  sign.position.set(door.sx, door.sy - (rearEntrance ? h + 12 : 43));
+  const sign = new Text({ text: b.name.toUpperCase() + (entrance ? "" : " · REAR"), style: { fontFamily: "Impact, Arial Narrow, sans-serif", fontSize: b.kind === "club" ? 19 : 15, fontWeight: "700", fill: accent, letterSpacing: 1.5, stroke: { color: 0x080c14, width: 4 }, dropShadow: { color: accent, blur: 8, distance: 0, alpha: 0.65 } } });
+  if (entrance) {
+    const base = entrance(0), end = entrance(1);
+    sign.anchor.set(.5);
+    sign.skew.y = Math.atan((end.sy - base.sy) / (end.sx - base.sx));
+    sign.position.set(base.sx,base.sy - Math.min(73,h - 7));
+  } else {
+    const door = worldToScreen(b.doorX + .5,b.doorY + .5);
+    sign.anchor.set(.5,1);
+    sign.position.set(door.sx,door.sy - h - 12);
+  }
   labels.addChild(sign);
   return [sign];
 }

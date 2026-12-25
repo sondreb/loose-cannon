@@ -30,6 +30,7 @@ const MIME = {
   ".ico": "image/x-icon",
   ".webp": "image/webp",
   ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
   ".glb": "model/gltf-binary",
   ".woff": "font/woff",
   ".woff2": "font/woff2",
@@ -107,8 +108,8 @@ const server = createServer(async (req, res) => {
     }
   }
   // Browsers seek the matching bar of the alternate mix during a crossfade.
-  // Support single byte ranges even when the rest of the MP3 isn't cached.
-  if (ext === ".mp3") {
+  // Support single byte ranges even when the rest of the audio isn't cached.
+  if (ext === ".mp3" || ext === ".wav") {
     headers["Accept-Ranges"] = "bytes";
     const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
     if (range && (range[1] || range[2]) && req.method === "GET") {

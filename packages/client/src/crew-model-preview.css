@@ -28,6 +28,7 @@
 .crew-model-preview__viewport.is-dragging { cursor: grabbing; }
 .crew-model-preview__viewport:focus-visible { outline: 2px solid #c9ac72; outline-offset: -3px; }
 .crew-model-preview__viewport canvas { display: block; width: 100%; height: 100%; }
+.crew-model-preview:not([data-look]) .crew-model-preview__viewport canvas { visibility: hidden; }
 .crew-model-preview__status {
   position: absolute;
   inset: 0;

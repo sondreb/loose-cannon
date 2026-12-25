@@ -1,5 +1,5 @@
 /**
- * Offline NPC / combat voice — Grok TTS MP3s only (`/voice/{id}.mp3`).
+ * Offline NPC / combat MP3s and The Rat's prerecorded station drops.
  * No browser Speech Synthesis (system TTS).
  * Generate clips: `node scripts/voice/generate-voice.mjs`
  */
@@ -11,10 +11,12 @@ import {
   pickCrewAckId,
   pickRivalTauntId,
 } from "@loose-cannon/shared";
+import type { Drop } from "./radioShow";
 
 export class VoiceBus {
   private current: HTMLAudioElement | null = null;
   private lastLineId: string | null = null;
+  private radio = false;
   private muted = false;
   private volume = 0.85;
 
@@ -28,11 +30,25 @@ export class VoiceBus {
   }
 
   stop(): void {
+    this.radio = false;
     if (this.current) {
       this.current.pause();
       this.current.src = "";
       this.current = null;
     }
+  }
+
+  stopRadio(): void {
+    if (this.radio) this.stop();
+  }
+
+  /** Dialogue and combat calls always get the mic first. */
+  playRadio(drop: Drop): void {
+    if (this.muted || (this.current && !this.radio)) return;
+    this.stopRadio();
+    this.radio = true;
+    this.lastLineId = null;
+    this.start(`/radio/${drop}.wav`);
   }
 
   /**
@@ -53,7 +69,11 @@ export class VoiceBus {
     else if (lineId === "crew_ack_f") id = pickCrewAckId(true);
     else if (lineId === "rival_taunt") id = pickRivalTauntId();
 
-    const audio = new Audio(`/voice/${id}.mp3`);
+    this.start(`/voice/${id}.mp3`);
+  }
+
+  private start(src: string): void {
+    const audio = new Audio(src);
     audio.volume = this.volume;
     audio.preload = "auto";
     this.current = audio;

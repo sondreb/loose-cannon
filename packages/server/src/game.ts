@@ -372,6 +372,7 @@ interface Posse extends ClubPlayer, Customer {
   completedMissions: MissionId[];
   bestMissionRanks?: Partial<Record<MissionId, ContractRank>>;
   missionDebrief?: MissionDebrief;
+  missionSetback?: WorldSnapshot["missionSetback"];
   /** First-session tutorial; null when finished or skipped */
   tutorialStep: TutorialStepId | null;
   /** Fallen named goons */
@@ -671,7 +672,9 @@ export class GameWorld {
         weapon: "pipe",
         armor: "none",
         facing: guest?.facing ?? (n.role === "dancer" ? 2 : n.role === "fixer" ? 6 : 5),
-        portrait: guest?.portrait,
+        // A street hire is the same person before and after joining, even if
+        // another hand already uses this face. Match the dialogue fallback.
+        portrait: street ? crewPortrait(unitId + n.name, gender === "female") : guest?.portrait,
         alive: true,
         fireCd: 0,
         isPlayerLeader: false,
@@ -6463,6 +6466,7 @@ export class GameWorld {
       return;
     }
     const title = MISSIONS[posse.mission.defId]?.title ?? "Job";
+    posse.missionSetback = { missionId: posse.mission.defId, tick: this.tick, outcome: "abandoned" };
     this.cleanupMissionInstance(posse);
     posse.mission = null;
     this.log(session, `Abandoned: ${title}. Rita will remember. Briefly.`);
@@ -6751,6 +6755,7 @@ export class GameWorld {
     const totalCash = terms.rewardCash + bonusCash;
     const count = bonuses.filter((b) => b.eligible).length;
     const rank: ContractRank = count === 2 ? "S" : count === 1 ? "A" : "B";
+    posse.missionSetback = undefined;
     posse.missionDebrief = {
       id: `${posse.id}:${def.id}:${m.startedTick}:${this.tick}`,
       missionId: def.id,
@@ -6805,6 +6810,7 @@ export class GameWorld {
     if (!m || m.rewardGranted) return;
     const title = MISSIONS[m.defId]?.title ?? "Job";
     m.phase = "failed";
+    posse.missionSetback = { missionId: m.defId, tick: this.tick, outcome: "failed" };
     this.cleanupMissionInstance(posse);
     posse.mission = null;
     this.log(session, `JOB FAILED: ${title}. ${reason}`);
@@ -7049,7 +7055,6 @@ export class GameWorld {
     npc.posseId = posse.id;
     npc.trade = this.nextTrade(posse);
     delete npc.npcRole;
-    npc.portrait ??= crewPortrait(npc.id + npc.name, npc.gender === "female", this.members(posse).map(u => u.portrait));
     npc.isPlayerLeader = false;
     npc.incapacitated = false;
     if (!npc.gender) npc.gender = "male";
@@ -8410,6 +8415,7 @@ export class GameWorld {
       mission: this.missionRuntime(posse),
       shootout: posse.shootout ? this.shootoutPublic(posse.shootout) : null,
       missionDebrief: posse.missionDebrief ?? null,
+      missionSetback: posse.missionSetback,
       tutorial: posse.shootout ? null : this.tutorialPublic(posse),
       memorials: posse.memorials.slice(0, MAX_MEMORIALS),
       memorialOpen: posse.memorialOpen,

@@ -24,46 +24,52 @@
   <body>
     <div id="app">
       <div id="login">
-        <div class="login-bg" aria-hidden="true">
-          <img class="login-splash" src="/art/splash.jpg?v=3" alt="" />
-          <div class="login-splash-shade"></div>
-        </div>
-        <div class="login-card glass">
-          <div class="login-badge-row">
-            <div class="login-badge">SKIDROW · CRIME MMO</div>
-            <div class="login-age-badge" title="Adults only">18+</div>
-          </div>
-          <h1>Loose <br />Cannon</h1>
-          <p class="tagline">Build a posse. Take the block. Try not to die broke.</p>
-          <div class="login-age-warning" role="note">
-            <strong>18+ only.</strong> Crime fantasy with strong language, violence, and dark humor.
-            Not for kids. By hitting the streets you confirm you are 18 or older.
-          </div>
+        <h1><img src="/art/loose-cannon.svg" alt="Loose Cannon" width="376" height="202" /></h1>
+        <div class="login-menu">
           <label class="login-field">
-            <span>Display name</span>
-            <input id="nameInput" maxlength="20" placeholder="e.g. Nikki" autocomplete="off" />
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="7" r="4" />
+              <path d="M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2z" />
+            </svg>
+            <span>Name</span>
+            <input id="nameInput" maxlength="20" placeholder="Thug" autocomplete="off" spellcheck="false" />
           </label>
           <label class="login-field">
-            <span>Realm <span class="muted tiny">(optional — private city for friends)</span></span>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <ellipse cx="12" cy="12" rx="4" ry="9" />
+              <path d="M3 12h18" />
+            </svg>
+            <span>Realm</span>
             <input
               id="realmInput"
               maxlength="32"
-              placeholder="Leave blank for public streets"
+              placeholder="Public or use code"
+              aria-description="Leave blank for public streets or enter a shared code to play with friends."
               autocomplete="off"
+              autocapitalize="off"
               spellcheck="false"
             />
           </label>
-          <button id="joinBtn" type="button" class="login-cta">Hit the Streets</button>
-          <button id="howToPlayBtn" type="button" class="login-secondary">How to Play</button>
-          <button id="loginFullscreenBtn" type="button" class="login-secondary login-fs-btn">
-            Fullscreen
+          <p id="loginError" role="alert"></p>
+          <button id="joinBtn" type="button" aria-describedby="loginAge">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 1L19 10L3 19Z" fill="currentColor" /></svg>
+            Hit the Streets
           </button>
-          <p id="loginError" class="error"></p>
-          <div class="login-hints glass-inset">
-            <div class="hint-desktop"><kbd>WASD</kbd> move · <kbd>RMB</kbd> attack-move</div>
-            <div class="hint-desktop"><kbd>E</kbd> interact · <kbd>1–4</kbd> crew · <kbd>5–0</kbd> weapons</div>
-            <div class="hint-mobile">Joystick to move · tap to Use or Attack · pinch zoom</div>
+          <div class="login-tools">
+            <button id="howToPlayBtn" type="button" aria-haspopup="dialog">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M9.5 9a2.5 2.5 0 1 1 3.8 2.1Q12 12 12 13.5M12 17v-.2" />
+              </svg>
+              How to Play
+            </button>
+            <button id="loginFullscreenBtn" type="button">Fullscreen</button>
           </div>
+          <p id="loginAge" role="note">
+            <strong>18+</strong>
+            <span>By playing, you confirm you’re 18 or older.<br />Violence, strong language, sexual themes.</span>
+          </p>
         </div>
       </div>
 
@@ -244,7 +250,7 @@
                 </label>
                 <label class="settings-check">
                   <input type="checkbox" id="settingsVoice" />
-                  <span>NPC voice lines</span>
+                  <span>NPC voices &amp; pirate radio</span>
                 </label>
               </section>
               <section class="settings-section">
@@ -310,16 +316,41 @@
         <div id="eventLog"></div>
 
         <div id="chatBox">
-          <div class="chat-head">
-            <span class="chat-title">CHAT</span>
-            <button type="button" id="chatToggle" class="tiny-btn" aria-expanded="true" aria-controls="chatBody">
-              Hide
-            </button>
-          </div>
+          <button type="button" id="chatToggle" class="tiny-btn" aria-expanded="true" aria-controls="chatBody" title="Hide chat">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/>
+              <path d="M8 9h8M8 13h5"/>
+            </svg>
+            <span>Hide chat</span>
+          </button>
+          <section id="ratRadio" hidden aria-label="91.3 The Rat, pirate radio">
+            <header>
+              <strong>91.3 <i>THE RAT</i></strong>
+              <span id="ratAir"></span>
+              <button id="ratClose" type="button" aria-label="Close radio">OFF</button>
+            </header>
+            <div class="rat-dial" aria-hidden="true"></div>
+            <select id="ratTapes" aria-label="Select a broadcast"></select>
+            <div class="rat-copy" aria-live="polite" aria-atomic="true">
+              <b id="ratSpeaker"></b>
+              <small id="ratCue"></small>
+              <p id="ratText"></p>
+            </div>
+            <div class="rat-buttons" id="ratVote" hidden>
+              <button type="button" id="ratFirst">Back line 1</button>
+              <button type="button" id="ratSecond">Back line 2</button>
+            </div>
+            <div class="rat-buttons">
+              <button id="ratBack" type="button">‹ Back</button>
+              <button id="ratPause" type="button">Pause</button>
+              <button id="ratNext" type="button">Next ›</button>
+            </div>
+          </section>
           <div id="chatBody">
             <div id="chatLog"></div>
             <div class="chat-compose">
               <div id="partyHud" class="party-hud" title="Party with players in this realm">
+                <button type="button" id="ratTune" title="Pirate radio · The Rat (B)" aria-controls="ratRadio" disabled>91.3 FM</button>
                 <button type="button" id="partyHudToggle" class="party-hud-toggle" aria-expanded="false">
                   <span id="partyHudLabel">PARTY · SOLO</span>
                   <span class="party-hud-chev">▾</span>
@@ -343,6 +374,7 @@
               <form id="chatForm">
                 <input
                   id="chatInput"
+                  aria-label="Chat message"
                   maxlength="160"
                   placeholder="Proximity chat…  /p party"
                   autocomplete="off"
@@ -363,7 +395,7 @@
         <div id="notifyToasts" aria-live="polite"></div>
 
         <div id="help" class="help-desktop">
-          WASD move · Click rival to fire · E use · C crew · J jobs · Wheel zoom · Home reset · Hold H for clean view · 1–4 crew · 5–0 weapons
+          WASD move · Click rival to fire · E use · C crew · J jobs · B radio · Wheel zoom · Home reset · Hold H for clean view · 1–4 crew · 5–0 weapons
         </div>
 
         <!-- Touch / phone controls -->
@@ -380,9 +412,9 @@
             <span class="mob-lab">Move</span>
           </div>
           <div class="mob-actions">
-            <button type="button" id="mobChat" class="mob-btn">
-              <span class="mob-ico">💬</span>
-              <span class="mob-lab">Chat</span>
+            <button type="button" id="mobChat" class="mob-btn" aria-controls="chatBody ratRadio" aria-expanded="false" aria-label="Open chat and pirate radio">
+              <span class="mob-ico" aria-hidden="true">💬</span>
+              <span class="mob-lab">Chat/FM</span>
             </button>
             <button
               type="button"

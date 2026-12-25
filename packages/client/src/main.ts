@@ -38,6 +38,7 @@ import { music, sfx, type SoundOptions } from "./audio.js";
 import { goonBackstory } from "./backstory.js";
 import { createRecruitBook } from "./recruits";
 import { voice } from "./voice.js";
+import { createRadio } from "./radio";
 import { statBonus, upgradeTier } from "./avatar.js";
 import "./auto-upgrade.css";
 import { wardrobe } from "./styleCatalog";
@@ -296,6 +297,11 @@ const possePanelToggle = document.getElementById("possePanelToggle") as HTMLButt
 const chatBox = document.getElementById("chatBox") as HTMLElement | null;
 const chatToggle = document.getElementById("chatToggle") as HTMLButtonElement | null;
 const mobChat = document.getElementById("mobChat") as HTMLButtonElement | null;
+const radio = createRadio(() => {
+  chatInput.blur();
+  setPartyPanelOpen(false);
+  setChatCollapsed(false);
+});
 
 let snap: WorldSnapshot | null = null;
 let myName = "";
@@ -361,27 +367,39 @@ function isMobileLayout(): boolean {
 
 function setChatCollapsed(collapsed: boolean): void {
   if (!chatBox) return;
+  if (collapsed) {
+    radio.close();
+    chatInput.blur();
+  }
   chatBox.classList.toggle("collapsed", collapsed);
+  const action = collapsed ? "Open chat" : "Hide chat";
   if (chatToggle) {
-    chatToggle.textContent = collapsed ? "Show" : "Hide";
-    chatToggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    chatToggle.querySelector("span")!.textContent = collapsed ? "Chat" : "Hide chat";
+    chatToggle.title = collapsed ? "Open chat (Enter)" : action;
+    chatToggle.setAttribute("aria-label", action);
+    chatToggle.setAttribute("aria-expanded", String(!collapsed));
   }
   if (mobChat) {
     mobChat.classList.toggle("active", !collapsed);
+    mobChat.setAttribute("aria-label", collapsed ? "Open chat and pirate radio" : action);
+    mobChat.setAttribute("aria-expanded", String(!collapsed));
     const lab = mobChat.querySelector(".mob-lab");
-    if (lab) lab.textContent = collapsed ? "Chat" : "Hide";
+    if (lab) lab.textContent = collapsed ? "Chat/FM" : "Hide";
   }
+  if (!collapsed) chatLog.scrollTop = chatLog.scrollHeight;
+}
+
+function focusChat(): void {
+  radio.close();
+  if (chatBox?.classList.contains("collapsed")) setChatCollapsed(false);
+  chatInput.focus();
 }
 
 function toggleChat(): void {
-  if (!chatBox) return;
-  setChatCollapsed(!chatBox.classList.contains("collapsed"));
-  if (!chatBox.classList.contains("collapsed")) {
-    // focus input when opening
-    window.setTimeout(() => chatInput.focus(), 50);
-  } else {
-    chatInput.blur();
-  }
+  if (!chatBox?.classList.contains("collapsed")) setChatCollapsed(true);
+  // Let phone users choose FM or Party without bringing up the keyboard.
+  else if (isMobileLayout()) setChatCollapsed(false);
+  else focusChat();
 }
 
 function setMobileAttackMode(on: boolean): void {
@@ -978,11 +996,12 @@ function renderPartyHud(): void {
     partyHudLabel.textContent = "PARTY · SOLO";
   }
 
-  // Auto-open once when a new invite arrives (and expand chat on mobile)
+  // Show a new invite once, without taking keyboard focus.
   if (invite) {
     const key = `${invite.partyId}:${invite.fromPosseId}`;
     if (key !== lastPartyInviteKey) {
       lastPartyInviteKey = key;
+      radio.close();
       setPartyPanelOpen(true);
       if (chatBox?.classList.contains("collapsed")) setChatCollapsed(false);
     }
@@ -1504,6 +1523,7 @@ function renderGear(): void {
 }
 
 function openGoonProfile(unitId: string): void {
+  radio.close();
   goonProfileUnitId = unitId;
   goonProfileModal.classList.remove("hidden");
   sfx.play("ui");
@@ -1679,6 +1699,7 @@ function renderCrewEditor(): void {
 }
 
 function openCrewEditor(): void {
+  radio.close();
   crewEditorOpen = true;
   keys.up = keys.down = keys.left = keys.right = false;
   clearSteer();
@@ -1979,6 +2000,7 @@ function renderTutorialHud(): void {
 }
 
 function openDistrictMap(): void {
+  radio.close();
   districtMapModal.classList.remove("hidden");
   renderDistrictMap();
   sfx.play("ui");
@@ -2022,6 +2044,7 @@ function renderMemorialWall(): void {
 }
 
 function openMemorialWall(): void {
+  radio.close();
   socket.send({ type: "memorial.open" });
   memorialModal.classList.remove("hidden");
   renderMemorialWall();
@@ -2587,6 +2610,8 @@ function onSnapshot(s: WorldSnapshot): void {
   if (flash?.stunned && !snap?.mission?.flash?.stunned) sfx.play("flashbang");
   if (flash?.earned && !snap?.mission?.flash?.earned) sfx.play("wire");
   snap = s;
+  radio.sync(s);
+  if (s.dialogue || s.shop || s.jobBoard || s.stash || s.memorialOpen || s.shootout || s.you.respawnIn != null) radio.close();
   if (pendingStyle) {
     const boss=myUnits().find(u=>u.isPlayerLeader);
     const elapsed=s.tick-pendingStyle.at;
@@ -2996,6 +3021,7 @@ function syncSettingsForm(): void {
 }
 
 function openSettings(): void {
+  radio.close();
   settingsModal.classList.remove("hidden");
   syncSettingsForm();
   sfx.play("ui");
@@ -3106,6 +3132,7 @@ async function startGame(): Promise<void> {
       voice.play(lineId, { force: true });
     },
     onClose: () => {
+      radio.reset();
       rex.close();
       sfx.stopWorld();
       pushEvent("Disconnected from server.");
@@ -3114,9 +3141,8 @@ async function startGame(): Promise<void> {
 
   socket.connect(myName, myRealmInput || undefined);
   bindInput();
-  // Phones: collapse chat + posse so the map isn't buried under chrome
+  setChatCollapsed(isMobileLayout());
   if (isMobileLayout()) {
-    setChatCollapsed(true);
     possePanel?.classList.add("collapsed");
     document.body.classList.add("mobile-layout");
   }
@@ -3289,10 +3315,11 @@ function bindInput(): void {
     toggleChat();
   });
 
-  // Keep chat collapsed when rotating into mobile layout
+  // Start compact on phones and restore the desktop choice on return.
+  let desktopChatCollapsed = false;
   window.matchMedia("(max-width: 900px)").addEventListener("change", (ev) => {
-    if (ev.matches) setChatCollapsed(true);
-    else setChatCollapsed(false);
+    if (ev.matches) desktopChatCollapsed = chatBox?.classList.contains("collapsed") ?? false;
+    setChatCollapsed(ev.matches || desktopChatCollapsed);
   });
 
   // Browsers block audio until a gesture — unlock SFX; resume game bed if needed
@@ -3316,6 +3343,8 @@ function bindInput(): void {
     }
     // Typing in settings / confirm / any form field — never steal keys or close UI
     const ae = document.activeElement as HTMLElement | null;
+    if ((ae?.id === "ratTapes" && e.key !== "Escape" && e.code !== "KeyB") ||
+        (e.key === "Enter" && (ae?.id === "ratTune" || ae?.closest("#ratRadio")))) return;
     const typingInField =
       !!ae &&
       (ae.tagName === "INPUT" ||
@@ -3329,6 +3358,15 @@ function bindInput(): void {
         !snap?.dialogue && !snap?.shop && !snap?.stash && !snap?.jobBoard &&
         districtMapModal.classList.contains("hidden") && memorialModal.classList.contains("hidden") &&
         confirmModal.classList.contains("hidden")) {
+      if (e.code === "KeyB" && !crewEditorOpen) {
+        e.preventDefault();
+        radio.toggle();
+        return;
+      }
+      if (e.key === "Escape" && radio.open) {
+        radio.close();
+        return;
+      }
       if (e.code === "KeyH" && !crewEditorOpen && view) {
         gameEl.classList.add("clean-view");
         view.setCleanView(true);
@@ -3367,8 +3405,9 @@ function bindInput(): void {
       return;
     }
     if (e.key === "Enter") {
+      if (ae === mobChat || ae === chatToggle) return;
       e.preventDefault();
-      chatInput.focus();
+      focusChat();
       return;
     }
     if (e.key === "e" || e.key === "E") {
@@ -3461,6 +3500,7 @@ function bindInput(): void {
 
   chatInput.addEventListener("focus", () => {
     chatFocused = true;
+    chatLog.scrollTop = chatLog.scrollHeight;
   });
   chatInput.addEventListener("blur", () => {
     chatFocused = false;
@@ -3812,8 +3852,8 @@ const ONBOARD_STEPS: OnboardStep[] = [
     title: "Move & fight",
     text: "Walk the block, pick fights carefully, and loot better gear when you wipe a crew.",
     bullets: [
-      "Desktop: WASD move · click to move · RMB attack-move.",
-      "Mobile: tap to move · long-press or Attack button to fire.",
+      "WASD or click to move. Right-click to attack-move. Use 1–4 for crew and 5–0 for weapons.",
+      "On mobile, move with the joystick, tap to Use or Attack, and pinch to zoom.",
       "Street gear and pocket cash go to the killers on wipe — stash the rest at the Crash Pad.",
     ],
     art: "/art/combat-scene.jpg",
@@ -3908,14 +3948,17 @@ function renderOnboard(): void {
 function openOnboard(thenJoin: boolean): void {
   onboardThenJoin = thenJoin;
   onboardStep = 0;
+  loginEl.inert = true;
   onboardEl?.classList.remove("hidden");
   renderOnboard();
+  onboardNext?.focus();
   sfx.play("ui");
 }
 
 function closeOnboard(markDone: boolean): void {
   if (!isOnboardOpen()) return;
   onboardEl?.classList.add("hidden");
+  loginEl.inert = false;
   if (markDone) {
     try {
       localStorage.setItem(ONBOARD_KEY, "1");
@@ -3926,6 +3969,8 @@ function closeOnboard(markDone: boolean): void {
   if (onboardThenJoin) {
     onboardThenJoin = false;
     void startGame();
+  } else if (!loginEl.classList.contains("hidden")) {
+    howToPlayBtn?.focus();
   }
 }
 
@@ -3977,6 +4022,7 @@ window.addEventListener("keydown", (e) => {
   if (!isOnboardOpen()) return;
   const t = e.target as HTMLElement | null;
   if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+  if (t instanceof HTMLButtonElement && (e.key === " " || e.key === "Enter")) return;
 
   if (e.key === "ArrowRight" || e.key === "ArrowDown" || e.key === " " || e.key === "Enter") {
     e.preventDefault();
@@ -4030,12 +4076,14 @@ window.addEventListener("keydown", (e) => {
   swipeTarget?.addEventListener("touchcancel", onTouchCancel, { passive: true });
 }
 
-nameInput.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") joinBtn.click();
-});
-realmInput?.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") joinBtn.click();
-});
+for (const input of [nameInput, realmInput]) {
+  input.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.isComposing) return;
+    // Focus moves to Next on first join. Don't activate it with the same Enter.
+    e.preventDefault();
+    joinBtn.click();
+  });
+}
 realmInviteBtn?.addEventListener("click", () => {
   void copyInviteLink(false);
 });
@@ -4107,4 +4155,4 @@ eventLog.addEventListener(
   { passive: true },
 );
 
-nameInput.focus();
+if (!isCoarsePointer()) nameInput.focus();

@@ -851,3 +851,11 @@ Applied continuous street materials and framed architectural panels. Build, 56 c
 ### 2026-12-24 — Facial geometry and character motion
 
 - Resculpted all 24 portrait heads, added independent blinks and weighted hair, and rebuilt walk and idle clips with ankle articulation and coordinated weight transfer. Street stride rate now follows travel. Regenerated all cast assets. The build, 76 contracts, smoke, 24-model animation checks, hair and face swaps, cast matching, editor and desktop and emulated mobile style tests passed.
+
+### 2026-12-25 — 91.3 The Rat
+
+- Added private radio tapes for Rita’s jobs and crew changes, caller votes, memorial dedications and recorded station drops and ads. Checked 86 tests via Node, WebSocket smoke, WAV delivery and desktop and touch HUD flows. Used bundled tooling and a renderer stand-in because npm and project dependencies were absent. Full build and WebGL checks remain open.
+
+### 2026-12-25 — Local beta integration
+
+- Combined radio, the approved title screen, street hire portraits and loadout previews, translucent panels and collapsible chat, and projected doors on `844173b`. Resolved chat and radio focus, layout and invite handling. The production build, 96 tests, loopback smoke, audio and asset checks, Three.js preview and live WebGL desktop and emulated phone checks passed locally.

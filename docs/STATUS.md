@@ -1,7 +1,40 @@
 # Implementation Status
 
-Last updated: 2026-12-25 (Rusty Nail and pawn storefronts)
+Last updated: 2026-12-25 (beta integration)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Beta integration (2026-12-25)
+
+- Combined the five changes below on storefront revision `844173b`. The full production build, 96 server, art and radio tests, model validation, audio lifecycle checks and the loopback smoke run passed. All 14 WAV files served the expected byte ranges. The built title PNG matched the approved source byte for byte.
+- Local Edge checks covered the guide, realm join, radio voting, drafts, a party invitation while listening, two-client proximity and party chat, and entry and exit at Pawn-O-Matic and Iron Temple. Emulated phone checks covered chat and the tuner in both orientations. The Three.js preview test passed with controlled load order, failures, recovery and fallback. Next check physical phone keyboards and label clearance.
+
+## 91.3 The Rat (2026-12-25)
+
+- Press **B** or choose **91.3 FM** beside Party (phone **Chat/FM**). Dot runs open phones before the first job. Finish or walk away from a Rita contract, then tune back in for two contradictory accounts. Back a caller to hear their story quoted on the next show. Night broadcasts have a weather sign-on. Daytime carries reruns.
+- All 22 contracts have their own rumors. Hiring, changing a goon’s trade and losing crew also make news. Five host clips and nine sponsor reads use the voice setting. Callers and personalized details are captioned. The last five shows and the listener’s pick stay in this client session. Each posse gets its own unpaid job outcome alongside the existing receipt. Rumors have no effect on rewards, combat or chat.
+
+## Title screen (2026-12-25)
+
+- The start screen uses the approved 1671 × 941 PNG unchanged in `public/art/title-screen.png`. CSS frames the crew beside the menu on desktop, above the title on portrait phones and below it on short landscape screens. The guide keeps its original artwork.
+- The SVG title and compact menu keep name, realm code, Hit the Streets, How to Play, fullscreen and the 18+ confirmation visible on small phones. The control reminders moved into How to Play.
+- The guide takes keyboard focus on open. Enter from either field starts on the first slide, and closing manual help returns focus to its button. Touch layouts wait for a tap before focusing a field.
+
+## Street hire portraits and Crew Loadout previews (2026-12-25)
+
+- Quiet Quentin and the other ten street recruits keep their original portrait from spawn through the greeting, hire confirmation, roster and memorial. A street recruit can share a face with an existing hand. Newly generated hires still avoid faces already in the crew.
+- Crew Loadout hides the previous frame immediately on a model change and enables controls after the selected model renders. Late successes and failures cannot replace the current selection. A failed load shows the selected character’s street sprite.
+
+## In-game panels and collapsible chat (2026-12-25)
+
+- The expanded crew and chat panels use a lighter tint and less blur. The transparency slider, solid panels and system contrast preferences still apply.
+- Desktop chat starts open. Hide chat leaves a small Chat button. Click it or press Enter to resume typing. On phones, Chat/FM opens without raising the keyboard until the player taps the input. Drafts and history survive collapse. New party invitations close the tuner and open the party panel once.
+
+## Isometric exterior doors (2026-12-25)
+
+- Iron Temple and other visible entrances use the wall projection for recessed doors, steps, canopies and lettering. Pawn-O-Matic and the Rusty Nail share the door artwork within their existing storefronts. North and west entrances keep their rear labels and cutaways. Door tiles, picking and entry rules are unchanged.
+- Installed the locked dependencies locally. The full production build and all 89 server and art tests passed. The loopback smoke test passed on a fresh server after a payout assertion failed during concurrent browser testing. Earlier geometry checks covered 261 simulated clicks across 14 standard buildings and a synthetic east entrance.
+- In the production client on local Edge WebGL 2, desktop clicks at 2× and emulated phone taps at 1× on the Iron Temple and Pawn-O-Matic handles sent the original door coordinates, entered the correct rooms and returned via the EXIT signs. Touch entry and exit also passed at the Old Warehouse (north) and Chop Shop (west) with the cutaways active.
+- Crew names can overlap the hover text or obscure part of the door at phone scale. Check label clearance on a physical phone.
 
 ## Rusty Nail and pawn storefronts (2026-12-25)
 
