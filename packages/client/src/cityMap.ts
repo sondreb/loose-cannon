@@ -75,9 +75,9 @@ function drawPaper(s: WorldSnapshot, compact: boolean): void {
   const ctx = paper.getContext("2d")!;
   ctx.setTransform(2, 0, 0, 2, 0, 0);
   // Sea and tidal marks show through the cutouts between piers.
-  ctx.fillStyle = "#102d37";
+  ctx.fillStyle = "#17232f";
   ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = "#23505a";
+  ctx.fillStyle = "#324356";
   for (let y = 2; y < h; y += 9) {
     for (let x = y % 16; x < w; x += 23) ctx.fillRect(x, y, 10, 1);
   }
@@ -86,11 +86,11 @@ function drawPaper(s: WorldSnapshot, compact: boolean): void {
     for (let x = 0; x < city.width; x++) {
       const t = city.tiles[y][x];
       if (t === "void" && x >= QUAY_X) continue;
-      ctx.fillStyle = t === "road" ? (war ? "#79564c" : "#527168")
-        : t === "sidewalk" ? (war ? "#4d3833" : "#324c43")
-        : t === "parking" ? (war ? "#60473f" : "#3c544c")
-        : t === "grass" ? (war ? "#302322" : "#1d342e")
-        : war ? "#1c1919" : "#101f1c";
+      ctx.fillStyle = t === "road" ? (war ? "#9a5744" : "#797273")
+        : t === "sidewalk" ? (war ? "#5e3831" : "#50494a")
+        : t === "parking" ? (war ? "#794738" : "#645755")
+        : t === "grass" ? (war ? "#40201f" : "#34343b")
+        : war ? "#1c1919" : "#1c1b23";
       ctx.fillRect(x * scale, y * scale, scale, scale);
     }
   }
@@ -112,7 +112,18 @@ function drawPaper(s: WorldSnapshot, compact: boolean): void {
     const y = b.ey0 * scale;
     const bw = (b.ex1 - b.ex0 + 1) * scale;
     const bh = (b.ey1 - b.ey0 + 1) * scale;
-    ctx.fillStyle = "#9e926344";
+    // Offset print shadow, diagonal roof hatching and a sunlit cornice.
+    ctx.fillStyle = "#100e178f";
+    ctx.fillRect(x+3,y+4,bw,bh);
+    ctx.strokeStyle = "#fbd59c38";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i=6; i<bw+bh; i+=6) {
+      ctx.moveTo(x+Math.max(0,i-bh),y+Math.min(i,bh));
+      ctx.lineTo(x+Math.min(i,bw),y+Math.max(0,i-bw));
+    }
+    ctx.stroke();
+    ctx.fillStyle = "#9e785244";
     ctx.fillRect(x, y, bw, bh);
     ctx.strokeStyle = "#eaca87a6";
     ctx.lineWidth = 1.5;
@@ -139,7 +150,7 @@ function drawPaper(s: WorldSnapshot, compact: boolean): void {
     const anchor = anchors[d.id];
     if (!anchor) continue;
     const [x, y] = anchor;
-    ctx.fillStyle = y >= SAFE_Y_MAX ? "#e4b1a2" : "#badbcb";
+    ctx.fillStyle = y >= SAFE_Y_MAX ? "#ffc4a5" : "#f9e3be";
     ctx.strokeText(d.short, x * scale, y * scale);
     ctx.fillText(d.short, x * scale, y * scale);
   }

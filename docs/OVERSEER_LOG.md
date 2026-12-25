@@ -859,3 +859,7 @@ Applied continuous street materials and framed architectural panels. Build, 56 c
 ### 2026-12-25 — Local beta integration
 
 - Combined radio, the approved title screen, street hire portraits and loadout previews, translucent panels and collapsible chat, and projected doors on `844173b`. Resolved chat and radio focus, layout and invite handling. The production build, 96 tests, loopback smoke, audio and asset checks, Three.js preview and live WebGL desktop and emulated phone checks passed locally.
+
+### 2026-12-25 - City art and HUD
+
+- Built on `6b1b12c`. Added the skyline, street lighting, industrial and interior details, warmer HUD, map and crew views, and touch controls. Verified production build, 96 tests, audio, model assets and smoke on retry. Desktop and emulated phone checks passed for presentation, clubs, REX and saved crew styling. Added small-screen layout assertions.

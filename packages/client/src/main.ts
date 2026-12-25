@@ -296,7 +296,6 @@ const respawnCount = $("respawnCount");
 const notifyToasts = $("notifyToasts");
 const mobileControls = document.getElementById("mobileControls") as HTMLElement | null;
 const mobMode = document.getElementById("mobMode") as HTMLButtonElement | null;
-const mobModeIco = document.getElementById("mobModeIco");
 const mobModeLab = document.getElementById("mobModeLab");
 const mobJoystick = document.getElementById("mobJoystick") as HTMLElement | null;
 const mobJoyKnob = document.getElementById("mobJoyKnob") as HTMLElement | null;
@@ -419,7 +418,6 @@ function setMobileAttackMode(on: boolean): void {
     mobMode.classList.toggle("attack-on", on);
     mobMode.classList.toggle("active", on);
   }
-  if (mobModeIco) mobModeIco.textContent = on ? "⚔" : "✋";
   if (mobModeLab) mobModeLab.textContent = on ? "Attack" : "Use";
 }
 
@@ -1972,6 +1970,7 @@ function renderTutorialHud(): void {
     tutorialSkip.textContent = story ? "HIDE" : "SKIP";
     storyActions.replaceChildren();
     if (story && snap) {
+      tutorialHud.style.setProperty("--progress", stage === "motel" ? "66.67%" : "100%");
       tutorialStepNum.textContent = stage === "motel" ? "2/3" : "3/3";
       tutorialTitle.textContent = stage === "motel" ? "Pick up at the Last Resort" : "One tape. Two buyers.";
       tutorialBody.textContent = stage === "motel" ? "June's dead husband is taking calls on Sunset Mile." : "Choose where to take the tape. You'll confirm the deal there.";
@@ -1999,7 +1998,18 @@ function renderTutorialHud(): void {
   const t = snap.tutorial;
   tutorialHud.classList.remove("hidden");
   tutorialStepNum.textContent = `${t.stepIndex}/${t.stepCount}`;
+  tutorialHud.style.setProperty("--progress", (100 * t.stepIndex / t.stepCount) + "%");
   tutorialTitle.textContent = t.title;
+  if (isMobileLayout()) {
+    tutorialBody.textContent = t.step === "go_bar"
+      ? "Head northwest to the bar. In Use mode, tap the door under the red sign to walk in. Downtown is safe."
+      : t.step === "stash_pad"
+        ? "Head west of the bar. Enter the Crash Pad and move away from the exit to use the stash. Bank your cash before a wipe."
+        : t.body;
+    tutorialHint.textContent = t.hintX != null && !snap.you.insideBuildingId
+      ? "Tap MAP to plot a route." : "Use mode lets you tap people and doors.";
+    return;
+  }
   tutorialBody.textContent = t.body;
   if (t.hintX != null && t.hintY != null) {
     tutorialHint.textContent = "Open MAP to route your crew or use WASD.";
@@ -2540,7 +2550,7 @@ function updateZoneObjective(s: WorldSnapshot): void {
   }
   if (s.you.insideBuildingId) {
     // Building name is on #interiorPlace; objective keeps a short exit tip
-    objective.textContent = compact ? "E / EXIT · leave" : "Near the green EXIT · E or click door to leave";
+    objective.textContent = compact ? "Tap EXIT to leave" : "Near the green EXIT · E or click door to leave";
     objective.classList.remove("zone-safe", "zone-war");
     objective.classList.add("zone-safe");
     return;

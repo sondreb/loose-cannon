@@ -117,6 +117,36 @@ async function checkCrewToggle(page, mobile) {
   }
 }
 
+async function checkTouchHud(page) {
+  const original = page.viewportSize();
+  for (const [width, height] of [[320, 568], [667, 375], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction(w => innerWidth === w, width);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const layout = await page.evaluate(() => {
+      const box = selector => document.querySelector(selector).getBoundingClientRect();
+      const controls = ['.mob-joy-base', '#mobChat', '#mobMode', '#mobSettings'].map(box);
+      const coach = box('#tutorialHud');
+      return {
+        fits: controls.every((r, i) => r.left >= (controls[i-1]?.right ?? 0) &&
+          r.right <= innerWidth && r.bottom <= innerHeight && r.width >= 44 && r.height >= 44),
+        clear: controls.every(r => r.top >= coach.bottom || r.right <= coach.left || r.left >= coach.right),
+        hint: document.querySelector('#tutorialHud').textContent,
+      };
+    });
+    assert(layout.fits && layout.clear, 'Touch layout at ' + width + 'x' + height);
+    assert.doesNotMatch(layout.hint, /WASD|Press E/);
+    await page.screenshot({path: pathFor('touch-' + width + '.png')});
+  }
+  await page.setViewportSize(original);
+  for (const attack of [true, false]) {
+    await page.locator('#mobMode').tap();
+    assert.equal(await page.locator('#mobMode').getAttribute('aria-pressed'), String(attack));
+    assert.equal(await page.locator('#mobMode .attack-symbol').isVisible(), attack);
+    assert.equal(await page.locator('#mobMode .use-symbol').isVisible(), !attack);
+  }
+}
+
 async function checkDisconnect(page, mobile) {
   await closeGameSocket(page);
   await page.locator('#disconnected').waitFor();
@@ -222,6 +252,7 @@ try {
       await page.waitForTimeout(1000);
       await page.screenshot({ path: pathFor(`${label}-live-street.png`) });
       const fixture = await page.evaluate(() => ({ ...window.qaGame.snapshot, ...window.qaGame.terrain }));
+      if (mobile) await checkTouchHud(page);
       await checkCrewToggle(page, mobile);
       if (!mobile) await checkStreetMovement(page);
       const movement = await page.evaluate(() => {

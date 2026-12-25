@@ -46,9 +46,10 @@ import { StreetMotion, drawPier } from "./streetMotion";
 import { syncBossLooks, loadModelSprites, warmActor, modelUnitTexture, modelPropTexture, modelPropStyle, MODEL_UNIT_ANCHOR_Y, MODEL_UNIT_SPRITE_H } from "./modelSprites";
 import { modelCrewSkin } from "./crewPortraits";
 import { StreetLighting, drawStreetLamp, isStreetLamp } from "./streetLighting";
+import { CityBackdrop } from "./skyline";
 import { StreetLabels } from "./streetLabels";
 import { crewOutline } from "./streetCrew";
-import { isoDetailBox, buildingHeight, drawArchitecture, loadArchitecture } from "./architecture";
+import { parapet, isoDetailBox, buildingHeight, drawArchitecture, loadArchitecture } from "./architecture";
 import { asphaltColor, asphaltGrit, asphaltNoise, sidewalkColor } from "./asphalt.js";
 import { screenToWorld as isoScreenToWorld, worldToScreen } from "./iso.js";
 import {
@@ -212,6 +213,7 @@ export class WorldView {
   }});
   private exitFocused?: boolean;
   /** Screen-space day/night + district wash (not under camera zoom) */
+  private backdrop = new CityBackdrop();
   private atmosphereGfx = new Graphics();
   private streetLights = new StreetLighting();
   private buildingVisuals = new Map<string, Container>();
@@ -303,7 +305,7 @@ export class WorldView {
     // Rain + atmosphere are screen-space siblings of root (never under camera zoom)
     this.rainGfx.eventMode = "none";
     this.atmosphereGfx.eventMode = "none";
-    this.app.stage.addChild(this.root, this.rainGfx, this.atmosphereGfx);
+    this.app.stage.addChild(this.backdrop.horizon, this.root, this.rainGfx, this.atmosphereGfx, this.backdrop.shade);
     this.root.addChild(
       this.mapLayer,
       this.streetLights.ground,
@@ -441,17 +443,10 @@ export class WorldView {
     g.clear();
     const w = this.app.screen.width;
     const h = this.app.screen.height;
+    this.backdrop.update(w, h, this.focusX, !!this.lastSnap?.you.insideBuildingId, this.look);
     const { overlay, overlayAlpha } = this.look;
     if (overlayAlpha <= 0.01) return;
-    // Soft multiply-style wash: two passes (tint + slight vignette)
-    g.rect(0, 0, w, h);
-    g.fill({ color: overlay, alpha: overlayAlpha * 0.55 });
-    // Corner vignette reads as city night depth without killing readability
-    const vig = Math.min(0.22, overlayAlpha * 0.9);
-    g.rect(0, 0, w, h * 0.12);
-    g.fill({ color: 0x000010, alpha: vig * 0.45 });
-    g.rect(0, h * 0.88, w, h * 0.12);
-    g.fill({ color: 0x000010, alpha: vig * 0.55 });
+    g.rect(0, 0, w, h).fill({ color: overlay, alpha: overlayAlpha * .43 });
   }
 
   getSnapshot(): WorldSnapshot | null {
@@ -995,8 +990,12 @@ export class WorldView {
     const wf = warFactor(this.followY);
     // Phase horizon → bloodier purple-black in war zone
     const base = lerpColor(this.look.horizon, 0x160a12, wf * 0.85);
-    g.rect(camSx - halfW, camSy - halfH, halfW * 2, halfH * 2);
-    g.fill({ color: base });
+    // Keep the district wash under gaps in the terrain, but leave the
+    // perimeter open to the distant city behind the playable diamond.
+    const east = worldToScreen(snap.mapWidth,0);
+    const south = worldToScreen(snap.mapWidth,snap.mapHeight);
+    const west = worldToScreen(0,snap.mapHeight);
+    g.poly([0,0,east.sx,east.sy,south.sx,south.sy,west.sx,west.sy]).fill(base);
 
     this.street.drawWater(g, this.look);
     const radius = Math.ceil(halfW / TILE_W + halfH / TILE_H);
@@ -1041,6 +1040,7 @@ export class WorldView {
           drawPier(g, x, y, this.look);
         } else {
           this.drawGroundTile(g, x, y, type === "wall" ? "sidewalk" : type);
+          if ((x===0 || y===0) && x < QUAY_X) parapet(g,x,y);
           if (type === "road" || type === "sidewalk" || type === "parking" || type === "grass") {
             this.drawStreetDressing(g, x, y, type);
           }
@@ -1117,7 +1117,7 @@ export class WorldView {
     } else if (type === "parking") {
       color = shade(lerpColor(0x222028, 0x1a181e, asphaltNoise(wx, wy) * 0.4), bright);
       if (war > 0) color = lerpColor(color, 0x1a1416, war * 0.4);
-    } else if (type === "wall") color = indoor ? 0x2a221c : 0x2c2638;
+    } else if (type === "wall") color = indoor ? 0x17141a : 0x2c2638;
     else if (type === "floor")
       color = indoor ? ((x + y) % 2 === 0 ? 0x3a2e38 : 0x322830) : 0x342c38;
     else if (type === "door") color = indoor ? 0x183733 : 0x9a6230;
@@ -1137,7 +1137,7 @@ export class WorldView {
     if (type === "road") {
       // Expand ~2px past tile edge so neighbors blend; no stroke ever
       const pad = 2.2;
-      this.fillIsoDiamond(g, sx, sy, hw, hh, texKey ? 0 : pad, texKey ? shade(wet > .2 ? 0xbcbef4 : 0xd2cde0, bright) : color, texKey);
+      this.fillIsoDiamond(g, sx, sy, hw, hh, texKey ? 0 : pad, texKey ? shade(wet > .2 ? 0xc6c5d7 : 0xdaccc4, bright) : color, texKey);
 
       // Continuous grit: world-noise speckles (same field across tile boundaries)
       const grit = asphaltGrit(wx, wy);
@@ -1157,10 +1157,10 @@ export class WorldView {
       if (wet > .2 && grit > .72 && asphaltNoise(wx*.55,wy*.55) > .47) {
         const r=7+asphaltNoise(wy,wx)*12;
         const x0=cx+(grit-.82)*20, y0=cy+asphaltNoise(wx,wy)*5-2;
-        const neon=grit>.84?0x63d7ff:0xf349ae;
+        const neon=grit>.84?0xffc476:0xfe7263;
         g.poly([x0-r,y0,x0-r*.4,y0-r*.31,x0+r*.25,y0-r*.24,x0+r*.46,y0-r*.3,
           x0+r,y0,x0+r*.78,y0+r*.17,x0+r*.26,y0+r*.11,x0-r*.18,y0+r*.35,x0-r*.84,y0+r*.22])
-          .fill({color:0x315789,alpha:wet*.48}).stroke({color:0x869dd6,width:.74,alpha:wet*.47});
+          .fill({color:0x555463,alpha:wet*.48}).stroke({color:0x869dd6,width:.74,alpha:wet*.47});
         g.moveTo(x0-r*.84,y0+.6).lineTo(x0-r*.27,y0+.4).moveTo(x0-2,y0-2).lineTo(x0+r*.41,y0-2)
           .stroke({width:.96,color:neon,alpha:wet*neonBoost*.62});
       }
@@ -1739,8 +1739,16 @@ export class WorldView {
     } else {
       g.fill({ color: c0, alpha });
     }
+    // Contact shadows recede from the walls. A dark cut edge grounds the open sides.
+    for (const corner of [c01,c10]) {
+      for (const depth of [4,10,18]) {
+        g.poly([c00.sx,c00.sy,corner.sx,corner.sy,corner.sx,corner.sy+depth,c00.sx,c00.sy+depth])
+          .fill({color:0x120d13,alpha:.15});
+      }
+      g.poly([corner.sx,corner.sy,c11.sx,c11.sy,c11.sx,c11.sy+8,corner.sx,corner.sy+8]).fill(0x110e12);
+      g.moveTo(corner.sx,corner.sy).lineTo(c11.sx,c11.sy).stroke({width:1,color:0x9b7957,alpha:.55});
+    }
     // Subtle checker wash without hard tile edges (large soft blotches)
-    void c1;
     const hw = TILE_W / 2;
     for (let y = bounds.y0; y <= bounds.y1; y += 2) {
       for (let x = bounds.x0 + (y % 4 === 0 ? 0 : 1); x <= bounds.x1; x += 2) {
@@ -1794,7 +1802,6 @@ export class WorldView {
     y1: number;
   }): void {
     const g = this.buildingGfx;
-    const pulse = 0.5 + Math.sin(this.time * 2.2) * 0.12;
     // Sticky wood floor + stained walls
     this.drawIsoFloorWash(g, bounds, 0x2a1c18, 0x241814, 0.6, "wood_floor");
     this.drawInteriorWallStrip(g, bounds, "taps", 0x3a2a24);
@@ -1805,6 +1812,29 @@ export class WorldView {
     isoDetailBox(g, counterX, counterY, counterW, .65, 0, 22, 0x573522);
     isoDetailBox(g, counterX - .08, counterY - .06, counterW + .16, .82, 22, 4, 0x95734c);
     isoDetailBox(g, bounds.x0 + .8, bounds.y0 + .18, counterW, .25, 31, 3, 0x69503b);
+    // Recessed walnut panels, brass kick rail, ring stains and cut-glass tumblers.
+    const bar = (t: number, z: number, depth = .66) => {
+      const p = worldToScreen(counterX + t*counterW, counterY + depth);
+      return { x:p.sx, y:p.sy-z };
+    };
+    for (let i=0; i<8; i++) {
+      const l = i/8 + .008, r = (i+1)/8 - .008;
+      const a = bar(l,19), b = bar(r,19);
+      g.poly([a.x,a.y,b.x,b.y,b.x,b.y+15,a.x,a.y+15]).fill(0x331e1c).stroke({color:0x90603b,width:.8});
+      g.moveTo(a.x+1,a.y+2).lineTo(b.x-1,b.y+1).stroke({color:0x191015,width:2});
+    }
+    for (const z of [6,23,26]) {
+      const a = bar(0,z,.76), b = bar(1,z,.76);
+      g.moveTo(a.x,a.y).lineTo(b.x,b.y).stroke({color:0x311b17,width:3});
+      g.moveTo(a.x,a.y-1).lineTo(b.x,b.y-1).stroke({color:0xecaa58,width:1});
+    }
+    for (const t of [.22,.52,.56,.88]) {
+      const {x,y} = bar(t,26,.34);
+      g.ellipse(x+2,y+1,5,2).fill({color:0x301616,alpha:.53});
+      g.rect(x-3,y-7,6,7).fill({color:0xffe6ab,alpha:.7});
+      g.rect(x-2,y-4,4,3).fill(0xaf4817);
+      g.ellipse(x,y-7,3,1.4).stroke({color:0xfff0c1,width:.8});
+    }
     const colors = [0x477457,0x9c6738,0x657d80,0x6e3446,0xad8549];
     for (let i = 0; i < 12; i++) {
       const p = worldToScreen(bounds.x0 + 1 + i * (counterW-.3)/12, bounds.y0 + .32);
@@ -1831,30 +1861,25 @@ export class WorldView {
       g.stroke({ color: 0x1a1008, width: 1, alpha: 0.5 });
     }
 
-    // Booth along side wall
-    const booth = worldToScreen(bounds.x0 + 2, bounds.y1 - 1.2);
-    g.ellipse(booth.sx, booth.sy + 3, 16, 7);
-    g.fill({ color: 0x000000, alpha: 0.3 });
-    g.roundRect(booth.sx - 18, booth.sy - 8, 36, 14, 4);
-    g.fill({ color: 0x3a2018, alpha: 0.9 });
-    g.roundRect(booth.sx - 16, booth.sy - 4, 32, 6, 2);
-    g.fill({ color: 0x4a2820, alpha: 0.75 });
+    // Leather banquette against the left wall.
+    const bx = bounds.x0 + .42, by = bounds.y1 - 2.7;
+    isoDetailBox(g,bx,by,.66,1.72,0,8,0x452125);
+    isoDetailBox(g,bx,by,.14,1.72,8,14,0x59252a);
+    for (let k=0; k<4; k++) isoDetailBox(g,bx+.14,by+k*.43,.58,.41,8,3,0x883537);
 
-    // Neon beer signs
-    const mid = worldToScreen((bounds.x0 + bounds.x1) / 2, bounds.y0 + 0.35);
-    g.roundRect(mid.sx - 22, mid.sy - 48, 44, 14, 2);
-    g.fill({ color: 0x0a0810, alpha: 0.9 });
-    g.roundRect(mid.sx - 20, mid.sy - 46, 40, 10, 1);
-    g.fill({ color: 0xff40aa, alpha: 0.4 + pulse * 0.2 });
-    g.circle(mid.sx, mid.sy - 40, 16);
-    g.fill({ color: 0xff40aa, alpha: 0.08 * pulse });
-
-    // Second smaller sign
-    const s2 = worldToScreen(bounds.x1 - 1.5, bounds.y0 + 0.4);
-    g.roundRect(s2.sx - 10, s2.sy - 40, 20, 10, 1);
-    g.fill({ color: 0x0a0810, alpha: 0.85 });
-    g.roundRect(s2.sx - 8, s2.sy - 38, 16, 6, 1);
-    g.fill({ color: 0x40e0ff, alpha: 0.45 + pulse * 0.15 });
+    // Pendant lamps reflect off the bar top. The actor layer stays in front.
+    for (const t of [.16,.5,.84]) {
+      const {x,y} = bar(t,72,.34);
+      for (const r of [26,19,12]) {
+        g.ellipse(x,y+46,r,r*.48).fill({color:0xffb235,alpha:.12});
+        g.circle(x,y,r).fill({color:0xff9738,alpha:.08});
+      }
+      g.poly([x-6,y,x+6,y,x+19,y+46,x-19,y+46]).fill({color:0xffbb57,alpha:.09});
+      g.rect(x-1,y-24,2,19).fill(0x221717);
+      g.poly([x-10,y,x-4,y-6,x+4,y-6,x+10,y]).fill(0x3d2c23).stroke({color:0xd28849,width:.9});
+      g.ellipse(x,y,10,2.5).fill(0xffad41);
+      g.ellipse(x,y,7,1.7).fill(0xfff0bc);
+    }
 
     // Floor sticky stains / peanut shells vibe
     for (const spot of [
@@ -1868,15 +1893,14 @@ export class WorldView {
     }
 
     // Jukebox corner
-    const juke = worldToScreen(bounds.x1 - 1.5, bounds.y0 + 2.5);
+    const juke = worldToScreen(bounds.x1 - .25, bounds.y0 + 1.1);
     g.ellipse(juke.sx, juke.sy + 3, 8, 3.5);
     g.fill({ color: 0x000000, alpha: 0.3 });
-    g.roundRect(juke.sx - 8, juke.sy - 18, 16, 20, 2);
-    g.fill({ color: 0x2a1830, alpha: 0.95 });
-    g.rect(juke.sx - 6, juke.sy - 14, 12, 8);
-    g.fill({ color: 0xff40c8, alpha: 0.25 + pulse * 0.15 });
-    g.circle(juke.sx, juke.sy - 20, 6);
-    g.fill({ color: 0x40e0ff, alpha: 0.15 * pulse });
+    g.roundRect(juke.sx-9,juke.sy-26,18,28,7).fill(0x30191b).stroke({color:0xb16d3a,width:1.6});
+    g.circle(juke.sx,juke.sy-17,6).fill(0xff9f47).stroke({color:0xff5752,width:1.6});
+    for (const dx of [-6,-3,0,3,6]) {
+      g.rect(juke.sx+dx-1,juke.sy-9,1.4,8).fill(0xbc8257);
+    }
   }
 
   private drawGymInteriorDecor(bounds: {
@@ -1887,7 +1911,7 @@ export class WorldView {
   }): void {
     const g = this.buildingGfx;
     // Rubber mat floor
-    this.drawIsoFloorWash(g, bounds, 0x1a1814, 0x161410, 0.6);
+    this.drawIsoFloorWash(g, bounds, 0x21181a, 0x161410, .38, "wood_floor");
     this.drawInteriorWallStrip(g, bounds, "stone", 0x262535);
     // Center mat square
     const mx0 = bounds.x0 + 2;
@@ -1899,37 +1923,33 @@ export class WorldView {
         const { sx, sy } = worldToScreen(x, y);
         const hw = TILE_W / 2;
         g.poly([sx, sy, sx + hw, sy + TILE_H / 2, sx, sy + TILE_H, sx - hw, sy + TILE_H / 2]);
-        g.fill({ color: (x + y) % 2 === 0 ? 0x2a2018 : 0x241c14, alpha: 0.45 });
+        g.fill({ color: (x + y) % 2 === 0 ? 0x372a27 : 0x241c1d, alpha: 0.81 });
       }
     }
-    // Weight racks along walls
-    for (let x = bounds.x0 + 1; x <= bounds.x1 - 1; x += 2) {
-      const p = worldToScreen(x + 0.5, bounds.y0 + 0.8);
-      g.rect(p.sx - 8, p.sy - 18, 16, 4);
-      g.fill({ color: 0x3a3a40 });
-      g.rect(p.sx - 6, p.sy - 14, 3, 12);
-      g.fill({ color: 0x2a2a30 });
-      g.rect(p.sx + 3, p.sy - 14, 3, 12);
-      g.fill({ color: 0x2a2a30 });
-      g.ellipse(p.sx - 4.5, p.sy - 4, 5, 3);
-      g.fill({ color: 0x1a1a20 });
-      g.ellipse(p.sx + 4.5, p.sy - 4, 5, 3);
-      g.fill({ color: 0x1a1a20 });
+    // Steel dumbbell stands, seen down the long side of the room.
+    for (let x = bounds.x0+1; x < bounds.x1-1; x+=2) {
+      const y = bounds.y0+.6;
+      for (const dx of [0,.91]) isoDetailBox(g,x+dx,y,.09,.32,0,19,0x494249);
+      for (const z of [6,16]) {
+        isoDetailBox(g,x,y,1,.32,z,2,0x696367);
+        for (const dx of [.16,.5,.84]) {
+          const p = worldToScreen(x+dx,y+.16);
+          g.moveTo(p.sx-4,p.sy-z-1).lineTo(p.sx+4,p.sy-z-5).stroke({color:0xddba97,width:2});
+          for (const k of [-1,1]) {
+            g.ellipse(p.sx+4*k,p.sy-z-3-2*k,2,3.6).fill(0x191820).stroke({color:0x776b66,width:.7});
+          }
+        }
+      }
     }
-    // Punching bag
-    const bag = worldToScreen(bounds.x1 - 1.5, bounds.y0 + 2.5);
-    g.rect(bag.sx - 1, bag.sy - 36, 2, 12);
-    g.fill({ color: 0x4a4030 });
-    g.ellipse(bag.sx, bag.sy - 12, 8, 14);
-    g.fill({ color: 0x3a2018 });
-    g.ellipse(bag.sx, bag.sy - 18, 6, 4);
-    g.fill({ color: 0x5a3020, alpha: 0.6 });
-    // Mirror strip
-    for (let x = bounds.x0 + 1; x <= bounds.x1 - 1; x++) {
-      const p = worldToScreen(x + 0.5, bounds.y0 + 0.3);
-      g.rect(p.sx - 8, p.sy - 28, 16, 10);
-      g.fill({ color: 0x4a6078, alpha: 0.25 });
-    }
+    // Stitched heavy bag suspended from a wall bracket.
+    const {sx,sy} = worldToScreen(bounds.x1-.5,bounds.y0+1.5);
+    g.ellipse(sx,sy,13,6).fill({color:0x0e0b11,alpha:.5});
+    g.moveTo(sx+44,sy-75).lineTo(sx,sy-53).lineTo(sx,sy-46).stroke({color:0x17151a,width:3});
+    for (const dx of [-6,6]) g.moveTo(sx,sy-47).lineTo(sx+dx,sy-38).stroke({color:0xc8b097,width:1.3});
+    g.roundRect(sx-8,sy-39,16,34,6).fill(0x7e2521).stroke({color:0x170f14,width:1.5});
+    g.rect(sx-5,sy-35,3,26).fill({color:0xf79051,alpha:.38});
+    for (const z of [12,34]) g.rect(sx-8,sy-z,16,3).fill(0x26171b);
+    g.rect(sx-4,sy-28,8,5).fill(0xe5ba7c);
     // IRON TEMPLE floor decal
     const center = worldToScreen((bounds.x0 + bounds.x1) / 2, (bounds.y0 + bounds.y1) / 2);
     g.ellipse(center.sx, center.sy + 4, 22, 10);
@@ -1945,27 +1965,30 @@ export class WorldView {
     y1: number;
   }): void {
     const g = this.buildingGfx;
-    this.drawIsoFloorWash(g, bounds, 0x2a3038, 0x242c34, 0.55);
+    this.drawIsoFloorWash(g, bounds, 0x2a3038, 0x242c34, .32, "sidewalk");
     this.drawInteriorWallStrip(g, bounds, "clinic", 0x282630);
     // Exam beds
     for (const spot of [
       { x: bounds.x0 + 2, y: bounds.y0 + 2 },
       { x: bounds.x1 - 2, y: bounds.y0 + 2 },
     ]) {
-      const p = worldToScreen(spot.x, spot.y);
-      g.ellipse(p.sx, p.sy + 4, 14, 6);
-      g.fill({ color: 0x000000, alpha: 0.25 });
-      g.roundRect(p.sx - 14, p.sy - 6, 28, 12, 2);
-      g.fill({ color: 0xd8dce8, alpha: 0.85 });
-      g.rect(p.sx - 14, p.sy - 8, 8, 6);
-      g.fill({ color: 0xffffff, alpha: 0.7 });
+      const {x,y} = spot;
+      const p = worldToScreen(x,y);
+      g.ellipse(p.sx+2,p.sy+9,29,12).fill({color:0x080c14,alpha:.35});
+      for (const dx of [-.33,.33]) {
+        for (const dy of [-.5,.51]) isoDetailBox(g,x+dx,y+dy,.07,.07,0,10,0x857e70);
+      }
+      isoDetailBox(g,x-.4,y-.6,.8,1.22,10,3,0x52585a);
+      isoDetailBox(g,x-.39,y-.59,.78,1.2,13,4,0xc8c2ae);
+      isoDetailBox(g,x-.28,y-.55,.56,.28,17,3,0xe6e1cf);
+      isoDetailBox(g,x-.41,y-.07,.82,.67,17,2,0x627775);
+      // Drip stand and hooked saline pouch.
+      const pole = worldToScreen(x+.55,y-.4);
+      g.moveTo(pole.sx,pole.sy).lineTo(pole.sx,pole.sy-43).lineTo(pole.sx-7,pole.sy-43)
+        .lineTo(pole.sx-7,pole.sy-39).stroke({color:0xbdb8ac,width:1.4});
+      g.roundRect(pole.sx-10,pole.sy-39,6,10,2).fill(0xb3d6d0);
+      g.rect(pole.sx-10,pole.sy-36,6,3).fill(0x5e7476);
     }
-    // Cabinet
-    const cab = worldToScreen(bounds.x0 + 1.5, bounds.y0 + 1);
-    g.roundRect(cab.sx - 10, cab.sy - 20, 20, 18, 2);
-    g.fill({ color: 0x3a4850 });
-    g.rect(cab.sx - 8, cab.sy - 16, 6, 8);
-    g.fill({ color: 0x60c8ff, alpha: 0.25 });
     // Red cross
     const mid = worldToScreen((bounds.x0 + bounds.x1) / 2, bounds.y0 + 0.5);
     g.rect(mid.sx - 2, mid.sy - 36, 4, 14);
@@ -1989,38 +2012,40 @@ export class WorldView {
       bounds,
       liquor ? 0x2a1824 : 0x282430,
       liquor ? 0x221018 : 0x221e2a,
-      0.5,
+      .43,
+      "wood_floor",
     );
     this.drawInteriorWallStrip(g, bounds, liquor ? "taps" : "shop", 0x282630);
-    // Shelves back wall
-    for (let x = bounds.x0 + 1; x <= bounds.x1 - 1; x++) {
-      const p = worldToScreen(x + 0.5, bounds.y0 + 0.9);
-      g.rect(p.sx - 10, p.sy - 22, 20, 16);
-      g.fill({ color: liquor ? 0x3a2830 : 0x3a3430, alpha: 0.85 });
-      for (let r = 0; r < 3; r++) {
-        g.rect(p.sx - 8, p.sy - 20 + r * 5, 16, 1);
-        g.fill({ color: 0x1a1814, alpha: 0.5 });
-        if (liquor) {
-          g.rect(p.sx - 7 + (r % 3) * 5, p.sy - 19 + r * 5, 3, 5);
-          g.fill({ color: [0xc060a0, 0xe0c060, 0x60c080][r]!, alpha: 0.55 });
-          g.rect(p.sx - 6 + (r % 3) * 5, p.sy - 21 + r * 5, 1.5, 2);
-          g.fill({ color: 0xd8d0c0, alpha: 0.45 });
-        } else {
-          g.rect(p.sx - 7 + (r % 2) * 4, p.sy - 18 + r * 5, 4, 3);
-          g.fill({ color: [0x40e0ff, 0xffc040, 0x60ff90][r]!, alpha: 0.35 });
+    // Cabinets share the same wall plane and doubled brass edges as the bar.
+    const y = bounds.y0+.42;
+    for (let x = bounds.x0+.55; x < bounds.x1-.5; x+=1.25) {
+      isoDetailBox(g,x,y,1.2,.45,0,13,0x4a3026);
+      for (const dx of [0,1.12]) isoDetailBox(g,x+dx,y,.08,.45,13,24,0x30232a);
+      for (const z of [13,24,35]) {
+        isoDetailBox(g,x,y,1.2,.45,z,2,0x936134);
+        if (z===35) continue;
+        for (let i=0;i<4;i++) {
+          const dx = x+.16+i*.24;
+          const color = [0x7b8462,0x994e32,0xb18543,0x594e53][(i+z)%4];
+          if (liquor) {
+            const p = worldToScreen(dx,y+.3);
+            g.roundRect(p.sx-2,p.sy-z-8,4,7,1).fill(color);
+            g.rect(p.sx-1,p.sy-z-10,2,3).fill(color);
+            g.rect(p.sx-2,p.sy-z-6,4,3).fill(0xf6d694);
+          } else isoDetailBox(g,dx,y+.07,.21,.28,z+2,4+(i*3+z)%5,color);
         }
       }
     }
-    // Counter
-    const c = worldToScreen((bounds.x0 + bounds.x1) / 2, bounds.y0 + 2.5);
-    g.roundRect(c.sx - 22, c.sy - 6, 44, 14, 2);
-    g.fill({ color: liquor ? 0x4a2838 : 0x4a3a28, alpha: 0.9 });
-    g.ellipse(c.sx, c.sy - 8, 6, 3);
-    g.fill({ color: liquor ? 0x3a1824 : 0x2a2018 });
-    if (liquor) {
-      g.rect(c.sx + 10, c.sy - 16, 4, 10);
-      g.fill({ color: 0xc9a227, alpha: 0.55 });
-    }
+    const x = (bounds.x0+bounds.x1)/2-1.25;
+    isoDetailBox(g,x,y+1.6,2.5,.67,0,17,0x523329);
+    isoDetailBox(g,x-.04,y+1.56,2.58,.75,17,3,0xb58a56);
+    // Cash register, glass-topped display and a warm strip beneath the lip.
+    isoDetailBox(g,x+.13,y+1.75,.43,.4,20,7,0x363138);
+    isoDetailBox(g,x+.19,y+1.76,.32,.14,27,5,0x91806a);
+    isoDetailBox(g,x+.83,y+1.69,1.43,.51,20,4,0x606263);
+    for (let i=0;i<4;i++) isoDetailBox(g,x+.96+i*.31,y+1.78,.18,.25,24,1,i%2 ? 0x2c2529 : 0xddaf6b);
+    const p = worldToScreen(x,y+2.29);
+    g.moveTo(p.sx,p.sy-15).lineTo(p.sx+80,p.sy+25).stroke({color:0xffc964,width:1.5});
   }
 
   /** Crash Pad — lived-in one-room apartment, not a void box. */
@@ -2841,7 +2866,7 @@ export class WorldView {
       const silCol = mine
         ? 0xffe080
         : isNpc
-          ? 0x60d0ff
+          ? 0xe1c8a6
           : posse?.hostile
             ? 0xff6060
             : 0xc0c0d0;
@@ -2850,7 +2875,8 @@ export class WorldView {
         profile[i] += sx;
         profile[i+1] += baseSy;
       }
-      g.poly(profile).fill({color:silCol,alpha:.92}).stroke({color:0x12121b,width:1.6,join:"round"});
+      g.poly(profile).fill({color:0x17141c,alpha:.77}).stroke({color:silCol,width:1.4,join:"round"});
+      g.poly(profile).fill({color:silCol,alpha:mine || hover ? .75 : .28});
       // Name only — keep readable through walls
       let lab = this.labelPool.get(u.id);
       if (!lab) {
@@ -2992,9 +3018,9 @@ export class WorldView {
       spr.zIndex = baseSy;
       // Team tint: posse color wash (keep readable) × day/district atmosphere
       const lightTint = this.look.entityTint;
-      if (mine) spr.tint = snap.you.insideBuildingId ? lightTint : lerpColor(lightTint,0xffffff,.58);
+      if (mine) spr.tint = snap.you.insideBuildingId ? lightTint : lerpColor(lightTint,0xfff2db,.58);
       else if (isDancer) spr.tint = 0xffffff;
-      else if (isNpc) spr.tint = mulTint(0xe8f4ff, lightTint);
+      else if (isNpc) spr.tint = mulTint(0xfff0dd, lightTint);
       else if (posse?.hostile) spr.tint = mulTint(0xffd0d0, lightTint);
       else spr.tint = mulTint(0xffffff, lightTint);
       if(companion){
@@ -3187,7 +3213,7 @@ export class WorldView {
       lab.visible = true;
       if (lab.text !== name) lab.text = name;
       lab.style.fill = u.incapacitated ? 0xff6f5d : hover ? 0xfff1c9 : marked ? 0xffcf49
-        : mine ? 0xffe080 : isDancer ? 0xffefcf : u.npcRole==="civilian" ? 0xc0d3ba : isNpc ? 0x90d8ff
+        : mine ? 0xffe080 : isDancer ? 0xffefcf : u.npcRole==="civilian" ? 0xc0d3ba : isNpc ? 0xf8dbc0
         : snap.shootout || targeted || posse?.hostile || threat>=3 ? 0xffa0a0 : 0xe8e8e8;
       const street = !snap.you.insideBuildingId;
       lab.scale.set(street && (mine || hover) ? Math.max(1,Math.min(1.35,1/this.zoom)) :

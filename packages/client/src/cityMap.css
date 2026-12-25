@@ -5,7 +5,7 @@
   flex-direction: column;
   gap: 16px;
   padding: 20px;
-  background: linear-gradient(120deg, #202925, #111816 72%);
+  background: linear-gradient(120deg, #302725, #161417 72%);
   border: 1px solid #ae9f775c;
   border-radius: 6px;
   color: #ede6d6;
@@ -42,7 +42,7 @@
 #districtMapHere {
   margin-left: auto;
   font-size: .85rem;
-  color: #b9c7bc;
+  color: #e4d8c6;
 }
 
 .city-atlas #districtMapClose {
@@ -58,7 +58,7 @@
 
 .atlas-plate {
   align-self: center;
-  background: #0f1715;
+  background: #171417;
   border: 1px solid #cbb08150;
 }
 
@@ -115,14 +115,14 @@
   overflow: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
-  background-color: #0e1412ab;
+  background-color: #171415d1;
   border: 1px solid #cbb08126;
 }
 
 .city-atlas nav h3 {
   margin: 0;
   padding: 10px 12px;
-  background: #2a312c;
+  background: #382b26;
 }
 
 .city-atlas nav button {
@@ -184,7 +184,7 @@
 
 #cityMapRoute {
   margin: 3px 0 0;
-  color: #abd4bf;
+  color: #f6cc94;
   font-size: .85rem;
 }
 

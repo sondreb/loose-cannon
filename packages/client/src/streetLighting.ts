@@ -16,7 +16,12 @@ export function drawStreetLamp(g: Graphics, x: number, y: number): void {
   g.roundRect(sx - 3, sy - 7, 6, 10, 2).fill(0x333d46);
   g.moveTo(sx, sy).lineTo(sx, sy - 65).quadraticCurveTo(sx, sy - 77, sx + 14, sy - 77).stroke({ color: 0x222c37, width: 4 });
   g.moveTo(sx + 1, sy - 8).lineTo(sx + 1, sy - 64).stroke({ color: 0x869097, width: 1, alpha: .7 });
-  g.roundRect(sx + 8, sy - 81, 15, 6, 2).fill(0x3f4b56);
+  for (const z of [8, 12, 62]) g.rect(sx-3,sy-z,6,2).fill(0x18171e);
+  g.ellipse(sx,sy+2,5,2).fill(0x17151c);
+  g.rect(sx-2,sy-6,1.5,6).fill(0x97816b);
+  g.poly([sx+6,sy-75,sx+12,sy-82,sx+19,sy-82,sx+25,sy-75])
+    .fill(0x211c21).stroke({color:0x997553,width:1});
+  g.rect(sx+6,sy-76,19,2).fill(0x241c1e);
   g.ellipse(sx + 16, sy - 75, 6, 2).fill(0xffdf9b);
 }
 
@@ -81,7 +86,7 @@ export class StreetLighting {
       this.lamps = (floors ?? []).filter(f => isStreetLamp(f.x, f.y, f.type));
     }
     const near = (x: number, y: number) => Math.abs(x - center.x) < 34 && Math.abs(y - center.y) < 34;
-    const intensity = .17 + look.neon * .83;
+    const intensity = .3 + look.neon * .7;
     // Reserve the first slots for combat, even on crowded streets in heavy rain.
     if (this.flashes.length) {
       this.flashes = this.flashes.filter(f => f.until > time);
@@ -98,7 +103,7 @@ export class StreetLighting {
       for (const b of CITY_BLOCKS) {
         if (b.style === "cargo" || !near(b.x + b.w * .5, b.y + b.d)) continue;
         const cinema = b.style === "cinema", motel = b.style === "motel";
-        const color = motel ? 0x31ffd9 : b.name === "REX" ? 0xff244e : 0xff9d42;
+        const color = motel ? 0xff7855 : b.name === "REX" ? 0xff244e : 0xff9d42;
         const corner = worldToScreen(b.x + b.w, b.y + b.d);
         const mid = worldToScreen(b.x + b.w * .5, b.y + b.d + .45);
         const power = intensity * (cinema ? .64 : motel ? .4 : .23);
@@ -116,7 +121,7 @@ export class StreetLighting {
       for (const b of snap.buildings) {
         if (b.ex0 == null || !near(b.doorX, b.doorY)) continue;
         const p = worldToScreen(b.doorX + .5, b.doorY + .5), color = buildingAccent(b);
-        this.glow(p.sx, p.sy + 9, 218, 106, color, .49 * intensity);
+        this.glow(p.sx, p.sy + 9, 218, 106, color, .63 * intensity);
         // Warm light spilling from inside reads separately from the sign.
         const south = b.ey1 != null && b.doorY >= b.ey1;
         const north = b.ey0 != null && b.doorY <= b.ey0;
@@ -126,7 +131,7 @@ export class StreetLighting {
           false,this.texture,Math.atan(.5*dx*dy));
         this.glow(p.sx, p.sy - 45, 130, 100, color, .12 * intensity, true);
         if (look.wet > .2) {
-          this.glow(p.sx, p.sy + 62, 98, 181, color, .79 * look.wet * intensity, false, this.puddle);
+          this.glow(p.sx, p.sy + 62, 82, 188, color, .97 * look.wet * intensity, false, this.puddle);
         }
         // The two lit bays flank a recessed door. Project their amber light
         // from the wall line, leaving the central sign reflection distinct.
@@ -134,8 +139,8 @@ export class StreetLighting {
           const offset = bayOffset((b.ex1! - b.ex0 + 1)*32);
           for (const side of [-1,1]) {
             const x = p.sx - 16 + side*offset, y = p.sy + 8 + side*offset*.5;
-            this.glow(x,y,144,58,0xff983c,.41*intensity,false,this.texture,Math.atan(.5));
-            if (look.wet > .2) this.glow(x,y+55,57,151,0xffa544,.55*intensity*look.wet,false,this.puddle);
+            this.glow(x,y,144,58,0xff983c,.59*intensity,false,this.texture,Math.atan(.5));
+            if (look.wet > .2) this.glow(x,y+55,52,164,0xffad58,.88*intensity*look.wet,false,this.puddle);
           }
         }
         // Steam rising from rooftop vents, slow drifting translucent plumes.
@@ -149,14 +154,14 @@ export class StreetLighting {
       for (const f of this.lamps) {
         if (!near(f.x, f.y)) continue;
         const p = worldToScreen(f.x + .5, f.y + .5);
-        const color = f.x % 3 === 0 ? 0xace2ff : 0xffb760;
+        const color = f.x % 3 === 0 ? 0xffdbc1 : 0xffab4a;
         // Keep all three behind facades and characters to avoid lighting roofs
         // through solid buildings or washing out a crew walking under a lamp.
-        this.glow(p.sx + 15, p.sy + 6, 230, 113, color, .47 * intensity);
+        this.glow(p.sx + 15, p.sy + 6, 230, 113, color, .63 * intensity);
         this.glow(p.sx + 16, p.sy - 74, 75, 65, color, .92 * intensity);
         this.glow(p.sx + 16, p.sy - 33, 112, 96, color, (.26 + .1 * look.wet) * intensity, false, this.cone);
         if (look.rain > 0) {
-          this.glow(p.sx + 16, p.sy + 62, 51, 146, color, .52 * look.wet * intensity, false, this.puddle);
+          this.glow(p.sx + 16, p.sy + 62, 45, 164, color, .84 * look.wet * intensity, false, this.puddle);
         }
       }
     }

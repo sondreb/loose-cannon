@@ -90,7 +90,7 @@ export class StreetMotion {
   private swells: Graphics[] = [];
   private guide = new Graphics();
   private labels = [0,1].map(() => {
-    const t = new Text({ text:"", resolution:2, style:{fontFamily:"Arial",fontSize:11,fontWeight:"900",letterSpacing:.6,fill:0x9dffe4} });
+    const t = new Text({ text:"", resolution:2, style:{fontFamily:"Arial",fontSize:11,fontWeight:"900",letterSpacing:.6,fill:0xffffff} });
     t.anchor.set(.5);
     return t;
   });
@@ -262,7 +262,7 @@ export class StreetMotion {
       const prop = snap.props.find(p=>p.id===stop.id);
       if (!prop || Math.hypot(x-prop.x,y-prop.y)>32) return;
       const {sx,sy}=worldToScreen(prop.x,prop.y);
-      const color=stop.id==="wire_pier"?0xff9669:0x72ffdb;
+      const color=stop.id==="wire_pier"?0xff926c:0xffcd5a;
       const pulse = (time*.85)%1;
       g.ellipse(sx,sy+3,15+pulse*18,7+pulse*9).stroke({color,alpha:1-pulse,width:2});
       const focus = worldToScreen(x,y);
@@ -274,7 +274,7 @@ export class StreetMotion {
       const h = sy-84+Math.sin(time*3)*2;
       label.position.set(sx,h);
       const w = label.width+18;
-      g.roundRect(sx-w/2,h-11,w,22,4).fill(0x0a1a21).stroke({color,width:1.5});
+      g.roundRect(sx-w/2,h-11,w,22,2).fill(0x1b1618).stroke({color,width:1.5});
       g.poly([sx-5,h+15,sx+5,h+15,sx,h+21]).fill(color);
     });
   }

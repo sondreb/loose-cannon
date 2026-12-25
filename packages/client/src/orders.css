@@ -4,7 +4,7 @@
 .trade-art { display:block; background: url("/art/crew-trades.webp") var(--cut) 14% / 300% auto no-repeat; }
 #possePanel .badge.duty, #possePanel .stripes { color:var(--ink,#f2c483); background:#0d1012; text-transform:uppercase; }
 #crewEditorModal .crew-editor-card { background:#111815; border:1px solid #806442; color:#f9e6bd; }
-#crewEditorModal :is(.crew-profile-hero, .crew-roster-card) { border-radius:3px; background-color:#1e2521; }
+#crewEditorModal :is(.crew-profile-hero, .crew-roster-card) { border-radius:3px; background-color:#272123; }
 #crewEditorModal .crew-roster-card.active { background:#392918; border-color:#ffb75b; }
 #crewEditorModal .crew-profile-hero { padding:7px; margin-bottom:8px; }
 #crewEditorModal .crew-profile-hero p { margin:4px 0; }
@@ -39,9 +39,9 @@
 .vince-hire:disabled { opacity:.65; }
 #callRita:not([hidden]) {
   display:flex; gap:9px; padding:8px 10px; margin-top:6px; align-items:center;
-  background:linear-gradient(110deg,#235348,#142a24 70%); border-color:#5d9979; width:100%;
+  background:linear-gradient(110deg,#72411e,#33221b 70%); border-color:#ba8346; width:100%;
 }
-#callRita b { color:#b1f8ba; font-size:22px; }
+#callRita b { color:#ffcf6f; font-size:22px; }
 #callRita span { text-transform:uppercase; font-weight:800; }
 #callRita kbd { margin-left:auto; }
 #callRita:hover { filter:brightness(1.25); }

@@ -38,6 +38,26 @@ function face(g: Graphics, a: Point, b: Point, height: number, texture: Texture 
   } else g.fill({ color: tint });
 }
 
+/** Iron parapet between the playable street and the distant city. */
+export function parapet(g: Graphics, x: number, y: number) {
+  const base = worldToScreen(x,y);
+  for (const side of [-1,1]) {
+    if (side < 0 ? x !== 0 : y !== 0) continue;
+    const next = worldToScreen(x + (side>0 ? 1 : 0), y + (side<0 ? 1 : 0));
+    for (const z of [1,10,22]) {
+      line(g,raised(base,z),raised(next,z),0x15131c,z===1 ? 6 : 3);
+      line(g,raised(base,z+1),raised(next,z+1),0x9c876e,1);
+    }
+    line(g,base,raised(base,24),0x19161d,5);
+    g.ellipse(base.sx,base.sy-24,3,1.5).fill(0x997969);
+    if ((x+y)%5===2) {
+      g.rect(base.sx-3,base.sy-29,6,5).fill(0xfcaa38);
+      g.rect(base.sx-4,base.sy-31,8,2).fill(0x1f1b24);
+      g.circle(base.sx,base.sy-26,10).fill({color:0xff9440,alpha:.15});
+    }
+  }
+}
+
 /** Small true isometric rooftop solids, shared by HVAC, access huts and parapets. */
 export function isoDetailBox(g: Graphics, x: number, y: number, w: number, d: number, base: number, h: number, color = 0x626672): Point[] {
   const p = [worldToScreen(x, y), worldToScreen(x + w, y), worldToScreen(x + w, y + d), worldToScreen(x, y + d)].map(v => raised(v, base));
@@ -56,11 +76,11 @@ export function buildingAccent(b: BuildingPublic): number {
   if (b.id === "bar_rusty") return 0xff5435;
   if (b.id === "shop_pawn") return 0xffb72b;
   if (b.kind === "bar" || b.kind === "club") return 0xf564b7;
-  if (b.kind === "hospital") return 0xf07464;
+  if (b.kind === "hospital") return 0xffc140;
   if (b.kind === "safehouse") return 0x7bd2a6;
   if (b.kind === "gym" || b.kind === "church") return 0xe1b760;
-  if (b.kind === "shop") return 0x63d6da;
-  return 0x7eaec3;
+  if (b.kind === "shop") return 0xf59e54;
+  return 0xe6b880;
 }
 
 // Share painted elevations across cutaways, weather changes and re-entry.
@@ -187,7 +207,7 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
   }
   // Keep the windows narrow on the long elevations. Frame each bay
   // independently so the ink lines follow the wall through camera zoom.
-  for (const [start, length, tint] of [[e,d,0xfff6ee],[west,w,0xbab8e2]] as const) {
+  for (const [start, length, tint] of [[e,d,0xfff0db],[west,w,0xc9b9b7]] as const) {
     if (landmark && start === west) {
       const width = s.sx - west.sx;
       const elevation = paintedFace(b.id,width,h,c => paintLandmark(c,!pawn,width,h));
@@ -214,13 +234,41 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
   const roofTex = worldTexture("roof");
   if (roofTex) {
     const p = roof[0]!;
-    g.poly(roof.flatMap(v => [v.sx, v.sy])).fill({ texture: roofTex, textureSpace: "global", matrix: new Matrix(0.33, 0.165, -0.33, 0.165, p.sx, p.sy), color: look.phase === "night" ? 0x9389b2 : 0xd1c8c1, alpha: 0.97 });
+    g.poly(roof.flatMap(v => [v.sx, v.sy])).fill({ texture: roofTex, textureSpace: "global", matrix: new Matrix(0.33, 0.165, -0.33, 0.165, p.sx, p.sy), color: look.phase === "night" ? 0x827f91 : 0xb1a299, alpha: 0.97 });
   }
   for (let i = 1; i < w; i += 2) line(g, raised(worldToScreen(x + i, y), h), raised(worldToScreen(x + i, y + d), h), 0x0c111a, 1, 0.38);
   isoDetailBox(g, x, y, w, 0.18, h, 6, 0x6b6870);
   isoDetailBox(g, x, y, 0.18, d, h, 6, 0x575c68);
   isoDetailBox(g, x + w - 0.18, y, 0.18, d, h, 6, 0x73767d);
   isoDetailBox(g, x, y + d - 0.18, w, 0.18, h, 6, 0x5a5e68);
+  // Tarred seams, drip stains, utility shadows and roof access markings.
+  const roofAt = (u: number, v: number) => raised(worldToScreen(x+w*u, y+d*v), h+.4);
+  for (const [u,v,size] of [[.37,.47,.1],[.71,.63,.09],[.3,.24,.16]]) {
+    const p = roofAt(u,v);
+    const length = w*size*32;
+    polygon(g,[p, {sx:p.sx+length,sy:p.sy-length*.5},
+      {sx:p.sx+length*2,sy:p.sy+5},{sx:p.sx+length,sy:p.sy+length*.5+6}],0x0e0c17,.36);
+  }
+  for (let i=0; i<14; i++) {
+    const u = .08 + ((i*67+x*7)%83)*.01;
+    line(g,roofAt(u,.029),roofAt(u,.06+(i%5)*.017),0x110e17,2+i%4,.24);
+  }
+  if (industrial && w >= 6 && d >= 5) {
+    for (const v of [.78,.89]) {
+      line(g,roofAt(.12,v),roofAt(.87,v),0x191821,5,.78);
+      for (let i=0; i<15; i++) {
+        const u = .12 + .05*i;
+        line(g,roofAt(u,v),roofAt(u+.024,v),0xefaf49,3,.73);
+      }
+    }
+    for (const u of [.22,.51,.8]) {
+      const top = isoDetailBox(g,x+w*u,y+d*.81,.46,.42,h,6,0x4c4542);
+      polygon(g,top,0x17141a);
+      for (let k=1; k<=4; k++) {
+        line(g,mix(top[0],top[1],k/5),mix(top[3],top[2],k/5),0xa08b71,1);
+      }
+    }
+  }
   const vent = isoDetailBox(g, x + w * 0.36, y + d * 0.42, 1.15, 0.85, h, 17, 0x737e86);
   const vc = mix(vent[0]!, vent[2]!, 0.5);
   g.ellipse(vc.sx, vc.sy, 10, 5).fill({ color: 0x18212c });
@@ -248,6 +296,14 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
     const p = duct(.24,.23);
     g.moveTo(p.sx,p.sy-30).lineTo(p.sx,p.sy-79).stroke({color:0x1c202d,width:3});
     for (let i=0;i<4;i++) line(g,{sx:p.sx-10,sy:p.sy-77+i*5},{sx:p.sx+10,sy:p.sy-67+i*5},0x9fa4a5,1.6);
+  }
+  // Service pipes continue around the outside corner, with saddles on each storey.
+  const pipe = mix(e,s,.93);
+  for (const dx of [0,6]) {
+    const p = {sx:pipe.sx+dx,sy:pipe.sy-dx*.5};
+    line(g,p,raised(p,h),0x17161d,5);
+    line(g,{sx:p.sx-1,sy:p.sy}, {sx:p.sx-1,sy:p.sy-h},0xae9c89,1.2,.76);
+    for (let j=8; j<h; j+=26) line(g,{sx:p.sx-3,sy:p.sy-j+1.5},{sx:p.sx+3,sy:p.sy-j-1.5},0x18161f,3);
   }
   const stack = raised(worldToScreen(x + w * 0.7, y + d * 0.28), h);
   g.rect(stack.sx - 5, stack.sy - 22, 10, 23).fill({ color: 0x5d5962 });
@@ -315,7 +371,7 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
   }
   // Business lettering, sized to the building. Warm signs complement cool city fill light.
   if (landmark) return []; // Already lettered on the wall.
-  const sign = new Text({ text: b.name.toUpperCase() + (entrance ? "" : " · REAR"), style: { fontFamily: "Impact, Arial Narrow, sans-serif", fontSize: b.kind === "club" ? 19 : 15, fontWeight: "700", fill: accent, letterSpacing: 1.5, stroke: { color: 0x080c14, width: 4 }, dropShadow: { color: accent, blur: 8, distance: 0, alpha: 0.65 } } });
+  const sign = new Text({ resolution: 2, text: b.name.toUpperCase() + (entrance ? "" : " · REAR"), style: { fontFamily: "Impact, Arial Narrow, sans-serif", fontSize: b.kind === "club" ? 19 : 15, fontWeight: "700", fill: accent, letterSpacing: 1.5, stroke: { color: 0x080c14, width: 4 }, dropShadow: { color: accent, blur: 8, distance: 0, alpha: 0.65 } } });
   if (entrance) {
     const base = entrance(0), end = entrance(1);
     sign.anchor.set(.5);
@@ -325,6 +381,7 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
     const door = worldToScreen(b.doorX + .5,b.doorY + .5);
     sign.anchor.set(.5,1);
     sign.position.set(door.sx,door.sy - h - 12);
+    sign.style.letterSpacing = 1;
   }
   labels.addChild(sign);
   return [sign];

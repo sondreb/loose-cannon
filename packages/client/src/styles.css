@@ -8,8 +8,8 @@
   --glass-highlight: rgba(242, 226, 193, 0.08);
   --border: rgba(190, 166, 116, 0.45);
   --text: #eee7d8;
-  --muted: #aaa79b;
-  --accent: #d4b87c;
+  --muted: #c3b8aa;
+  --accent: #f3bf68;
   --danger: #ff5a6a;
   --ok: #40e0a0;
   --blur: 12px;
@@ -2678,8 +2678,8 @@ img.photo {
 #dlgChoices button {
   margin: 0;
   text-align: left;
-  background: #2a2430;
-  border: 1px solid #887;
+  background: linear-gradient(115deg,#3a2925,#241e20);
+  border: 1px solid #ac886774;
   color: var(--text);
   font-weight: 500;
   cursor: pointer;
@@ -2688,7 +2688,7 @@ img.photo {
 
 #dlgChoices button:hover {
   border-color: var(--accent);
-  background: #3a3040;
+  background: #553629;
 }
 
 .ghost {
@@ -4215,7 +4215,7 @@ body:has(.tutorial-hud:not(.hidden)) .mission-hud:not(.hidden) {
   width: 100%;
   background: transparent;
   border: none;
-  color: #9ec8ff;
+  color: #ffda90;
   font-weight: 800;
   letter-spacing: 0.1em;
   font-size: 0.68rem;
@@ -5166,10 +5166,10 @@ body:has(.tutorial-hud:not(.hidden)) .mission-hud:not(.hidden) {
 
 @media (max-width: 900px) {
   .mob-joy-base { background: #151e1ade; border-color: #a0ac994d; }
-  .mob-joy-knob { background: #9e9975; border-color: #d0c9a3; box-shadow: 0 4px 12px #0008, inset 0 2px 0 #e6dfbf55; }
-  .mob-joystick.active .mob-joy-base { border-color: #6eb8b0; box-shadow: 0 0 0 2px #6eb8b033, 0 6px 22px #0008; }
+  .mob-joy-knob { background: radial-gradient(circle at 35% 30%,#ffda83,#bc6e20); border-color: #ffe09b; box-shadow: 0 4px 12px #0008, inset 0 2px 0 #e6dfbf55; }
+  .mob-joystick.active .mob-joy-base { border-color: #ffc34d; box-shadow: 0 0 0 2px #ffc34d33, 0 6px 22px #0008; }
   #mobileControls .mob-btn { border-radius: 5px; }
-  #possePanelToggle { background: #19231ee8; border-color: #b5a97c66; color: #c3c9b5; box-shadow: 0 3px 12px #0006; }
+  #possePanelToggle { background: #241e1bea; border-color: #b5a97c66; color: #c3c9b5; box-shadow: 0 3px 12px #0006; }
 }
 
 @media (prefers-reduced-motion: reduce) {

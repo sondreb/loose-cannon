@@ -167,7 +167,7 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     viewport.append(renderer.domElement);
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(35, 1, .1, 30);
-    const hemi = new THREE.HemisphereLight(0xd6e7ff, 0x957364, 1.27);
+    const hemi = new THREE.HemisphereLight(0xdce6ff, 0x976b56, 1.5);
     scene.add(hemi);
     const key = new THREE.DirectionalLight(0xffe1bf, 3.35);
     key.position.set(-4.8, 4.3, 5.6);
@@ -178,13 +178,13 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     key.shadow.normalBias = .003;
     key.shadow.radius = 2.4;
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0x62dfff, 4.6);
+    const rim = new THREE.DirectionalLight(0xffb148, 4.15);
     rim.position.set(3, 2.3, -4.7);
     scene.add(rim);
     const bounce = new THREE.DirectionalLight(0xffc7b4, .84);
     bounce.position.set(3, .2, 4);
     scene.add(bounce);
-    const kick = new THREE.DirectionalLight(0xff5273, 2.25);
+    const kick = new THREE.DirectionalLight(0xff5742, 2.55);
     kick.position.set(-3, 1, -4);
     scene.add(kick);
     // Scuffed gunmetal turntable with baked, diffuse occlusion under the boots.
@@ -193,8 +193,8 @@ export function syncCrewModelPreview(host: HTMLElement, unit: UnitPublic | null,
     const brush = disk.getContext("2d")!;
     const pool = brush.createRadialGradient(128,128,12,128,128,128);
     pool.addColorStop(0,"#0b1017");
-    pool.addColorStop(.66,"#3d4851");
-    pool.addColorStop(.95,"#2c343d");
+    pool.addColorStop(.66,"#504442");
+    pool.addColorStop(.95,"#33292c");
     pool.addColorStop(1,"#191922");
     brush.fillStyle = pool;
     brush.fillRect(0,0,256,256);
