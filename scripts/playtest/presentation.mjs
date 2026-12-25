@@ -52,14 +52,85 @@ async function diagnose(page) {
       leader: window.qaView?.leaderWorldPos(), crew: s?.units.filter(unit => unit.posseId === s.you.posseId).map(({ id, x, y }) => ({ id, x, y })) };
   });
 }
-async function doorScreenPoint(page, exit = false) {
-  return page.evaluate(exit => {
-    const view = window.qaView, bar = window.qaGame.snapshot.buildings.find(b => b.id === 'bar_rusty');
+async function screenPoint(page, target) {
+  return page.evaluate(target => {
+    const view = window.qaView;
     const o = view.screenToWorld(0, 0), px = view.screenToWorld(1, 0), py = view.screenToWorld(0, 1);
     const ax = px.x-o.x, ay = px.y-o.y, bx = py.x-o.x, by = py.y-o.y;
-    const dx = (exit ? bar.exitX : bar.doorX)+0.5-o.x, dy = (exit ? bar.exitY : bar.doorY)+0.5-o.y, det = ax*by-ay*bx;
+    const dx = target.x-o.x, dy = target.y-o.y, det = ax*by-ay*bx;
     return { x: (dx*by-dy*bx)/det, y: (ax*dy-ay*dx)/det };
-  }, exit);
+  }, target);
+}
+async function doorScreenPoint(page, exit = false) {
+  const bar = await page.evaluate(() => window.qaGame.snapshot.buildings.find(b => b.id === 'bar_rusty'));
+  return screenPoint(page, { x: (exit ? bar.exitX : bar.doorX)+0.5, y: (exit ? bar.exitY : bar.doorY)+0.5 });
+}
+
+async function checkStreetMovement(page) {
+  // Click the street outside Pawn-O-Matic from the starting block.
+  for (let i = 0; i < 5; i++) await page.keyboard.press('-');
+  await page.waitForFunction(() => window.qaView.getZoom() < .67);
+  const target = await page.evaluate(() => {
+    const pawn = window.qaGame.snapshot.buildings.find(b => b.id === 'shop_pawn');
+    return { x: pawn.doorX + .5, y: pawn.doorY + 4.5 };
+  });
+  const point = await screenPoint(page, target);
+  await page.mouse.click(point.x, point.y);
+  await page.waitForFunction(({ x, y }) => {
+    const s = window.qaGame.snapshot, boss = s.units.find(u => u.posseId === s.you.posseId && u.isPlayerLeader);
+    return Math.hypot(boss.x-x, boss.y-y) < .4 && window.qaView.distToLeader(x,y) < .5;
+  }, target);
+
+  // Require both authoritative movement and visible travel in the intended direction.
+  for (const [key, dx, dy] of [['s',1,1], ['ArrowUp',-1,-1], ['a',-1,1], ['ArrowRight',1,-1]]) {
+    const start = await page.evaluate(() => window.qaView.leaderWorldPos());
+    await page.keyboard.down(key);
+    try {
+      await page.waitForFunction(({ start, dx, dy }) => {
+        const s = window.qaGame.snapshot, boss = s.units.find(u => u.posseId === s.you.posseId && u.isPlayerLeader);
+        return [boss, window.qaView.leaderWorldPos()].every(p =>
+          (p.x-start.x)*dx > .5 && (p.y-start.y)*dy > .5 && Math.hypot(p.x-start.x,p.y-start.y) < 6);
+      }, { start, dx, dy }, { timeout: 4000 });
+    } finally { await page.keyboard.up(key); }
+    await page.waitForFunction(() => {
+      const s = window.qaGame.snapshot, boss = s.units.find(u => u.posseId === s.you.posseId && u.isPlayerLeader);
+      return s.you.action === 'IDLE' && window.qaView.distToLeader(boss.x,boss.y) < .15;
+    });
+  }
+  await page.keyboard.press('Home');
+}
+
+async function checkCrewToggle(page, mobile) {
+  const button = page.getByRole('button', { name: 'Your crew', exact: true });
+  assert.equal(await button.getAttribute('aria-expanded'), String(!mobile));
+  for (const expanded of [mobile, !mobile]) {
+    if (mobile) await button.tap();
+    else if (expanded) await page.keyboard.press('Enter');
+    else await button.click();
+    assert.equal(await button.getAttribute('aria-expanded'), String(expanded));
+    assert.equal(await page.locator('#posseList').isVisible(), expanded);
+    assert.equal(await page.locator('#openFullEditor').isVisible(), expanded);
+    if (!expanded) {
+      const box = await page.locator('#possePanel').boundingBox();
+      assert(box.width < 160 && box.height <= 46, 'Folded roster leaves the street clickable');
+    }
+  }
+}
+
+async function checkDisconnect(page, mobile) {
+  await closeGameSocket(page);
+  await page.locator('#disconnected').waitFor();
+  await page.keyboard.press('Escape');
+  assert(await page.locator('#returnToTitle').isVisible());
+  if (mobile) await page.touchscreen.tap(65, 250);
+  else await page.mouse.click(985, 330);
+  await page.keyboard.down('w');
+  await page.waitForTimeout(450);
+  await page.keyboard.up('w');
+  assert(await page.evaluate(() => {
+    const s = window.qaGame.snapshot, boss = s.units.find(u => u.posseId === s.you.posseId && u.isPlayerLeader);
+    return window.qaView.distToLeader(boss.x, boss.y) < .1 && !window.qaView.visuals.get(boss.id).predicted;
+  }), 'No phantom click or keyboard movement after socket close');
 }
 async function renderFixtures(context, snapshot, label) {
   // No login or gameplay socket: these explicitly test the renderer under controlled light.
@@ -81,6 +152,21 @@ async function renderFixtures(context, snapshot, label) {
     await page.waitForTimeout(1000);
     await page.screenshot({ path: pathFor(`${label}-${scene}-fixture.png`) });
   }
+  // Freeze snapshots at spawn, as during a network stall before a close event.
+  // Previously the click travelled all the way to the shop, then steering
+  // snapped the leader back to the phone on the first frame.
+  const lead = await page.evaluate(() => {
+    const { view, snapshot } = window.qaFixture;
+    const start = view.leaderWorldPos();
+    const pawn = snapshot.buildings.find(b => b.id === 'shop_pawn');
+    view.predictClickMove(pawn.doorX + .5, pawn.doorY + 4.5);
+    for (let i = 0; i < 60; i++) view.stepPrediction(1/30);
+    const click = view.distToLeader(start.x, start.y);
+    view.setLocalPrediction(1, -1);
+    view.stepPrediction(1/30);
+    return [click, view.distToLeader(start.x, start.y)];
+  });
+  assert(lead.every(d => d > 0 && d <= .701), 'Click and keyboard share the same prediction limit');
   await page.close();
 }
 
@@ -136,6 +222,8 @@ try {
       await page.waitForTimeout(1000);
       await page.screenshot({ path: pathFor(`${label}-live-street.png`) });
       const fixture = await page.evaluate(() => ({ ...window.qaGame.snapshot, ...window.qaGame.terrain }));
+      await checkCrewToggle(page, mobile);
+      if (!mobile) await checkStreetMovement(page);
       const movement = await page.evaluate(() => {
         const s = window.qaGame.snapshot, leaderId = s.posses.find(p => p.id === s.you.posseId).leaderId;
         const leader = s.units.find(u => u.id === leaderId), bar = s.buildings.find(b => b.id === 'bar_rusty');
@@ -180,9 +268,9 @@ try {
       else await page.mouse.click(farDoor.x, farDoor.y);
       await page.waitForFunction(() => window.qaGame.snapshot.you.insideBuildingId === 'bar_rusty' && window.qaView.lastSnap.you.insideBuildingId === 'bar_rusty', null, { timeout: 8000 });
       report.push({ viewport: label, realm, ...movement, entered: 'bar_rusty', clickedExit: true, singleFarDoorClickEntered: true, livePhase: fixture.dayPhase, liveWeather: fixture.weather });
-      await closeGameSocket(page); await assertRealmReleased(realm);
+      await checkDisconnect(page, mobile); await assertRealmReleased(realm);
       await renderFixtures(context, fixture, label);
-      console.log('PRESENTATION_OK', label, '(live movement, rendered position, actual entrance, realm cleanup, day/night fixtures)');
+      console.log('PRESENTATION_OK', label, '(crew toggle, movement, entrance, disconnect, realm cleanup, stalled prediction, day/night fixtures)');
     } catch (error) {
       const diagnostic = await diagnose(page).catch(() => ({}));
       console.error('PRESENTATION_DIAGNOSTIC', JSON.stringify(diagnostic));

@@ -80,13 +80,22 @@ const crewOrders = createOrders(msg => {
     pendingInteract = null;
     keys.up = keys.down = keys.left = keys.right = false;
     clearSteer();
-    if (isCoarsePointer()) possePanel?.classList.add("collapsed");
+    if (isMobileLayout()) setCrewCollapsed(true);
   }
   socket?.send(msg);
 }, () => sfx.play("ui"));
 const realmInput = $("realmInput") as HTMLInputElement;
 const joinBtn = $("joinBtn");
 const loginError = $("loginError");
+const disconnected = $<HTMLDialogElement>("disconnected");
+disconnected.addEventListener("cancel", e => e.preventDefault());
+$("returnToTitle").addEventListener("click", () => {
+  const url = new URL(location.href);
+  if (myRealmInput) url.searchParams.set("realm", myRealmInput);
+  else url.searchParams.delete("realm");
+  url.searchParams.delete("name"); // Use the saved display name, including in-game renames.
+  location.replace(url);
+});
 const realmHudLabel = $("realmHudLabel");
 const realmInviteBtn = $("realmInviteBtn");
 const partyHud = document.getElementById("partyHud") as HTMLElement | null;
@@ -292,8 +301,8 @@ const mobModeLab = document.getElementById("mobModeLab");
 const mobJoystick = document.getElementById("mobJoystick") as HTMLElement | null;
 const mobJoyKnob = document.getElementById("mobJoyKnob") as HTMLElement | null;
 
-const possePanel = document.getElementById("possePanel") as HTMLElement | null;
-const possePanelToggle = document.getElementById("possePanelToggle") as HTMLButtonElement | null;
+const possePanel = $("possePanel");
+const possePanelToggle = $<HTMLButtonElement>("possePanelToggle");
 const chatBox = document.getElementById("chatBox") as HTMLElement | null;
 const chatToggle = document.getElementById("chatToggle") as HTMLButtonElement | null;
 const mobChat = document.getElementById("mobChat") as HTMLButtonElement | null;
@@ -612,7 +621,7 @@ function fireAttackAtClient(clientX: number, clientY: number): void {
 
 function handlePrimaryPointer(clientX: number, clientY: number, asAttack: boolean): void {
   const s = snap;
-  if (!s || !socket || !view) return;
+  if (!s || !socket?.connected || !view) return;
   if (s.you.respawnIn != null && s.you.respawnIn > 0) return;
   // Shop stays modal; dialogue allows retargeting another NPC (Vince → Rita)
   if (s.shop) return;
@@ -2011,14 +2020,10 @@ function closeDistrictMap(): void {
 }
 
 function renderMemorialWall(): void {
-  if (!snap) return;
-  // Server opens via memorial.open from priest; also allow local view from snapshot
-  const open = !memorialModal.classList.contains("hidden");
-  // Auto-open when server set memorialOpen — we don't have that flag on snap; use message flow
+  if (!snap?.memorialOpen) return;
   const list = snap.memorials ?? [];
   memorialCount.textContent =
     list.length === 0 ? "No names yet. Lucky you." : `${list.length} name${list.length === 1 ? "" : "s"} on the wall`;
-  if (!open) return;
   memorialList.innerHTML = "";
   if (list.length === 0) {
     memorialList.innerHTML =
@@ -2046,13 +2051,10 @@ function renderMemorialWall(): void {
 function openMemorialWall(): void {
   radio.close();
   socket.send({ type: "memorial.open" });
-  memorialModal.classList.remove("hidden");
-  renderMemorialWall();
   sfx.play("ui");
 }
 
 function closeMemorialWall(): void {
-  memorialModal.classList.add("hidden");
   socket.send({ type: "memorial.close" });
 }
 
@@ -2571,16 +2573,20 @@ function updateZoneObjective(s: WorldSnapshot): void {
   }
 }
 
+function setCrewCollapsed(collapsed: boolean): void {
+  possePanel.classList.toggle("collapsed", collapsed);
+  possePanelToggle.setAttribute("aria-expanded", String(!collapsed));
+  possePanelToggle.title = collapsed ? "Expand your crew" : "Collapse your crew";
+  syncMobileHudTop();
+}
+
 /** Keep status bar just under floating CREW button / expanded crew strip (+ cash chip). */
 function syncMobileHudTop(): void {
-  // Toggle is position:fixed — always use its box so open/close doesn't jump HUD
-  const toggle = possePanelToggle ?? possePanel;
-  if (!toggle) return;
-  let bottom = toggle.getBoundingClientRect().bottom;
-  if (possePanel && !possePanel.classList.contains("collapsed")) {
+  if (!isMobileLayout()) return;
+  let bottom = possePanelToggle.getBoundingClientRect().bottom;
+  if (!possePanel.classList.contains("collapsed")) {
     bottom = Math.max(bottom, possePanel.getBoundingClientRect().bottom);
-  }
-  if (possePanel?.classList.contains("collapsed") && cashRep) {
+  } else if (cashRep) {
     const c = cashRep.getBoundingClientRect();
     if (c.height > 0) bottom = Math.max(bottom, c.bottom);
   }
@@ -2662,13 +2668,8 @@ function onSnapshot(s: WorldSnapshot): void {
   updateInteriorPlaceHud(s);
   updateZoneObjective(s);
   if (!districtMapModal.classList.contains("hidden")) renderDistrictMap();
-  if (s.memorialOpen) {
-    memorialModal.classList.remove("hidden");
-    renderMemorialWall();
-  } else if (!memorialModal.classList.contains("hidden") && s.memorialOpen === false) {
-    // keep open if user opened with V until they close
-  }
-  if (!memorialModal.classList.contains("hidden")) renderMemorialWall();
+  memorialModal.classList.toggle("hidden", !s.memorialOpen);
+  if (s.memorialOpen) renderMemorialWall();
   if (s.you.respawnIn != null && s.you.respawnIn > 0) {
     respawnOverlay.classList.remove("hidden");
     respawnCount.textContent = Math.ceil(s.you.respawnIn).toString();
@@ -2786,7 +2787,7 @@ function interactionDistance(x: number, y: number): number {
 
 /** Walk toward a world point, then interact when close enough. */
 function clickInteractAt(x: number, y: number, targetUnitId?: string, exit = false, propId?: string): void {
-  if (!socket || !view || !snap) return;
+  if (!socket?.connected || !view || !snap) return;
   keys.up = keys.down = keys.left = keys.right = false;
   if (keyMoving) {
     keyMoving = false;
@@ -2833,7 +2834,7 @@ function worldDirFromKeys(): { wx: number; wy: number } {
 }
 
 function canKeyboardMove(): boolean {
-  if (!snap || !socket || chatFocused || rex.open) return false;
+  if (!snap || !socket?.connected || chatFocused || rex.open) return false;
   if (snap.dialogue || snap.shop || snap.stash || snap.jobBoard) return false;
   if (snap.you.respawnIn != null && snap.you.respawnIn > 0) return false;
   return true;
@@ -2841,7 +2842,7 @@ function canKeyboardMove(): boolean {
 
 /** Shared free-move: local prediction every frame + throttled intent.dir resend. */
 function applySteerVector(dx: number, dy: number, forceSend: boolean): void {
-  if (!view || !socket) return;
+  if (!view || !canKeyboardMove()) return;
   pendingInteract = null;
   view.setLocalPrediction(dx, dy);
   const now = performance.now();
@@ -3132,22 +3133,24 @@ async function startGame(): Promise<void> {
       voice.play(lineId, { force: true });
     },
     onClose: () => {
+      // The server removes this posse on disconnect. No input can be replayed.
+      snap = null;
+      pendingInteract = null;
+      keys.up = keys.down = keys.left = keys.right = false;
+      stopJoyMove();
       radio.reset();
       rex.close();
       sfx.stopWorld();
-      pushEvent("Disconnected from server.");
+      if (!gameEl.classList.contains("hidden")) disconnected.showModal();
     },
   });
 
   socket.connect(myName, myRealmInput || undefined);
   bindInput();
   setChatCollapsed(isMobileLayout());
-  if (isMobileLayout()) {
-    possePanel?.classList.add("collapsed");
-    document.body.classList.add("mobile-layout");
-  }
-  syncMobileHudTop();
-  if (possePanel && typeof ResizeObserver !== "undefined") {
+  document.body.classList.toggle("mobile-layout", isMobileLayout());
+  setCrewCollapsed(isMobileLayout());
+  if (typeof ResizeObserver !== "undefined") {
     const ro = new ResizeObserver(() => syncMobileHudTop());
     ro.observe(possePanel);
   }
@@ -3299,11 +3302,11 @@ function bindInput(): void {
     e.preventDefault();
     openSettings();
   });
-  possePanelToggle?.addEventListener("click", (e) => {
-    e.preventDefault();
-    possePanel?.classList.toggle("collapsed");
-    // next frame after layout
-    requestAnimationFrame(() => syncMobileHudTop());
+  possePanelToggle.addEventListener("click", () => {
+    setCrewCollapsed(!possePanel.classList.contains("collapsed"));
+  });
+  possePanel.addEventListener("scroll", () => {
+    possePanel.classList.toggle("scrolled", possePanel.scrollTop > 0);
   });
 
   chatToggle?.addEventListener("click", (e) => {
@@ -3333,7 +3336,7 @@ function bindInput(): void {
 
   window.addEventListener("keydown", (e) => {
     // How-to-play guide owns arrows / Esc / Space while open
-    if (isOnboardOpen() || rex.open || recruits.open || goonProfileUnitId) return;
+    if (disconnected.open || isOnboardOpen() || rex.open || recruits.open || goonProfileUnitId) return;
     if (crewEditorOpen && e.key!=="Escape" && e.code!=="KeyC") return;
     if (chatFocused) {
       if (e.key === "Escape") {
@@ -3405,7 +3408,7 @@ function bindInput(): void {
       return;
     }
     if (e.key === "Enter") {
-      if (ae === mobChat || ae === chatToggle) return;
+      if (ae === mobChat || ae === chatToggle || ae === possePanelToggle || ae?.matches(".panel-close")) return;
       e.preventDefault();
       focusChat();
       return;
@@ -3567,7 +3570,9 @@ function bindInput(): void {
     if (name) socket.send({ type: "party.invite", targetName: name });
   });
 
-  dlgClose.addEventListener("click", () => socket.send({ type: "dialogue.close" }));
+  const closeDialogue = () => socket.send({ type: "dialogue.close" });
+  dlgClose.addEventListener("click", closeDialogue);
+  $("dialogueClose").addEventListener("click", closeDialogue);
   shopClose.addEventListener("click", () => socket.send({ type: "shop.close" }));
   stashClose.addEventListener("click", () => socket.send({ type: "stash.close" }));
   stashDepositAllCash.addEventListener("click", () =>
@@ -3604,7 +3609,7 @@ function bindInput(): void {
   $("missionOrders").addEventListener("click", event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-order]");
     const m = snap?.mission;
-    if (!button || !m || !snap || snap.you.respawnIn || !socket) return;
+    if (!button || !m || !snap || snap.you.respawnIn || !socket?.connected) return;
     const order = button.dataset.order;
     const vault = m.vault;
     if (order === "flash" && m.flashAim) {
@@ -3788,7 +3793,7 @@ function bindInput(): void {
   });
 
   window.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape") return;
+    if (disconnected.open || e.key !== "Escape") return;
     // Don't fight the game keydown handler for Escape when typing
     const ae = document.activeElement as HTMLElement | null;
     if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.isContentEditable)) {

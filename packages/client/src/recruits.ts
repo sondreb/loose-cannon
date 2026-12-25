@@ -7,7 +7,7 @@ export function createRecruitBook(current: () => WorldSnapshot | null, sign: (id
   book.setAttribute("aria-labelledby", "recruitTitle");
   book.innerHTML = `
     <header><h2 id="recruitTitle">Hire crew</h2><span></span>
-      <button class="tiny-btn" id="recruitClose" type="button">CLOSE</button></header>
+      <button class="panel-close" id="recruitClose" type="button" aria-label="Close hire crew">×</button></header>
     <nav aria-label="Recruits">${RECRUITS.map(r => `
       <button type="button" data-recruit="${r.id}">
         <img width="60" height="60" alt="" src="/art/crew/${r.id}.jpg" loading="lazy">

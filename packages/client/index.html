@@ -94,17 +94,25 @@
         </div>
       </div>
 
+      <dialog id="disconnected" aria-labelledby="disconnectTitle" aria-describedby="disconnectReason">
+        <h2 id="disconnectTitle">Disconnected from server</h2>
+        <p id="disconnectReason">This session has ended. Join again from the title screen to start a new crew.</p>
+        <button type="button" id="returnToTitle" autofocus>Back to title</button>
+      </dialog>
+
       <div id="game" class="hidden">
         <canvas id="canvas"></canvas>
         <button type="button" id="parkRide" hidden title="Park the ride and get out with your crew"></button>
 
         <aside id="possePanel">
           <div class="posse-panel-head">
-            <div class="panel-title">YOUR CREW</div>
-            <div id="cashRep"></div>
-            <button type="button" id="possePanelToggle" class="tiny-btn mobile-only" aria-label="Toggle crew panel" title="Crew">
-              👤
+            <button type="button" id="possePanelToggle" aria-label="Your crew" aria-expanded="true" aria-controls="posseList gearEditor">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <circle cx="9" cy="7" r="4"/><path d="M1 21v-2a8 6 0 0 1 16 0v2zm15-18a4 4 0 0 1 0 8h-1a6 6 0 0 0 0-8zm0 10q7 0 7 6v2h-4v-2q0-4-3-6"/>
+              </svg>
+              <span>YOUR CREW</span>
             </button>
+            <div id="cashRep"></div>
           </div>
           <button type="button" id="crossCrew" class="tiny-btn" aria-expanded="false" aria-controls="gearEditor">Crew</button>
           <div id="posseList"></div>
@@ -139,7 +147,7 @@
           <div class="modal-card goon-profile-card">
             <div class="goon-profile-header">
               <h2>CREW DOSSIER</h2>
-              <button type="button" id="goonProfileClose" class="tiny-btn">CLOSE</button>
+              <button type="button" id="goonProfileClose" class="panel-close" aria-label="Close crew dossier">×</button>
             </div>
             <div class="goon-profile-body" id="goonProfileBody"></div>
             <div class="goon-profile-actions">
@@ -156,7 +164,7 @@
             <div class="crew-editor-header">
               <h2>CREW LOADOUT</h2>
               <button type="button" id="browseRecruits" class="tiny-btn" aria-haspopup="dialog">+ HIRE CREW</button>
-              <button type="button" id="crewEditorClose" class="tiny-btn">CLOSE</button>
+              <button type="button" id="crewEditorClose" class="panel-close" aria-label="Close crew loadout">×</button>
             </div>
             <nav class="crew-sections" aria-label="Crew editor">
               <button data-section="crew" aria-pressed="true">Crew</button>
@@ -224,7 +232,7 @@
           <div class="modal-card settings-card">
             <div class="settings-header">
               <h2 id="settingsTitle">SETTINGS</h2>
-              <button type="button" id="settingsClose" class="tiny-btn">CLOSE</button>
+              <button type="button" id="settingsClose" class="panel-close" aria-label="Close settings">×</button>
             </div>
             <div class="settings-body">
               <section class="settings-section">
@@ -290,7 +298,7 @@
             <header>
               <h2 id="cityMapTitle">SKIDROW <small>City map</small></h2>
               <div id="districtMapHere"></div>
-              <button type="button" id="districtMapClose" class="tiny-btn">CLOSE</button>
+              <button type="button" id="districtMapClose" class="panel-close" aria-label="Close city map">×</button>
             </header>
             <div class="atlas-main">
               <div class="atlas-plate">
@@ -327,7 +335,7 @@
             <header>
               <strong>91.3 <i>THE RAT</i></strong>
               <span id="ratAir"></span>
-              <button id="ratClose" type="button" aria-label="Close radio">OFF</button>
+              <button id="ratClose" type="button" class="panel-close" aria-label="Close radio">×</button>
             </header>
             <div class="rat-dial" aria-hidden="true"></div>
             <select id="ratTapes" aria-label="Select a broadcast"></select>
@@ -444,11 +452,14 @@
                 </div>
               </div>
               <div class="dialogue-body">
+                <div class="dialogue-heading">
+                  <h2 id="dlgName"></h2>
+                  <button type="button" id="dialogueClose" class="panel-close" aria-label="Close dialogue">×</button>
+                </div>
                 <div id="dlgProfileHeader" class="dialogue-profile-header hidden">
                   <span class="dialogue-profile-badge">PROFILE</span>
                   <span id="dlgProfileVenue" class="dialogue-profile-venue">The Titty Twister</span>
                 </div>
-                <h2 id="dlgName"></h2>
                 <div id="clubEncounter" hidden></div>
                 <p id="dlgText"></p>
                 <div id="dlgChoices"></div>
@@ -472,6 +483,7 @@
                 <span class="muted">WALLET</span>
                 <strong id="shopCash">$0</strong>
               </div>
+              <button type="button" id="shopClose" class="panel-close" aria-label="Close shop counter">×</button>
             </div>
 
             <div class="shop-buyer">
@@ -497,7 +509,6 @@
 
             <div class="shop-footer">
               <p class="muted tiny">Tip: stand at the exit door and press <b>E</b> to leave the shop floor. Esc closes this counter.</p>
-              <button type="button" id="shopClose" class="shop-leave-btn">CLOSE COUNTER</button>
             </div>
           </div>
         </div>
@@ -523,6 +534,7 @@
                   <strong id="stashCashAmt">$0</strong>
                 </div>
               </div>
+              <button type="button" id="stashClose" class="panel-close" aria-label="Close Crash Pad stash">×</button>
             </div>
             <div id="stashRiskBanner" class="stash-risk-banner hidden" role="status">
               Pocket cash walks out the door with you — bank it before a war zone run.
@@ -555,7 +567,6 @@
             </div>
             <div class="shop-footer">
               <p class="muted tiny">Press <b>E</b> or Esc to close. Killers only take pocket cash &amp; what this crew is packing on the street.</p>
-              <button type="button" id="stashClose" class="shop-leave-btn">CLOSE STASH</button>
             </div>
           </div>
         </div>
@@ -569,7 +580,7 @@
                 <p class="job-board-kicker">RITA FIX · THE RUSTY NAIL</p>
                 <h2 id="jobBoardTitle">Rita's Job Book</h2>
               </div>
-              <button type="button" id="jobBoardClose" class="tiny-btn">CLOSE</button>
+              <button type="button" id="jobBoardClose" class="panel-close" aria-label="Close job book">×</button>
             </div>
             <section id="contractReceipt" class="contract-receipt hidden" aria-label="Last contract payday"></section>
             <div id="contractFilters" role="group" aria-label="Show contracts">
@@ -624,7 +635,7 @@
                 <h2>Memorial Wall</h2>
                 <p class="muted tiny" id="memorialCount">0 names</p>
               </div>
-              <button type="button" id="memorialClose" class="tiny-btn">CLOSE</button>
+              <button type="button" id="memorialClose" class="panel-close" aria-label="Close memorial wall">×</button>
             </div>
             <div id="memorialList" class="memorial-list"></div>
             <p class="muted tiny memorial-foot">

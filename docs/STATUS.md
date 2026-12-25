@@ -1,7 +1,14 @@
 # Implementation Status
 
-Last updated: 2026-12-25 (beta integration)
+Last updated: 2026-12-25 (crew controls and movement)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Crew controls and movement (2026-12-25)
+
+- **Your Crew** folds into a compact button. Desktop starts expanded and phones start folded. The Crash Pad stash and shop counter now close from the top, with matching × buttons on other panels and the existing keyboard controls. The Memorial Wall follows server state so a late snapshot cannot leave it open.
+- **Movement** worked near Pawn-O-Matic with an active connection. After socket loss, click prediction could keep walking while keyboard steering returned to the last server position. Both modes now share a prediction limit. Disconnecting clears input and pending interactions and offers a return to the title screen with the name and realm prefilled. The server still removes the old crew on disconnect.
+- **README** now leads with the playable title screen and shows actual Neon Crossfire, downtown rain and crew loadout captures.
+- **Checked locally** with the production build, 96 automated tests, audio lifecycle checks and the desktop and touch presentation suite. New browser checks cover folding the roster, click travel to Pawn-O-Matic, WASD and arrows, stalled snapshots and disconnects. Edge checks also covered scrolling, ×, E, Escape, short windows, both phone orientations, Crossfire controls and rejoining. Next check physical phone safe areas and touch controls.
 
 ## Beta integration (2026-12-25)
 

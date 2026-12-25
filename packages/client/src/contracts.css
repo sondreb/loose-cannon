@@ -17,7 +17,6 @@
 }
 #jobBoardModal .job-board-header { align-items: center; }
 #jobBoardModal h2 { margin: 2px 0 0; font: 700 26px/1.15 Georgia, serif; letter-spacing: 0; color: #fff3d8; }
-#jobBoardClose { margin-left: auto; min-height: 38px; padding: 0 12px; }
 #contractFilters { display: flex; gap: 6px; }
 #contractFilters button {
   flex: 1;
@@ -147,15 +146,17 @@
 #game.crossfire #missionHud.extract { border-color:#60f1c3; }
 @media (min-width: 901px) {
   #game.crossfire #crossCrew { display:block; width:100%; padding:6px 2px; margin-bottom:5px; color:#96ffef; }
-  #game.crossfire:not(.show-cross-crew) #possePanel {
+  #game.crossfire:not(.show-cross-crew) #possePanel:not(.collapsed) {
     width:76px; padding:6px; background:#120f1edd;
     border-color:#ad598e; scrollbar-gutter:auto;
   }
-  #game.crossfire:not(.show-cross-crew) #possePanel :is(.posse-panel-head,.card-main,.hp-label,#gearEditor) { display:none; }
+  #game.crossfire:not(.show-cross-crew) #possePanel:not(.collapsed) :is(.posse-panel-head,.card-main,.hp-label,#gearEditor) { display:none; }
   #game.crossfire:not(.show-cross-crew) #possePanel .posse-card { padding:5px; margin-bottom:4px; }
   #game.crossfire:not(.show-cross-crew) #possePanel .hp { margin-top:4px; height:5px; }
   #game.crossfire #interiorPlace, #game.crossfire #actionBanner { display:none; }
   #game.crossfire #topStatusBar { left:100px; right:auto; max-width:32vw; }
+  #game.crossfire:has(#possePanel.collapsed) #topStatusBar { left:155px; }
+  #game.crossfire.show-cross-crew:has(#possePanel:not(.collapsed)) #topStatusBar { left:272px; }
   #game.crossfire #objective { width:auto; flex:none; }
 }
 @media (min-width: 1190px) and (min-height: 650px) {

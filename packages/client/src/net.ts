@@ -76,10 +76,12 @@ export class GameSocket {
     this.ws.addEventListener("close", () => this.handlers.onClose());
   }
 
+  get connected(): boolean {
+    return this.ws?.readyState === WebSocket.OPEN;
+  }
+
   send(msg: ClientMessage): void {
-    if (this.ws?.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify(msg));
-    }
+    if (this.connected) this.ws?.send(JSON.stringify(msg));
   }
 }
 

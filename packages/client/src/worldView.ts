@@ -563,6 +563,7 @@ export class WorldView {
   }
 
   clearLocalPrediction(): void {
+    this.moveMarker = null;
     for (const v of this.visuals.values()) {
       v.predicted = false;
       v.predMode = "none";
@@ -784,13 +785,6 @@ export class WorldView {
         };
         if (clear(nx, v.y)) v.x = nx;
         if (clear(v.x, ny)) v.y = ny;
-        const horizon = u.ride ? 1.45 : .7;
-        const lead = Math.hypot(v.x - v.lastServerX, v.y - v.lastServerY);
-        if (lead > horizon) {
-          const s = horizon / lead;
-          v.x = v.lastServerX + (v.x - v.lastServerX) * s;
-          v.y = v.lastServerY + (v.y - v.lastServerY) * s;
-        }
         v.facing = facingFromDelta(v.predDirX, v.predDirY);
         const travel = Math.hypot(v.x - startX, v.y - startY);
         v.moving = travel > .0001;
@@ -818,6 +812,15 @@ export class WorldView {
             v.predMode = "none";
           }
         }
+      }
+      // A stalled socket can still report OPEN. Bound both input modes to
+      // the same last confirmed position so switching modes cannot teleport.
+      const horizon = u.ride ? 1.45 : .7;
+      const lead = Math.hypot(v.x - v.lastServerX, v.y - v.lastServerY);
+      if (lead > horizon) {
+        const scale = horizon / lead;
+        v.x = v.lastServerX + (v.x - v.lastServerX) * scale;
+        v.y = v.lastServerY + (v.y - v.lastServerY) * scale;
       }
     }
     const me = this.lastSnap.units.find(

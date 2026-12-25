@@ -53,6 +53,7 @@
 #game .modal { background:#0409105c; }
 #game #dialogueModal:not(.in-suite) .dialogue-body { background:#080c1829; }
 #game :is(#actionBanner,#objective,#interiorPlace,#minimap,.settings-fab),
+#game #possePanel.collapsed #possePanelToggle,
 #game #possePanel.collapsed #cashRep {
   background:var(--panel-fill);
   backdrop-filter:var(--panel-blur);
@@ -116,16 +117,63 @@
 #game #possePanel .portrait { border-radius:5px; }
 #game :is(#actionBanner,#objective,#realmHud,#minimap) { min-height:34px; }
 #game #actionBanner.idle #actionStatus { color:#c8d6d7; }
+#game #possePanel.collapsed #possePanelToggle {
+  border:1px solid #dfbc7980;
+  border-radius:8px;
+  color:#f2d7a5;
+}
+#game #possePanelToggle:hover { color:#fff1c5; }
+#game :is(#possePanelToggle,.panel-close):focus-visible {
+  outline:2px solid #ffd790;
+  outline-offset:-3px;
+}
+
+/* Keep dismissal in reach when the outer card itself has to scroll. */
+#game .modal-card :has(> .panel-close), #ratRadio header {
+  position:sticky;
+  top:0;
+  z-index:2;
+  flex-shrink:0;
+}
+#game .modal-card :has(> .panel-close)::before, #ratRadio header::before,
+#possePanel.scrolled:not(.collapsed) .posse-panel-head::before {
+  content:"";
+  position:absolute;
+  inset:-5rem 0 0;
+  z-index:-1;
+  background:var(--header-fill,#122029);
+  box-shadow:2rem 0 var(--header-fill,#122029), -2rem 0 var(--header-fill,#122029);
+  pointer-events:none;
+}
+#ratRadio header { --header-fill:#242422; }
+.dialogue-heading { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+.dialogue-heading #dlgName { margin:0; font-size:1.15rem; }
+#game .panel-close {
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:var(--control-height);
+  height:var(--control-height);
+  padding:0;
+  margin-left:auto;
+  border:1px solid #d0e0dc59;
+  border-radius:var(--control-radius);
+  background:#d4efee10;
+  color:#f4eddb;
+  font:500 26px/1 system-ui,sans-serif;
+  cursor:pointer;
+}
+#game .panel-close:hover { background:#713b32; border-color:#f6ae90; }
 #game #realmHud { padding:3px 4px 3px 10px; }
 #game #realmInviteBtn { min-height:26px; }
 #game #tutorialSkip { min-height:28px; }
 #game #chatForm :is(button,input) { min-height:32px; }
-#game :is(.tiny-btn,.primary-btn,.auto-upgrade,.shop-leave-btn,.confirm-ok-btn,.icon-btn,
+#game :is(.tiny-btn,.primary-btn,.auto-upgrade,.confirm-ok-btn,.icon-btn,
   .crew-sections button,.style-actions button,#bossStyle button,#profileStyle,
   .crew-model-preview__controls button,#dlgChoices button,#chatForm button,#chatInput) {
   border-radius:var(--control-radius);
 }
-#game .modal :is(.tiny-btn,.primary-btn,.shop-leave-btn,.confirm-ok-btn,#profileStyle) {
+#game .modal :is(.tiny-btn,.primary-btn,.confirm-ok-btn,#profileStyle) {
   min-height:var(--control-height);
   padding:6px 12px;
   font:800 12px/1.15 system-ui,sans-serif;
@@ -182,7 +230,7 @@
 }
 @media (max-width:900px) {
   #game .modal > .modal-card:not(.dialogue-card,.city-atlas) { border-radius:6px; }
-  #game .modal :is(.tiny-btn,.primary-btn,.shop-leave-btn,.confirm-ok-btn,#profileStyle) { padding:5px 7px; font-size:11px; }
+  #game .modal :is(.tiny-btn,.primary-btn,.confirm-ok-btn,#profileStyle) { padding:5px 7px; font-size:11px; }
   #game #crewEditorModal .crew-editor-header { gap:6px; }
   #game #bossStyle button { min-height:44px; }
   #game #crewEditorModal .crew-roster-card .roster-weapon { display:none; }
@@ -207,7 +255,7 @@
   }
   #game #possePanel.collapsed #cashRep span:not(.cash,.heat) { display:none; }
   #game #possePanel.collapsed #cashRep .heat { display:inline; margin:0; }
-  #game #possePanel.collapsed #possePanelToggle, #game #minimap {
+  #game #minimap {
     top:max(10px,env(safe-area-inset-top)); min-width:44px; min-height:44px; border-radius:8px;
   }
   #game #possePanel.collapsed :is(#rexLaunch,#callRita) { height:44px; border-radius:8px; }

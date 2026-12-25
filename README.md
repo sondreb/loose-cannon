@@ -1,148 +1,54 @@
 # Loose Cannon
 
-Browser-based crime game — isometric squad tactics (*Syndicate*), crew comedy (*Cannon Fodder*), gangster recruitment (*Kingpin*).
+[![Loose Cannon title screen with name, realm and Hit the Streets controls](docs/screenshots/title.jpg)](https://loose-cannon-beta.azurewebsites.net/)
 
-<p align="center">
-  <img src="packages/client/public/art/combat-scene.jpg" alt="Loose Cannon combat concept art — rainy neon street shootout" width="920" />
-</p>
+**[Play the browser beta](https://loose-cannon-beta.azurewebsites.net/)** · **18+ only** · Violence, strong language and sexual themes
 
-<p align="center">
-  <img src="packages/client/public/art/splash.jpg" alt="Loose Cannon splash concept art" width="460" />
-  &nbsp;
-  <img src="packages/client/public/art/gangster-male.jpg" alt="Gangster concept portrait" width="220" />
-  &nbsp;
-  <img src="packages/client/public/art/gangster-female.jpg" alt="Gangster concept portrait" width="220" />
-</p>
+Run a crew through Skidrow in this isometric multiplayer crime game. Hire a gunner, pick up a job from Rita Fix and decide how much cash to carry into a fight. Downtown is safe from other players. The war zone is open for PvP.
 
-<p align="center">
-  <img src="packages/client/public/art/crew/goon-m-01.jpg" alt="Crew goon portrait" width="140" />
-  <img src="packages/client/public/art/crew/goon-f-01.jpg" alt="Crew goon portrait" width="140" />
-  <img src="packages/client/public/art/bartender-male.jpg" alt="Bartender concept" width="140" />
-  <img src="packages/client/public/art/bartender-female.jpg" alt="Club hostess concept" width="140" />
-  <img src="packages/client/public/art/club/profiles/portrait-a-0.jpg" alt="Club talent profile concept" width="140" />
-</p>
+![A flashbang arcs over a rain-soaked intersection, with pink and blue neon reflected in the street](docs/screenshots/neon-crossfire.jpg)
 
-## 18+ only — content warning
+*Neon Crossfire in play. Hold H to hide the HUD. The fight keeps going.*
 
-**Loose Cannon is an adult-only game (18+).** By playing you confirm you are **18 years of age or older**.
+## Your first run
 
-Expect throughout the game:
+1. **Hit the streets.** Leave Realm blank for the public city, or share a realm code with friends. Open the map and head to The Rusty Nail.
+2. **Put a crew together.** Talk to Vince or open **Crew Loadout** to hire help. Choose a gunner, heavy or medic and inspect their gear in 3D.
+3. **Get paid.** Call Rita for a contract or try the REX Shootout. Between rounds, bank the winnings or risk them for a bigger payout.
+4. **Stash your take.** A wipe costs pocket cash and carried gear. What you put in the Crash Pad stays safe through a wipe.
 
-- **Strong / explicit language** (Kingpin-style profanity and crude humor)
-- **Violence**, street crime, and permanent (or long-lasting) crew deaths
-- **Sexual themes and suggestive content** (e.g. gentlemen’s club venues, flirtation, adult humor)
-- Dark comedy about gangs, money, and disposable “meat” — not a kids’ game
+| Downtown after dark | Crew Loadout |
+| --- | --- |
+| ![Three crew members outside Pawn-O-Matic with shop lights reflected on the wet pavement](docs/screenshots/pawn-o-matic.jpg) | ![Della’s portrait, 3D model, weapon and specialist options in Crew Loadout](docs/screenshots/crew-loadout.jpg) |
 
-If that is not for you, do not play. There is no family-friendly mode.
+**Beta saves are temporary.** Disconnecting ends your crew’s session. Restarting the server clears all realms.
 
----
+## Controls
 
-## Play (local)
+| Action | Desktop |
+| --- | --- |
+| Move | WASD, arrows or click the street |
+| Use a door or talk | Click the target or press E nearby |
+| Attack | Right-click to chase and fire |
+| Select crew / equip weapon | 1–4 / 5–0 |
+| Crew / jobs / map | C / J / M |
+| Chat / pirate radio | Enter / B |
+| Zoom / reset | Wheel or + and − / Home |
+| Close a panel | Esc or × |
 
-```bash
-npm install
+On a phone, steer with the stick or tap to move. Switch **Use** to **Attack** to fire. Pinch to zoom. Tap the crew icon to open or fold the roster.
+
+## Run locally
+
+With Node.js 20+ and npm installed, run these commands from the repository root.
+
+```sh
+npm ci
 npm run dev
 ```
 
-- Client: http://localhost:5173  
-- Server: ws://localhost:3001 (in-memory, reset on restart)
+Open [localhost:5173](http://localhost:5173). The PixiJS client connects to the in-memory game server on port 3001.
 
-### Art and validation
+Run `npm run build` for a production build. With the local game running, use `npm run smoke` for the server and `npm run test:presentation` for desktop and touch browser checks. The browser checks use Edge on Windows or Playwright Chromium.
 
-```bash
-npm run build
-npm run smoke        # requires the local server
-npm run test:presentation  # requires server + Vite; desktop/mobile screenshots
-npm run test:contracts
-npm run test:scheduler -w @loose-cannon/server
-npm run test:audio
-node scripts/realm-routing.test.mjs  # starts its own isolated server
-npm run art:check
-```
-
-The full crew editor's **Crew inspection** panel shows the actual animated GLB: drag to rotate, choose Idle/Walk, or zoom. The world uses prerendered directional atlases to keep the isometric client lightweight. To edit/regenerate models, see [the local model studio](scripts/art/README.md). Generated facade image prompts and source reference are recorded in [provenance.json](packages/client/public/art/facades/provenance.json).
-
-### Controls
-
-| Input | Action |
-|-------|--------|
-| **WASD / arrow keys** | Free movement (screen-aligned; diagonals work) |
-| Left click | Click-to-move / select your unit |
-| Right click | **Attack-move** — chase target if out of range, then fire |
-| E | Interact (doors, NPCs, shop counter) |
-| 1–4 | Select posse member |
-| 5–0 | Quick-equip weapons |
-| Wheel, +/− or pinch | Zoom around your crew |
-| Home | Reset outdoor zoom or fit the room |
-| EDIT CREW (panel) | Open full crew loadout editor and 3D inspection |
-| M | City district map |
-| Enter | Focus proximity chat |
-| Esc | Close dialogue / shop / editor |
-
-**Quick fight** — On a safe street, select **REX Shootout** or click the cinema marquee. Take a solo crew without an active job. Click or tap a rival in red to open fire. Cash out at $100 or $350, or risk the take for $900 in the final round. You keep your wounds between rounds.
-
-A wipe costs pocket cash and carried gear. You wake up at the Crash Pad after three seconds. Stashed goods survive.
-
-### What works
-
-- Large isometric city (multi-avenue Skidrow)
-- Free WASD + click move; RMB **attack-move** (chase + fire)
-- Free outdoor roam (district rep is advisory for hot zones; shops/jobs still gate gear)
-- Bars (hire, drinks, lay low), pawn / gun / liquor (distinct stock), hospital, gym, **The Titty Twister**, church, **Chop Shop** (Tony chops jacked cars), **Old Warehouse** (Pallet Pete), **Cold Storage** (Frost Ida)
-- Street hustles: dumpsters, crates, protection corners, cars, phone booths, mailboxes, hydrants, neon, cones; Fence Frankie
-- Hire / recruit, shop with icons, crew loadout editor
-- Combat scales with Aim / Muscle / weapons; wipe loot
-- Job board / missions, heat meter, tutorial coach
-- Spatial weapon SFX, movement footsteps, street/weather/interior ambience + offline NPC voice lines
-- Original animated 3D crew and street models, 8-direction world sprites, rotatable crew inspection
-- Fast/clean contract bonuses, S/A/B payday grades, and cash-only repeat raids
-- Proximity chat
-
-## Beta (Azure)
-
-| | URL |
-|--|-----|
-| **Play** | https://loose-cannon-beta.azurewebsites.net |
-| **Game server** | wss://loose-cannon-beta-server.azurewebsites.net |
-
-Deploy: push to **`main`** → GitHub Actions builds and deploys both Web Apps.  
-Setup (publish profiles + WebSockets): [`.github/DEPLOY.md`](./.github/DEPLOY.md)
-
-```bash
-npm run build:azure   # produces deploy/client + deploy/server
-```
-
-## Concept art
-
-| | |
-|--|--|
-| Street combat (rain, neon, guns) | ![combat](packages/client/public/art/combat-scene.jpg) |
-| Splash / title mood | ![splash](packages/client/public/art/splash.jpg) |
-
-More portraits and club art live under [`packages/client/public/art/`](./packages/client/public/art/).
-
-## Docs
-
-- [Game design](./docs/game-design.md)
-- [Architecture](./docs/architecture.md)
-- [Realms](./docs/realms.md) — segregated instances via login / `?realm=` (specified)
-- [PRD](./docs/prd.md)
-- [Status](./docs/STATUS.md) · [Master plan](./docs/MASTER_PLAN.md)
-- [Automated overseer](./docs/OVERSEER.md) (Grok Build continuous development)
-- [Azure deploy](./.github/DEPLOY.md)
-
-### Keep developing with Grok (overseer)
-
-```powershell
-# Interactive goal mode
-grok
-# then: /goal … (see docs/OVERSEER.md)
-
-# One headless cycle / continuous loop
-.\scripts\overseer\run-cycle.ps1
-.\scripts\overseer\overseer-loop.ps1 -Yolo -MaxCycles 5
-```
-
-## Inspiration
-
-[`inspiration/`](./inspiration/)
+[Project status](docs/STATUS.md) · [Roadmap](docs/MASTER_PLAN.md) · [Game design](docs/game-design.md) · [Architecture](docs/architecture.md) · [Realms](docs/realms.md) · [Model studio](scripts/art/README.md) · [Azure deployment](.github/DEPLOY.md)
