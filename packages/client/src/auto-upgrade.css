@@ -12,9 +12,9 @@
   touch-action: manipulation;
 }
 .auto-upgrade[aria-checked="true"] {
-  --switch-ink: #a0edbc;
-  --switch-edge: #508566;
-  --switch-bg: #172d22;
+  --switch-ink: #ffdb86;
+  --switch-edge: #bc833d;
+  --switch-bg: #392717;
 }
 .auto-upgrade:hover { border-color: var(--switch-ink); }
 .auto-upgrade:focus-visible { outline: 2px solid #ffce7b; outline-offset: -2px; }

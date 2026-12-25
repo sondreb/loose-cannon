@@ -1,7 +1,14 @@
 # Implementation Status
 
-Last updated: 2026-12-25 (crew controls and movement)
+Last updated: 2026-12-25 (city art and HUD)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## City art and HUD (2026-12-25)
+
+- Skidrow now extends beyond the map with layered towers, a raised railway and a lit iron railing. Streetlights cast warmer pools and longer wet reflections. Rooftops have service pipes, marked access paths and grates. A soft vignette replaces the two hard bands at the top and bottom of the screen.
+- The Rusty Nail has pendant lamps, a brass rail, a banquette and a jukebox. Shops, clinics and Iron Temple have projected fixtures, textured floors and shaded edges. The HUD, map, dialogue, crew inspection and hiring panels use charcoal, ivory, oxblood and amber. The approved title image, crew identities and server rules are unchanged.
+- Phones have distinct Use and Attack icons, touch directions and a compact coach. The presentation test checks 320×568, 667×375 and 844×390 in addition to the 390×844 touch and 1440×900 desktop runs.
+- The production build, 96 tests, audio lifecycle, model asset validation and WebSocket smoke passed. Desktop and emulated mobile checks passed for presentation, Titty Twister, REX, character customization and saved UI preferences. The first smoke crew died on Temple Sweat. A fresh run cleared the job and remaining checks without changes. Next check physical phones for safe areas and sustained rendering performance.
 
 ## Crew controls and movement (2026-12-25)
 

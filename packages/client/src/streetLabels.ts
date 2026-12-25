@@ -65,10 +65,15 @@ export class StreetLabels {
       }
     }
     // Layer the plates above every leader line, including those of rear units.
-    for (const {name,mine,hover,gear} of this.tags) {
-      if (name.visible && (mine || hover)) {
-        g.roundRect(name.x-4,name.y-1,name.width+8,name.height+2,4)
-          .fill({color:0x080c16,alpha:hover ? .89 : .69});
+    for (const {name,role,mine,hover,gear} of this.tags) {
+      if (name.visible && (mine || hover || role?.visible)) {
+        const width = Math.max(name.width,role?.width ?? 0)+8;
+        const left = name.x+(name.width-width)/2, top = role?.y ?? name.y;
+        g.roundRect(left,top-1,width,name.y+name.height-top+2,2)
+          .fill({color:0x151114,alpha:hover ? .94 : .78});
+        if (mine || hover) {
+          g.roundRect(left,top-1,2,name.height+2,1).fill(hover ? 0xffeed0 : 0xffbd38);
+        }
       }
       // Equipment is secondary to every name, role and health bar.
       if (!gear) continue;
