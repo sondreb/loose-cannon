@@ -195,28 +195,25 @@ Still **authoritative**: combat math and cash live here. “Simple” ≠ “tru
 
 ### 3.7 Protocol for local dev
 
-**Start with JSON text frames** over WebSocket for debuggability (browser devtools, `wscat`). Switch to MessagePack when payload size or CPU matters.
+WebSocket messages are JSON. The browser sends `protocolVersion: 1` and `deltas: true` in `auth`. Older clients can still request full snapshots by omitting the flag. Large messages use negotiated per-message compression.
 
-```
-Client → Server: { "type": "intent.move", "unitIds": ["u1"], "x": 12, "y": 4, "t": 1203 }
-Server → Client: { "type": "snapshot", "tick": 1204, "entities": [ ... ] }
-Server → Client: { "type": "event.hit", "targetId": "e3", "damage": 20, "dead": false }
-```
-
-Keep a **version field** (`protocolVersion: 1`) even locally so the client can show “restart server / hard refresh.”
+- **Baseline.** A `snapshot` starts the stream and replaces it on a layer or map revision change. Delta clients cache terrain across door crossings. Every `snapshot.delta` names the last tick actually sent to this socket. WebSocket ordering makes that tick a reliable baseline. A congested socket skips frames before encoding, so its baseline remains valid.
+- **State.** `applySnapshotDelta` merges changed top-level fields, clears removed fields and consumes terrain and combat effects only once. A changed actor record replaces its slot. Motion alone uses an index, absolute X and Y in thousandths of a tile, and facing. Absolute positions avoid accumulated rounding error. Public records are built once per occupied layer per tick. Cash, equipment, chat history, individual story state and reveal stages stay viewer-specific.
+- **Movement.** The browser tags an order with `seq` and reuses that number for steering refreshes. The server echoes the number and the simulation tick before the first step. The browser predicts the leader, follows server route turns, and buffers other actors by up to five ticks. Directional input expires after 600 ms without refresh on sequenced clients. Destination orders persist. The server decides collisions, travel speed, combat and interaction range.
+- **Checks.** Run `npm run test:movement` for deterministic timing and snapshot comparisons. With a local server and Vite running, `npm run test:presentation -- --lag` delays both sides of the game socket by 100 ms with periodic extra 65 ms stalls. `npm run test:load -- 48 8` runs 48 moving WebSocket clients in a fresh loopback realm for eight measured seconds after warmup. It reports actual downstream WebSocket bytes, simulation rate and delivery gaps. Use `WS_URL` for a different loopback port.
 
 ### 3.8 Dev identity (no real auth stack)
 
 | Feature | Mode A behavior |
 |---------|-----------------|
 | Login | Pick name → server creates character + session token |
-| Reconnect | Same token reconnects if server still running; else new character |
+| Reconnect | Disconnect removes the crew. Rejoining starts a fresh character. |
 | Multiplayer local | Open second browser profile / incognito → second name |
 | Ban / OAuth / 2FA | Deferred to Mode B |
 
 ### 3.9 Simulation (same as production intent, simpler hosting)
 
-Fixed tick (e.g. **20 Hz**) per active `instanceRoom`:
+Each populated Mode A realm advances at **30 Hz**.
 
 ```
 onTick(dt):

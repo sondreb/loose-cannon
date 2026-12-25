@@ -1,3 +1,4 @@
+import { installSnapshotReader } from "./snapshots.mjs";
 /** Play in an isolated realm using only the keyboard and visible touch controls. */
 import { chromium } from "playwright";
 import { existsSync, mkdirSync } from "node:fs";
@@ -19,12 +20,13 @@ page.on("response",r=>{ if(r.status()>=400)errors.push(r.url()); });
 const click=sel=>mobile?page.locator(sel).tap():page.locator(sel).click();
 const shot=id=>page.screenshot({path:"playtest-out/raid-"+(mobile?"phone-":"")+id+".png"});
 try {
+  await installSnapshotReader(page);
   await page.addInitScript(()=>{
     localStorage.setItem("lc_onboard_v1","1");
     const send=WebSocket.prototype.send;
     WebSocket.prototype.send=function(data){
       if(typeof data==="string"&&JSON.parse(data).type==="auth") this.addEventListener("message",e=>{
-        const m=JSON.parse(e.data);
+        const m=window.readGameMessage(e);
         if(m.type==="snapshot"){
           window.frame=m.data;
           const f=m.data.mission?.flash;

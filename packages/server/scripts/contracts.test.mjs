@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { GameWorld } from "../src/game.ts";
-import { CLUB_STATIONS, DANCERS, TWISTER, REGULARS, MAX_ACTIVE_GOONS, FLASH, TICK_HZ, listMissionOffers, TRAFFIC, trafficX } from "@loose-cannon/shared";
+import { CLUB_STATIONS, DANCERS, TWISTER, REGULARS, MAX_ACTIVE_GOONS, FLASH, TICK_HZ, MISSIONS, listMissionOffers, TRAFFIC, trafficX } from "@loose-cannon/shared";
 
 function player(world = new GameWorld("contract-test"), name = "Contract Boss") {
   const messages = [];
@@ -228,6 +228,7 @@ test("mission hints track the live outdoor boss and actual prop", () => {
 
 test("server awards clean, quick payday and ignores forged client rewards", () => {
   const p = player();
+  assert.ok(listMissionOffers().every(offer => !("ending" in offer)));
   accept(p, "smash_stash");
   p.world.tick += 30 * TICK_HZ;
   const startCash = p.posse.cash;
@@ -239,6 +240,8 @@ test("server awards clean, quick payday and ignores forged client rewards", () =
   assert.equal(result.baseCash, 280);
   assert.equal(result.bonusCash, 112);
   assert.equal(result.totalCash, 392);
+  const payday = p.messages.find(m => m.type === "notify" && m.outcome === "complete");
+  assert.ok(payday.body.includes(MISSIONS.smash_stash.ending));
   assert.equal(p.posse.rep, 2);
   assert.equal(p.posse.crateMarks, 1, "contract crates also feed the Pallet Pete fence loop");
   assert.ok(p.posse.cash >= startCash + 392 && p.posse.cash <= startCash + 431, "payday plus real crate loose change");
@@ -1000,6 +1003,13 @@ test("Twister stage keeps guests below the five artists and tips are personal", 
     assert.equal(p.world.canWalk(boss.x,boss.y,"club_neon"),true);
     p.send({type:"intent.interact",targetUnitId});
     assert.equal(p.posse.dialogue.dancerKey,artist.key);
+    assert.ok(p.posse.dialogue.text.includes(artist.intro));
+    if (artist.key === "a") {
+      choice("bye");
+      p.posse.completedMissions.push("viper_nest");
+      p.send({type:"intent.interact",targetUnitId});
+      assert.ok(!p.posse.dialogue.text.includes(artist.intro));
+    }
     const before=p.posse.cash;
     choice("story_dancer");
     assert.ok(p.posse.dialogue.text.includes(artist.story));

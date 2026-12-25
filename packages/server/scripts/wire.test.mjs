@@ -1,7 +1,7 @@
 /** The Dead Line exercises real server intents and the same map used by the client. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { TICK_HZ, wireStops } from "@loose-cannon/shared";
+import { TICK_HZ, WIRE_REWARDS, wireStops } from "@loose-cannon/shared";
 import { GameWorld } from "../src/game.ts";
 
 function player(world = new GameWorld("wire-test"), name = "Receiver") {
@@ -51,10 +51,13 @@ test("walk the safe branch from spawn with map orders, ask both questions and fr
     p.visit(id, true);
     const dialogue = p.snapshot().dialogue;
     assert.equal(dialogue?.npcId, id);
-    if (id !== "wire_mail") {
-      p.choose("wire_ask");
-      assert.equal(p.snapshot().you.wire, stage);
-      assert.notEqual(p.snapshot().dialogue.text, dialogue.text);
+    p.choose("wire_ask");
+    assert.equal(p.snapshot().you.wire, stage);
+    const answer = p.snapshot().dialogue;
+    assert.notEqual(answer.text, dialogue.text);
+    assert.ok(!answer.choices.some(c => c.id === "wire_ask"));
+    if (id === "wire_motel") {
+      for (const { cash } of Object.values(WIRE_REWARDS)) assert.ok(answer.text.includes("$" + cash));
     }
     p.choose(id);
     assert.equal(p.snapshot().dialogue, null);
@@ -77,6 +80,9 @@ test("sell out June once, even with repeated packets or a visit to the other dro
   assert.equal(p.snapshot().you.wire, "drop");
   p.choose("bye");
   p.visit("wire_pier");
+  p.choose("wire_ask");
+  assert.equal(p.snapshot().you.wire, "drop");
+  assert.ok(!p.snapshot().dialogue.choices.some(c => c.id === "wire_ask"));
   p.choose("wire_pier");
   p.choose("wire_pier");
   for (const id of ["wire_mail", "wire_start", "wire_pier"]) {

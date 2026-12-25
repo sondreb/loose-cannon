@@ -29,6 +29,8 @@
     "test:contracts": "npm run test:contracts -w @loose-cannon/server",
     "test:radio": "node --import tsx --test scripts/playtest/radio.test.mjs",
     "test:presentation": "node scripts/playtest/presentation.mjs",
+    "test:movement": "node --import tsx --test scripts/playtest/movement.test.mjs packages/server/scripts/snapshots.test.mjs",
+    "test:load": "node --import tsx packages/server/scripts/network-load.mjs",
     "test:rex": "node scripts/playtest/rex.mjs",
     "test:orders": "node scripts/playtest/orders.mjs",
     "test:raids": "node scripts/playtest/raids.mjs",

@@ -4,12 +4,23 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { fedora, gaiter, jacket } from "../../packages/client/src/crewCuts.ts";
 import { StreetLabels } from "../../packages/client/src/streetLabels.ts";
-import { barRegulars, crewOutline } from "../../packages/client/src/streetCrew.ts";
+import { barRegulars, crewHeight, crewOutline } from "../../packages/client/src/streetCrew.ts";
 
 test("Rusty Nail regulars have four distinct profiles and an even cast", () => {
   assert.equal(barRegulars.filter(id => id.startsWith("goon-f-")).length, 2);
   assert.equal(barRegulars.filter(id => id.startsWith("goon-m-")).length, 2);
   assert.equal(new Set(barRegulars.map(id => crewOutline(id,0).join(","))).size, 4);
+});
+
+test("the street cast retains the same stature at different display scales", async () => {
+  const cast = JSON.parse(await readFile(new URL("../../packages/client/public/art/sprites/models/cast.json", import.meta.url)));
+  for (const id of Object.keys(cast)) {
+    const street = crewHeight(id,94), indoor = crewHeight(id,84);
+    assert.ok(street >= 85 && street < 104, id);
+    assert.ok(Math.abs(street / indoor - 94 / 84) < .00001, id);
+  }
+  assert.ok(crewHeight("goon-m-08",94) > crewHeight("goon-m-03",94) + 12);
+  assert.ok(crewHeight("goon-f-11",94) > crewHeight("goon-f-02",94) + 10);
 });
 
 test("street silhouettes clear the name tag and keep boots planted with armour and custom builds", async () => {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { GameWorld } from "../src/game.ts";
 import { randomRecruitProfile } from "../src/names.ts";
+import { STREET_CONTACTS } from "../src/street.ts";
 import { WEAPONS, ARMORS, RECRUITS, SAFE_Y_MAX, TICK_HZ, TRADES, crewPortrait, crewRank } from "@loose-cannon/shared";
 
 test("random street profiles split evenly without enforcing a posse quota", () => {
@@ -428,6 +429,7 @@ test("one portrait follows a hand across observers, changed armor, recruitment a
 
 test("Quiet Quentin and every street recruit keep their greeting portrait when a crewmate has the same face", () => {
   const streets = new GameWorld().map.npcSpawns.filter(n => n.role === "thug");
+  const tips = new Set();
   assert.ok(streets.some(n => n.name === "Quiet Quentin"));
   for (const {id, name} of streets) {
     const { world, p, boss, hand, send, snapshot } = fixture();
@@ -439,12 +441,23 @@ test("Quiet Quentin and every street recruit keep their greeting portrait when a
     hand.portrait = face;
     send({type:"intent.interact", targetUnitId:id});
     const greeting = snapshot();
+    const contact = STREET_CONTACTS[id];
+    assert.equal(npc.gender, contact.gender);
+    assert.ok(greeting.dialogue.text.includes(contact.intro), name);
     assert.equal(greeting.dialogue?.npcId, id);
     assert.ok(greeting.dialogue.choices.some(c => c.id === "hire_street"));
+    send({type:"dialogue.choice", choiceId:"street_tip"});
+    assert.equal(p.cash, greeting.you.cash - 25);
+    assert.equal(p.rep, greeting.you.rep + 1);
+    assert.ok(p.dialogue.text.includes(contact.tip), name);
+    tips.add(p.dialogue.text);
+    send({type:"dialogue.choice", choiceId:"bye"});
+    send({type:"intent.interact", targetUnitId:id});
     send({type:"dialogue.choice", choiceId:"hire_street"});
     const joined = snapshot();
     assert.equal(joined.dialogue?.npcId, id);
     assert.equal(joined.dialogue.npcName, name);
+    assert.ok(joined.dialogue.text.includes(contact.joined), name);
     assert.deepEqual(joined.dialogue.choices.map(c => c.id), ["bye"]);
     assert.ok(p.memberIds.includes(id));
     assert.equal(joined.units.find(u => u.id === id).portrait, face, name);
@@ -455,6 +468,7 @@ test("Quiet Quentin and every street recruit keep their greeting portrait when a
     world.killUnit(npc, null);
     assert.equal(p.memorials[0].portrait, face, name);
   }
+  assert.equal(tips.size, streets.length);
 });
 
 test("each named recruit signs once with her own portrait, stats, initial gear and trade", () => {

@@ -282,6 +282,47 @@ function player() {
   return { world, posse, boss, send };
 }
 
+test("movement acknowledgements retain the first tick and stale steering expires without cancelling walks", () => {
+  const { world, boss, send } = player();
+  const session = [...world.sessions.values()][0];
+  const steer = { type: "intent.dir", dx: 1, dy: 0, seq: 42 };
+  const start = world.tick;
+  for (let i = 0; i < TICK_HZ; i++) {
+    if (i % 2 === 0) send(steer);
+    world.step(1 / TICK_HZ);
+  }
+  assert.deepEqual(world.buildSnapshot(session).you.moveAck, { seq: 42, tick: start, steering: true });
+  for (let i = 0; i < TICK_HZ; i++) world.step(1 / TICK_HZ);
+  assert.equal(boss.moveMode, "idle");
+  assert.equal(world.buildSnapshot(session).you.moveAck.steering, false);
+  send({ type: "intent.move", x: 125, y: 16, seq: 43 });
+  for (let i = 0; i < TICK_HZ; i++) world.step(1 / TICK_HZ);
+  assert.equal(boss.moveMode, "target");
+  assert.equal(world.buildSnapshot(session).you.moveAck.seq, 43);
+  send({ type: "intent.dir", dx: 0, dy: 0, seq: 44 });
+  assert.equal(boss.moveMode, "idle");
+  assert.equal(world.buildSnapshot(session).you.moveAck.seq, 44);
+});
+
+test("congestion skips snapshots without consuming terrain or blocking a second player", () => {
+  const { world, send } = player();
+  const session = [...world.sessions.values()][0];
+  const messages = [], other = [];
+  session.conn.ws = { bufferedAmount: 65536 };
+  session.conn.send = m => messages.push(m);
+  world.join("Observer", { characterId: null, send: m => other.push(m) });
+  send({ type: "intent.dir", dx: 1, dy: 0, seq: 1 });
+  world.step(1 / TICK_HZ);
+  assert.equal(messages.some(m => m.type === "snapshot"), false);
+  assert.equal(other.find(m => m.type === "snapshot").data.you.moveAck, undefined);
+  session.conn.ws.bufferedAmount = 0;
+  world.step(1 / TICK_HZ);
+  const snap = messages.find(m => m.type === "snapshot").data;
+  assert.ok(snap.floors.length && snap.blocked.length);
+  assert.equal(snap.tick, world.tick);
+  assert.equal(snap.you.moveAck.seq, 1);
+});
+
 test("the server boosts safe street travel but keeps PvP and interior movement at combat speed", () => {
   const { world, boss, send } = player();
   const speed = boss.stats.speed;

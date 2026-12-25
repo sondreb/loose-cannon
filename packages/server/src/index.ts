@@ -10,6 +10,7 @@ import {
 import { WebSocketServer } from "ws";
 import { GameWorld } from "./game.js";
 import { createConn } from "./net.js";
+import { SnapshotStream } from "./snapshotStream.js";
 import { FixedStepClock } from "./fixedStepClock.js";
 
 const PORT = Number(process.env.PORT ?? 3001);
@@ -73,10 +74,27 @@ const httpServer = createServer((req, res) => {
   res.end("Loose Cannon game server. Connect via WebSocket.\n");
 });
 
-const wss = new WebSocketServer({ server: httpServer });
+// Compress large baselines and busy frames. Most movement deltas are small
+// enough to send without scheduling a compression job.
+const wss = new WebSocketServer({
+  server: httpServer,
+  maxPayload: 64 * 1024, // incoming intents, never maps or assets
+  perMessageDeflate: {
+    serverNoContextTakeover: true,
+    clientNoContextTakeover: true,
+    zlibDeflateOptions: { level: 1 },
+    threshold: 1024,
+  },
+});
 
 wss.on("connection", (ws) => {
   const conn = createConn(ws);
+  // A broken or malformed stream affects this player only. The close handler
+  // below still removes their crew and releases an empty realm.
+  ws.on("error", error => {
+    console.warn("[ws] connection error", error.message);
+    ws.terminate();
+  });
   // Character IDs are only unique within one GameWorld. Bind the authenticated
   // world to this socket rather than indexing a global map by character ID.
   let sessionWorld: GameWorld | undefined;
@@ -109,6 +127,7 @@ wss.on("connection", (ws) => {
         return;
       }
       const world = getOrCreateRealm(norm.realmId);
+      if (msg.deltas === true) conn.stream = new SnapshotStream();
       const result = world.join(msg.name, conn);
       if (!result.ok) {
         conn.send({ type: "auth.fail", reason: result.reason });

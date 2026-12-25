@@ -441,13 +441,10 @@ function stopJoyMove(): void {
   joyWorldDx = 0;
   joyWorldDy = 0;
   resetJoyKnob();
-  view?.clearLocalPrediction();
+  sendSteer(0, 0);
   if (keyMoving) {
     keyMoving = false;
-    socket?.send({ type: "intent.dir", dx: 0, dy: 0 });
     socket?.send({ type: "intent.stop" });
-  } else {
-    socket?.send({ type: "intent.dir", dx: 0, dy: 0 });
   }
 }
 
@@ -475,6 +472,7 @@ function bindMobileJoystick(): void {
     if (len < 10) {
       joyWorldDx = 0;
       joyWorldDy = 0;
+      clearSteer();
       return;
     }
 
@@ -485,8 +483,8 @@ function bindMobileJoystick(): void {
     joyWorldDx = w.dx;
     joyWorldDy = w.dy;
     pendingInteract = null;
-    // Immediate first packet so response feels snappy (loop keeps it alive)
-    applySteerVector(w.dx, w.dy, true);
+    // The first press is immediate. Coalesce high-rate touch samples between ticks.
+    applySteerVector(w.dx, w.dy, performance.now() - lastKeyMoveSent >= 1000 / TICK_HZ);
   };
 
   const onDown = (e: PointerEvent) => {
@@ -731,11 +729,10 @@ function handlePrimaryPointer(clientX: number, clientY: number, asAttack: boolea
   keys.up = keys.down = keys.left = keys.right = false;
   if (keyMoving) {
     keyMoving = false;
-    socket.send({ type: "intent.dir", dx: 0, dy: 0 });
+    sendSteer(0, 0);
   }
   const w = view.screenToWorld(clientX, clientY);
-  view.predictClickMove(w.x, w.y);
-  socket.send({ type: "intent.move", x: w.x, y: w.y });
+  sendWalk(w.x, w.y);
 }
 
 const EVENT_LINE_FADE_MS = 12000;
@@ -2074,7 +2071,7 @@ function renderDistrictMap(): void {
     pendingInteract = null;
     keys.up = keys.down = keys.left = keys.right = false;
     clearSteer();
-    socket.send({ type: "map.ping", x, y });
+    socket.send({ type: "map.ping", x, y, seq: view.predictClickMove(x, y) });
     sfx.play("route");
     closeDistrictMap();
   });
@@ -2702,7 +2699,7 @@ function onSnapshot(s: WorldSnapshot): void {
       if (Math.hypot(u.x-pendingInteract.x,u.y-pendingInteract.y)>.9) {
         pendingInteract.x=u.x;
         pendingInteract.y=u.y;
-        socket.send({type:"intent.move",x:u.x,y:u.y});
+        sendWalk(u.x, u.y, false);
       }
     }
     const d = interactionDistance(pendingInteract.x, pendingInteract.y);
@@ -2771,8 +2768,7 @@ function fireInteract(targetUnitId?: string, exit = false, propId?: string, park
   keys.up = keys.down = keys.left = keys.right = false;
   keyMoving = false;
   pendingInteract = null;
-  view?.clearLocalPrediction();
-  socket.send({ type: "intent.dir", dx: 0, dy: 0 });
+  sendSteer(0, 0);
   socket.send({ type: "intent.stop" });
   if (park) {
     socket.send({ type: "intent.park" });
@@ -2801,7 +2797,7 @@ function clickInteractAt(x: number, y: number, targetUnitId?: string, exit = fal
   keys.up = keys.down = keys.left = keys.right = false;
   if (keyMoving) {
     keyMoving = false;
-    socket.send({ type: "intent.dir", dx: 0, dy: 0 });
+    sendSteer(0, 0);
   }
   const d = interactionDistance(x, y);
   // Server NPC talk range is INTERACT_RANGE+0.55 — fire only when safely inside it
@@ -2816,8 +2812,7 @@ function clickInteractAt(x: number, y: number, targetUnitId?: string, exit = fal
     x = Math.max(x,TWISTER.x+3.5);
     y = Math.max(y,TWISTER.y+3.5);
   }
-  view.predictClickMove(x, y, !exit);
-  socket.send({ type: "intent.move", x, y });
+  sendWalk(x, y, !exit);
 }
 
 /** Screen WASD/arrows → world-space free movement vector (isometric camera). */
@@ -2850,28 +2845,36 @@ function canKeyboardMove(): boolean {
   return true;
 }
 
-/** Shared free-move: local prediction every frame + throttled intent.dir resend. */
+function sendSteer(dx: number, dy: number): void {
+  if (!socket?.connected) {
+    view?.clearLocalPrediction();
+    return;
+  }
+  socket.send({ type: "intent.dir", dx, dy, seq: view.setLocalPrediction(dx, dy) });
+}
+
+function sendWalk(x: number, y: number, marker = true): void {
+  if (!socket?.connected) return;
+  socket.send({ type: "intent.move", x, y, seq: view.predictClickMove(x, y, marker) });
+}
+
+/** Share the same order number across keyboard and stick refreshes. */
 function applySteerVector(dx: number, dy: number, forceSend: boolean): void {
   if (!view || !canKeyboardMove()) return;
   pendingInteract = null;
-  view.setLocalPrediction(dx, dy);
   const now = performance.now();
   if (forceSend || !keyMoving || now - lastKeyMoveSent >= DIR_RESEND_MS) {
     lastKeyMoveSent = now;
     keyMoving = true;
-    socket.send({ type: "intent.dir", dx, dy });
+    sendSteer(dx, dy);
   }
 }
 
 function clearSteer(): void {
-  if (!keyMoving && joyWorldDx === 0 && joyWorldDy === 0) {
-    return;
-  }
-  view?.clearLocalPrediction();
   if (keyMoving) {
     keyMoving = false;
     lastKeyMoveSent = performance.now();
-    socket?.send({ type: "intent.dir", dx: 0, dy: 0 });
+    sendSteer(0, 0);
   }
 }
 
@@ -2887,8 +2890,7 @@ function applyKeyboardSteer(forceSend: boolean): void {
     if (!canKeyboardMove()) {
       // Dialogue/shop open — freeze but keep stick state so we resume on close
       if (keyMoving) {
-        view.clearLocalPrediction();
-        socket?.send({ type: "intent.dir", dx: 0, dy: 0 });
+        sendSteer(0, 0);
         keyMoving = false;
       }
       return;
@@ -2903,8 +2905,7 @@ function applyKeyboardSteer(forceSend: boolean): void {
 
   if (!canKeyboardMove()) {
     if (keyMoving) {
-      view.clearLocalPrediction();
-      socket?.send({ type: "intent.dir", dx: 0, dy: 0 });
+      sendSteer(0, 0);
       keyMoving = false;
     }
     return;
@@ -3504,8 +3505,7 @@ function bindInput(): void {
     if (joyActive) stopJoyMove();
     else if (keyMoving) {
       keyMoving = false;
-      view?.clearLocalPrediction();
-      socket?.send({ type: "intent.dir", dx: 0, dy: 0 });
+      sendSteer(0, 0);
     }
   });
 
@@ -3645,8 +3645,7 @@ function bindInput(): void {
     if (order === "exit" || order === "interact") {
       clickInteractAt(x, y, undefined, order === "exit");
     } else {
-      view.predictClickMove(x, y);
-      socket.send({ type: "intent.move", x, y });
+      sendWalk(x, y);
     }
   });
   missionAbandon.addEventListener("click", () => {

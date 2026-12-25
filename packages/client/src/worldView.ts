@@ -8,7 +8,6 @@ import {
   isSafeWorldPos,
   lightingLook,
   moveSpeedTilesPerSec,
-  crewTravelSpeed,
   QUAY_X,
   wireStops,
   SAFE_Y_MAX,
@@ -30,6 +29,7 @@ import {
 import { Application, Container, Graphics, Sprite, Text } from "pixi.js";
 import { yacht, DeckLights } from "./daydream";
 import { venueInterior } from "./venueInterior";
+import { LeaderMotion, MovementTrack, PlaybackClock } from "./movement";
 import { easeZoom } from "./zoom";
 import { CombatEffects } from "./combatEffects";
 import { RaidRoom } from "./raidRoom";
@@ -48,7 +48,7 @@ import { modelCrewSkin } from "./crewPortraits";
 import { StreetLighting, drawStreetLamp, isStreetLamp } from "./streetLighting";
 import { CityBackdrop } from "./skyline";
 import { StreetLabels } from "./streetLabels";
-import { crewOutline } from "./streetCrew";
+import { crewHeight, crewOutline } from "./streetCrew";
 import { parapet, isoDetailBox, buildingHeight, drawArchitecture, loadArchitecture } from "./architecture";
 import { asphaltColor, asphaltGrit, asphaltNoise, sidewalkColor } from "./asphalt.js";
 import { screenToWorld as isoScreenToWorld, worldToScreen } from "./iso.js";
@@ -155,19 +155,11 @@ function warFactor(y: number): number {
 interface UnitVisual {
   x: number;
   y: number;
-  tx: number;
-  ty: number;
   facing: number;
   phase: number;
   moving: boolean;
-  /** Local prediction active (WASD / click) */
   predicted: boolean;
-  /** "dir" = WASD, "click" = path to point */
-  predMode: "none" | "dir" | "click";
-  predDirX: number;
-  predDirY: number;
-  lastServerX: number;
-  lastServerY: number;
+  track: MovementTrack;
 }
 
 export type HoverTarget =
@@ -244,6 +236,9 @@ export class WorldView {
   private cachedFloors: WorldSnapshot["floors"] = [];
   private cachedBlocked: WorldSnapshot["blocked"] = [];
   private lastSnap: WorldSnapshot | null = null;
+  private motion = new LeaderMotion();
+  private playback = new PlaybackClock();
+  private leaderId?: string;
   private visuals = new Map<string, UnitVisual>();
   private labelPool = new Map<string, Text>();
   private moveMarker: { x: number; y: number; life: number } | null = null;
@@ -350,9 +345,7 @@ export class WorldView {
       const dt = Math.min(0.05, followDt);
       this.time += dt;
       this.frame++;
-      this.stepPrediction(dt);
-      this.interpolateLocals(followDt);
-      this.interpolateRemotes(followDt);
+      this.stepPrediction(followDt);
       this.updateCamera(followDt);
       if (this.lastSnap) this.refreshLighting(this.lastSnap);
       if (this.mapRedrawPending && this.lastSnap) {
@@ -489,82 +482,21 @@ export class WorldView {
     return this.hover;
   }
 
-  /**
-   * Instant local prediction for WASD — call every frame while keys held.
-   * World-space unit vector (same as intent.dir).
-   */
-  setLocalPrediction(dirX: number, dirY: number): void {
-    if (!this.lastSnap || !this.localPosseId) return;
-    const len = Math.hypot(dirX, dirY);
-    for (const u of this.lastSnap.units) {
-      if (u.posseId !== this.localPosseId || !u.alive) continue;
-      const v = this.visuals.get(u.id);
-      if (!v) continue;
-      if (len < 0.01) {
-        v.predicted = false;
-        v.predMode = "none";
-        v.predDirX = 0;
-        v.predDirY = 0;
-        v.moving = false;
-      } else {
-        v.predicted = true;
-        v.predMode = "dir";
-        v.predDirX = dirX / len;
-        v.predDirY = dirY / len;
-        v.moving = true;
-      }
-    }
+  setLocalPrediction(dirX: number, dirY: number): number {
     this.moveMarker = null;
+    const len = Math.hypot(dirX, dirY) || 1;
+    return this.motion.steer(dirX / len, dirY / len, performance.now() / 1000);
   }
 
-  /** Instant click-to-move prediction toward world point */
-  predictClickMove(wx: number, wy: number, marker = true): void {
-    if (!this.lastSnap || !this.localPosseId) return;
-    // Boss to center; bodyguards predict circle around him (matches server formation)
-    const mine = this.lastSnap.units.filter(
-      (u) => u.posseId === this.localPosseId && u.alive,
-    );
-    const boss =
-      mine.find((u) => u.isPlayerLeader || u.kind === "player") ?? mine[0];
-    const goons = mine.filter((u) => u !== boss);
-    const rad =
-      goons.length <= 1 ? 0.95 : goons.length === 2 ? 1.05 : goons.length === 3 ? 1.15 : 1.28;
-
-    if (boss) {
-      const v = this.visuals.get(boss.id);
-      if (v) {
-        v.tx = wx;
-        v.ty = wy;
-        v.predicted = true;
-        v.predMode = "click";
-        v.predDirX = 0;
-        v.predDirY = 0;
-        v.moving = true;
-      }
-    }
-    goons.forEach((u, i) => {
-      const v = this.visuals.get(u.id);
-      if (!v) return;
-      const ang = -Math.PI / 2 + (i / Math.max(1, goons.length)) * Math.PI * 2;
-      v.tx = wx + Math.cos(ang) * rad;
-      v.ty = wy + Math.sin(ang) * rad;
-      v.predicted = true;
-      v.predMode = "click";
-      v.predDirX = 0;
-      v.predDirY = 0;
-      v.moving = true;
-    });
-    this.moveMarker = marker ? { x: wx, y: wy, life: 2.5 } : null;
+  predictClickMove(x: number, y: number, marker = true): number {
+    this.moveMarker = marker ? { x, y, life: 2.5 } : null;
+    return this.motion.walk(x, y, performance.now() / 1000);
   }
 
   clearLocalPrediction(): void {
     this.moveMarker = null;
-    for (const v of this.visuals.values()) {
-      v.predicted = false;
-      v.predMode = "none";
-      v.predDirX = 0;
-      v.predDirY = 0;
-    }
+    this.motion.reset();
+    for (const v of this.visuals.values()) v.predicted = false;
   }
 
   /** Server-only shots and outcomes. Keep offscreen action from evicting local effects. */
@@ -593,7 +525,7 @@ export class WorldView {
   }
 
   applySnapshot(snap: WorldSnapshot): void {
-    syncBossLooks(snap);
+    syncBossLooks(snap, this.unitSprites);
     if (!this.lastSnap) {
       for (const u of snap.units) if (u.posseId === snap.you.posseId) warmActor(modelCrewSkin(u));
     }
@@ -617,105 +549,35 @@ export class WorldView {
 
     if (snap.fx?.length) this.applyCombatFx(snap.fx, previous ?? undefined);
 
-    if (layerChanged || restaged) {
-      // Drop all local prediction so we don't keep sliding
-      this.moveMarker = null;
-      for (const v of this.visuals.values()) {
-        v.predicted = false;
-        v.predMode = "none";
-        v.predDirX = 0;
-        v.predDirY = 0;
-        v.moving = false;
-      }
-    }
-
-    const me =
-      snap.units.find(
-        (u) => u.posseId === snap.you.posseId && (u.isPlayerLeader || u.kind === "player"),
-      ) ?? snap.units.find((u) => u.posseId === snap.you.posseId);
-    if (me) {
-      if (layerChanged) {
+    const me = snap.units.find(
+      u => u.posseId === this.localPosseId && (u.isPlayerLeader || u.kind === "player"),
+    );
+    const reset = layerChanged || restaged || this.leaderId !== me?.id;
+    this.leaderId = me?.id;
+    const now = performance.now() / 1000;
+    this.playback.receive(snap.tick, now, reset);
+    if (reset) {
+      this.clearLocalPrediction();
+      this.snapCamera = true;
+      if (me) {
         this.followX = me.x;
         this.followY = me.y;
-        this.snapCamera = true;
-      } else {
-        const v = this.visuals.get(me.id);
-        this.followX = v?.predicted ? v.x : me.x;
-        this.followY = v?.predicted ? v.y : me.y;
       }
     }
+    if (me) this.motion.snapshot(me, snap, now);
 
     const seen = new Set<string>();
     for (const u of snap.units) {
       seen.add(u.id);
       let v = this.visuals.get(u.id);
-      if (!v) {
+      if (!v || reset || !u.alive) {
         v = {
-          x: u.x,
-          y: u.y,
-          tx: u.x,
-          ty: u.y,
-          facing: u.facing,
-          phase: Math.random() * 6,
-          moving: false,
-          predicted: false,
-          predMode: "none",
-          predDirX: 0,
-          predDirY: 0,
-          lastServerX: u.x,
-          lastServerY: u.y,
+          x: u.x, y: u.y, facing: u.facing, phase: Math.random() * 6,
+          moving: false, predicted: false, track: new MovementTrack(),
         };
         this.visuals.set(u.id, v);
-      } else if (layerChanged || restaged) {
-        // Instant spawn at interior / exterior — no interpolate path
-        v.x = u.x;
-        v.y = u.y;
-        v.tx = u.x;
-        v.ty = u.y;
-        v.lastServerX = u.x;
-        v.lastServerY = u.y;
-        v.predicted = false;
-        v.predMode = "none";
-        v.predDirX = 0;
-        v.predDirY = 0;
-        v.moving = false;
-        v.facing = u.facing;
-      } else {
-        v.lastServerX = u.x;
-        v.lastServerY = u.y;
-        if (!v.predicted) {
-          // server targets for interpolation (locals + remotes)
-          v.tx = u.x;
-          v.ty = u.y;
-        } else if (v.predMode === "dir") {
-          // Free-move (WASD/joystick) must not visually outrun click-move.
-          // Keep prediction for smoothness but cap lead over server authority.
-          const err = Math.hypot(v.x - u.x, v.y - u.y);
-          if (err > 0.85) {
-            v.x = u.x;
-            v.y = u.y;
-          } else if (err > 0.12) {
-            v.x += (u.x - v.x) * 0.35;
-            v.y += (u.y - v.y) * 0.35;
-          }
-        } else if (v.predMode === "click") {
-          // Never pull backward toward a lagging server position —
-          // only blend if authority is ahead toward the click target.
-          const myDist = Math.hypot(v.tx - v.x, v.ty - v.y);
-          const srvDist = Math.hypot(v.tx - u.x, v.ty - u.y);
-          const err = Math.hypot(v.x - u.x, v.y - u.y);
-          if (err > 0.85 || u.route?.length) {
-            // A* turns take precedence over the initial straight-line response.
-            v.predicted = false;
-            v.predMode = "none";
-            v.tx = u.x;
-            v.ty = u.y;
-          } else if (srvDist + 0.12 < myDist) {
-            v.x += (u.x - v.x) * 0.28;
-            v.y += (u.y - v.y) * 0.28;
-          }
-        }
       }
+      if (u !== me) v.track.add(snap.tick, u);
     }
     for (const id of [...this.visuals.keys()]) {
       if (!seen.has(id)) {
@@ -760,143 +622,33 @@ export class WorldView {
   }
 
   private stepPrediction(dt: number): void {
-    if (!this.lastSnap || !this.localPosseId) return;
-    for (const u of this.lastSnap.units) {
-      if (u.posseId !== this.localPosseId || !u.alive) continue;
-      const v = this.visuals.get(u.id);
-      if (!v || !v.predicted) continue;
-      // Match server: Speed stat drives tiles/sec (runners feel snappier)
-      const speed = crewTravelSpeed(u.stats?.speed ?? 5, u.y, !!this.lastSnap.you.insideBuildingId,
-        this.tileType(Math.floor(u.x), Math.floor(u.y)) === "road", u.ride?.kind);
-
-      if (v.predMode === "dir" && (v.predDirX !== 0 || v.predDirY !== 0)) {
-        // Same tiles/sec as server free-move and click-to-move (no stick boost)
-        const startX = v.x, startY = v.y;
-        const nx = v.x + v.predDirX * speed * dt, ny = v.y + v.predDirY * speed * dt;
-        const clear = (x: number, y: number) => {
-          const t = this.tileType(Math.floor(x), Math.floor(y));
-          if (this.lastSnap?.you.insideBuildingId) return t && !["wall", "void"].includes(t);
-          return t && ["grass","road","sidewalk","parking","door"].includes(t);
-        };
-        if (clear(nx, v.y)) v.x = nx;
-        if (clear(v.x, ny)) v.y = ny;
-        v.facing = facingFromDelta(v.predDirX, v.predDirY);
-        const travel = Math.hypot(v.x - startX, v.y - startY);
-        v.moving = travel > .0001;
-        v.phase += strideAdvance(travel, dt, v.moving);
-      } else if (v.predMode === "click") {
-        const dx = v.tx - v.x;
-        const dy = v.ty - v.y;
-        const d = Math.hypot(dx, dy);
-        if (d > 0.05) {
-          const step = Math.min(d, speed * dt);
-          v.x += (dx / d) * step;
-          v.y += (dy / d) * step;
-          v.facing = facingFromDelta(dx, dy);
-          v.moving = true;
-          v.phase += strideAdvance(step, dt, true);
-        } else {
-          v.x = v.tx;
-          v.y = v.ty;
-          v.moving = false;
-          v.phase += strideAdvance(0, dt, false);
-          // Hold prediction until server arrives nearby, then hand off to interpolation
-          const err = Math.hypot(v.x - v.lastServerX, v.y - v.lastServerY);
-          if (err < 0.35) {
-            v.predicted = false;
-            v.predMode = "none";
-          }
-        }
-      }
-      // A stalled socket can still report OPEN. Bound both input modes to
-      // the same last confirmed position so switching modes cannot teleport.
-      const horizon = u.ride ? 1.45 : .7;
-      const lead = Math.hypot(v.x - v.lastServerX, v.y - v.lastServerY);
-      if (lead > horizon) {
-        const scale = horizon / lead;
-        v.x = v.lastServerX + (v.x - v.lastServerX) * scale;
-        v.y = v.lastServerY + (v.y - v.lastServerY) * scale;
-      }
-    }
-    const me = this.lastSnap.units.find(
-      (u) => u.posseId === this.localPosseId && (u.isPlayerLeader || u.kind === "player"),
-    );
-    if (me) {
-      const v = this.visuals.get(me.id);
-      if (v) {
-        this.followX = v.x;
-        this.followY = v.y;
-      }
-    }
-  }
-
-  /** Smooth local units when not actively predicting (prevents teleports). */
-  private interpolateLocals(dt: number): void {
-    if (!this.lastSnap || !this.localPosseId) return;
-    const k = 1 - Math.exp(-20 * dt);
-    for (const u of this.lastSnap.units) {
-      if (u.posseId !== this.localPosseId || !u.alive) continue;
-      const v = this.visuals.get(u.id);
-      if (!v || v.predicted) continue;
-      const dx = u.x - v.x;
-      const dy = u.y - v.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist > 0.001) {
-        // Never leave the camera multiple blocks behind after a long frame.
-        const catchUp = Math.max(k, 1 - 1.2 / dist);
-        v.x += dx * catchUp;
-        v.y += dy * catchUp;
-        v.moving = dist > 0.04;
-        if (dist > 0.03) {
-          v.facing = facingFromDelta(dx, dy);
-        } else {
-          // Idle: trust server (combat aim / last order facing)
-          v.facing = u.facing;
-        }
-        v.phase += strideAdvance(dist * catchUp, dt, v.moving);
-      } else {
-        v.moving = false;
-        v.facing = u.facing;
-        v.phase += strideAdvance(0, dt, false);
-      }
-    }
-    // Camera follows even when interpolating
-    const me = this.lastSnap.units.find(
-      (u) => u.posseId === this.localPosseId && (u.isPlayerLeader || u.kind === "player"),
-    );
-    if (me) {
-      const v = this.visuals.get(me.id);
-      if (v && !v.predicted) {
-        this.followX = v.x;
-        this.followY = v.y;
-      }
-    }
-  }
-
-  private interpolateRemotes(dt: number): void {
-    if (!this.lastSnap) return;
-    const k = 1 - Math.exp(-16 * dt);
-    for (const u of this.lastSnap.units) {
-      if (u.posseId === this.localPosseId) continue;
+    const snap = this.lastSnap;
+    if (!snap) return;
+    const now = performance.now() / 1000;
+    const renderTick = this.playback.step(dt);
+    for (const u of snap.units) {
       const v = this.visuals.get(u.id);
       if (!v) continue;
-      const dx = u.x - v.x;
-      const dy = u.y - v.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist > 0.001) {
-        v.x += dx * k;
-        v.y += dy * k;
-        v.moving = dist > 0.05;
-        if (dist > 0.03) {
-          v.facing = facingFromDelta(dx, dy);
-        } else {
-          v.facing = u.facing;
-        }
-        v.phase += strideAdvance(dist * k, dt, v.moving);
-      } else {
-        v.moving = false;
-        v.facing = u.facing;
-        v.phase += strideAdvance(0, dt, false);
+      const leader = u.id === this.leaderId;
+      const prediction = leader ? this.motion.frame(v, u, !!snap.you.insideBuildingId,
+        (x, y) => this.tileType(Math.floor(x), Math.floor(y)), now, dt) : null;
+      const target = prediction ?? (leader ? u : v.track.at(renderTick));
+      const dx = target.x - v.x, dy = target.y - v.y;
+      const distance = Math.hypot(dx, dy);
+      // Ease back onto authority on release, denials and server-driven orders.
+      const fraction = leader && !prediction && distance > .001
+        ? Math.max(1 - Math.exp(-18 * dt), 1 - 1.2 / distance) : 1;
+      v.predicted = !!prediction;
+      v.x += dx * fraction;
+      v.y += dy * fraction;
+      const travel = distance * fraction;
+      v.moving = travel > .001 && (fraction === 1 || distance > .04);
+      if (v.moving) v.facing = facingFromDelta(dx, dy);
+      else if (!prediction) v.facing = u.facing;
+      v.phase += strideAdvance(travel, dt, v.moving);
+      if (leader) {
+        this.followX = v.x;
+        this.followY = v.y;
       }
     }
   }
@@ -2640,16 +2392,19 @@ export class WorldView {
     }
 
     const used = new Set<string>();
-    const { sx: camSx, sy: camSy } = worldToScreen(this.followX, this.followY);
-    const cullR =
-      (Math.max(this.app.screen.width, this.app.screen.height) / this.zoom) * 0.8;
+    // Cull against the projected view, including the camera offset in rooms.
+    // Allow for labels and start warming cast sheets just before they appear.
+    const left = -this.root.x / this.zoom - 120;
+    const top = -this.root.y / this.zoom - 120;
+    const right = (this.app.screen.width - this.root.x) / this.zoom + 120;
+    const bottom = (this.app.screen.height - this.root.y) / this.zoom + 150;
 
     const sorted = snap.units
       .filter((u) => {
         const v = this.visuals.get(u.id) ?? u;
         const p = worldToScreen(v.x, v.y);
         if (u.posseId === snap.you.posseId) return true;
-        return Math.hypot(p.sx - camSx, p.sy - camSy) < cullR;
+        return p.sx >= left && p.sx <= right && p.sy >= top && p.sy <= bottom;
       })
       .sort((a, b) => {
         const va = this.visuals.get(a.id) ?? a;
@@ -2795,19 +2550,7 @@ export class WorldView {
   private drawUnit(g: Graphics, u: UnitPublic, snap: WorldSnapshot, used: Set<string>): void {
     if (!snap.you.insideBuildingId && u.posseId !== snap.you.posseId && this.storefronts.obscures(u.x, u.y)) return;
     const vis = this.visuals.get(u.id) ?? {
-      x: u.x,
-      y: u.y,
-      tx: u.x,
-      ty: u.y,
-      facing: u.facing,
-      phase: 0,
-      moving: false,
-      predicted: false,
-      predMode: "none" as const,
-      predDirX: 0,
-      predDirY: 0,
-      lastServerX: u.x,
-      lastServerY: u.y,
+      x: u.x, y: u.y, facing: u.facing, phase: 0, moving: false,
     };
     const posse = snap.posses.find((p) => p.id === u.posseId);
     const color = posse?.color ?? 0xaaaaaa;
@@ -2822,6 +2565,10 @@ export class WorldView {
     const isNpc = u.kind === "npc";
     const female = u.gender === "female";
     const isDancer = u.npcRole === "dancer" || !!u.dancerKey;
+    const skin = modelCrewSkin(u);
+    const street = !snap.you.insideBuildingId;
+    const height = crewHeight(u.look?.outfit ?? skin,
+      street || snap.shootout || this.crossing.layer.visible ? MODEL_UNIT_SPRITE_H : 84);
 
     // Directional walk cycle (screen flip + two-beat bob; keep feet planted)
     const speedNorm = moveSpeedTilesPerSec(u.stats?.speed ?? 5) / moveSpeedTilesPerSec(5);
@@ -2870,10 +2617,11 @@ export class WorldView {
           : posse?.hostile
             ? 0xff6060
             : 0xc0c0d0;
-      const profile = crewOutline(modelCrewSkin(u), bulk, u.look);
+      const profile = crewOutline(skin, bulk, u.look);
+      const scale = height / 78;
       for (let i = 0; i < profile.length; i += 2) {
-        profile[i] += sx;
-        profile[i+1] += baseSy;
+        profile[i] = sx + profile[i] * scale;
+        profile[i+1] = baseSy + 6 + (profile[i+1]-6) * scale;
       }
       g.poly(profile).fill({color:0x17141c,alpha:.77}).stroke({color:silCol,width:1.4,join:"round"});
       g.poly(profile).fill({color:silCol,alpha:mine || hover ? .75 : .28});
@@ -2899,10 +2647,10 @@ export class WorldView {
       lab.style.fill = hover ? 0xfff2d2 : selected ? 0xffcc33 : silCol;
       lab.scale.set(mine ? Math.min(1.35,Math.max(1,1/this.zoom)) : 1);
       lab.x = sx - lab.width / 2;
-      lab.y = baseSy - 40 - lab.height;
+      lab.y = baseSy - 42 * scale - lab.height;
       if (!snap.you.insideBuildingId) {
         this.streetLabels.add({id:u.id,name:lab,mine,hover:!!hover,
-          priority:hover ? 6 : selected ? 5 : mine ? 3 : marked || targeted ? 2 : 0},sx,baseSy-38,baseSy);
+          priority:hover ? 6 : selected ? 5 : mine ? 3 : marked || targeted ? 2 : 0},sx,lab.y+lab.height+2,baseSy);
       }
       used.add(u.id);
       return;
@@ -2975,7 +2723,7 @@ export class WorldView {
     const guest = u.npcRole==="regular" ? this.twister.guestPose(u.id,this.combat.reduced) : undefined;
     const poseFacing = guest?.facing ?? this.combat.aim(u.id) ?? vis.facing;
     const companion=u.npcRole==="companion";
-    const modelTex = isDancer || companion ? null : modelUnitTexture(modelCrewSkin(u), poseFacing, guest?.phase ?? vis.phase, guest?.dance ?? vis.moving,u.look);
+    const modelTex = isDancer || companion ? null : modelUnitTexture(skin, poseFacing, guest?.phase ?? vis.phase, guest?.dance ?? vis.moving,u.look);
     const aboard=snap.you.insideBuildingId===DAYDREAM.id;
     const performer=aboard && isDancer;
     const pulse=this.deck.beat;
@@ -3003,7 +2751,7 @@ export class WorldView {
       }
       if (spr.texture !== tex) spr.texture = tex;
       spr.anchor.set(0.5, modelTex ? MODEL_UNIT_ANCHOR_Y : 0.98);
-      const targetH = modelTex ? (snap.shootout || this.crossing.layer.visible ? 94 : MODEL_UNIT_SPRITE_H)
+      const targetH = modelTex ? height
         : companion ? 71 : performer ? 96 : dancing ? 93 : isDancer ? DANCER_SPRITE_H + (u.revealStage===2 ? 7 : 0) : UNIT_SPRITE_H;
       const scale = targetH / Math.max(1, tex.height);
       const sxMul = isDancer ? 1 : walk.scaleX;
@@ -3017,7 +2765,7 @@ export class WorldView {
       spr.visible = true;
       spr.zIndex = baseSy;
       // Team tint: posse color wash (keep readable) × day/district atmosphere
-      const lightTint = this.look.entityTint;
+      const lightTint = street && modelTex ? lerpColor(this.look.entityTint,0xfff9f4,.42) : this.look.entityTint;
       if (mine) spr.tint = snap.you.insideBuildingId ? lightTint : lerpColor(lightTint,0xfff2db,.58);
       else if (isDancer) spr.tint = 0xffffff;
       else if (isNpc) spr.tint = mulTint(0xfff0dd, lightTint);
@@ -3049,7 +2797,7 @@ export class WorldView {
         !snap.you.insideBuildingId && mine ? .42-.17*this.look.neon : 0);
       if (u.incapacitated) spr.tint = 0x99767b;
       // The baked model contains transparent headroom. Anchor the gauges to the figure.
-      bh = targetH * (modelTex ? .5 : dancing ? .84 : isDancer ? .92 : .85);
+      bh = targetH * (modelTex ? .56 : dancing ? .84 : isDancer ? .92 : .85);
       used.add(u.id);
     } else {
       // Hide any stale sprite
@@ -3163,7 +2911,9 @@ export class WorldView {
       if (attachment.texture !== held) attachment.texture = held;
       attachment.position.copyFrom(body.position);
       attachment.anchor.copyFrom(body.anchor);
-      attachment.scale.copyFrom(body.scale);
+      // Match projected size, as the reusable weapon sheets are lower resolution.
+      attachment.scale.set(body.scale.x * body.texture.width / held.width,
+        body.scale.y * body.texture.height / held.height);
       attachment.tint = body.tint;
       attachment.rotation = body.rotation;
       attachment.zIndex = body.zIndex + .001;
@@ -3215,7 +2965,6 @@ export class WorldView {
       lab.style.fill = u.incapacitated ? 0xff6f5d : hover ? 0xfff1c9 : marked ? 0xffcf49
         : mine ? 0xffe080 : isDancer ? 0xffefcf : u.npcRole==="civilian" ? 0xc0d3ba : isNpc ? 0xf8dbc0
         : snap.shootout || targeted || posse?.hostile || threat>=3 ? 0xffa0a0 : 0xe8e8e8;
-      const street = !snap.you.insideBuildingId;
       lab.scale.set(street && (mine || hover) ? Math.max(1,Math.min(1.35,1/this.zoom)) :
         (snap.you.clubTrack || snap.shootout || snap.mission?.instanced) ? Math.max(1,Math.min(snap.you.clubTrack ? 1.64 : 1.25,1/this.zoom)) : 1);
       lab.x = sx - lab.width / 2;

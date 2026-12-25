@@ -1,3 +1,4 @@
+import { installSnapshotReader } from "./snapshots.mjs";
 /** Join a fresh realm, approach a parked cab, tap its roof, drive and dismount. */
 import { chromium } from "playwright";
 import { TRAFFIC, trafficX } from "@loose-cannon/shared";
@@ -17,6 +18,7 @@ try {
     page.on("pageerror", e => errors.push(e.message));
     const shot = name => page.screenshot({path:`playtest-out/ride-${tag}-${name}.png`});
     try {
+      await installSnapshotReader(page);
       await page.addInitScript(() => {
         localStorage.setItem("lc_onboard_v1","1");
         localStorage.setItem("lc_audio_v1", JSON.stringify({music:false,sfx:false,voice:false}));
@@ -25,7 +27,7 @@ try {
           if (typeof data === "string" && data.includes('"auth"')) {
             window.walk = (x,y) => this.send(JSON.stringify({type:"intent.move",x,y}));
             this.addEventListener("message", e => {
-              const msg = JSON.parse(e.data);
+              const msg = window.readGameMessage(e);
               if (msg.type !== "snapshot") return;
               const s = msg.data;
               window.driver = s.units.find(u => u.posseId === s.you.posseId && u.isPlayerLeader);

@@ -1,4 +1,5 @@
 import {
+  applySnapshotDelta,
   PROTOCOL_VERSION,
   type ClientMessage,
   type ServerMessage,
@@ -26,12 +27,14 @@ export class GameSocket {
 
   connect(name: string, realm?: string): void {
     const url = resolveWsUrl();
+    let previous: WorldSnapshot | undefined;
     this.ws = new WebSocket(url);
     this.ws.addEventListener("open", () => {
       const payload: ClientMessage = {
         type: "auth",
         name,
         protocolVersion: PROTOCOL_VERSION,
+        deltas: true,
       };
       const r = realm?.trim();
       if (r) payload.realm = r;
@@ -52,7 +55,18 @@ export class GameSocket {
           this.handlers.onAuthFail(msg.reason);
           break;
         case "snapshot":
-          this.handlers.onSnapshot(msg.data);
+          previous = msg.data;
+          this.handlers.onSnapshot(previous);
+          break;
+        case "snapshot.delta":
+          // WebSocket preserves order. A mismatch means the stream can no
+          // longer be decoded safely, not a frame to apply against stale units.
+          if (previous?.tick !== msg.data.base) {
+            this.ws?.close(4000, "Missing world snapshot");
+            break;
+          }
+          previous = applySnapshotDelta(previous, msg.data);
+          this.handlers.onSnapshot(previous);
           break;
         case "event":
           this.handlers.onEvent(msg.text);

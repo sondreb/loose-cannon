@@ -67,6 +67,8 @@ export interface MissionDef {
   title: string;
   /** Cannon Fodder–style cheerful understatement */
   blurb: string;
+  /** A short payoff for the completion toast. Kept off the job board. */
+  ending: string;
   difficulty: 1 | 2 | 3;
   rewardCash: number;
   rewardRep: number;
@@ -99,7 +101,8 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     id: "smash_stash",
     title: "Smash & Grab",
     blurb:
-      "There's a crate downtown labeled 'Definitely not guns.' Crack it open. If it is guns, well — farming is evolving.",
+      "Crack the downtown crate marked ‘Definitely not guns.’ Customs waved it through as a marital aid. My husband signed for it.",
+    ending: "The warranty covers premature discharge.",
     difficulty: 1,
     rewardCash: 280,
     rewardRep: 2,
@@ -120,6 +123,7 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     title: "The Widows' Cut",
     blurb:
       "The Doyle boys strip hearses. Then they bill the widows. Drop them for Rita and walk, or punch the hearse plate into their safe. Opening it calls security. A wrong digit brings an extra bastard.",
+    ending: "The widows got their garage back. Rita gets to break the news about the safe.",
     difficulty: 2,
     rewardCash: 400,
     rewardRep: 4,
@@ -139,6 +143,7 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     id: "neon_crossfire",
     title: "Neon Crossfire",
     blurb: "Midnight at the pawn shop. Three loan sharks have Rita’s cab pinned down. Clear the intersection and get out before the meter costs more than the job.",
+    ending: "The cabbie’s alive. He’s added a cleaning fee and a second mortgage.",
     difficulty: 2,
     rewardCash: 500,
     rewardRep: 5,
@@ -157,7 +162,8 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     id: "warehouse_raid",
     title: "Warehouse Wipe",
     blurb:
-      "Private job. Rita's people sealed a loading bay. Clear the freeloaders inside, then walk out the exit like you pay rent. Casualties: optional. Extract: mandatory.",
+      "Private job. Some bastards stole a truckload of condoms. Now they’re selling protection in my loading bay. Clear it and get out.",
+    ending: "Pete’s doing inventory. He says we’re one short.",
     difficulty: 2,
     rewardCash: 450,
     rewardRep: 4,
@@ -183,7 +189,8 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     id: "protection_corner",
     title: "Corner Tax",
     blurb:
-      "Stand on Protection Corner for a bit. Smile at the locals. Collect dues. Try not to get ventilated — it's only a short walk south of the tracks.",
+      "Hold Protection Corner for 12 seconds. That’s how long it takes my ex to get his trousers on and run out the back.",
+    ending: "New record. Eleven seconds flat, including the belt.",
     difficulty: 1,
     rewardCash: 350,
     rewardRep: 3,
@@ -204,7 +211,8 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     id: "collect_debt",
     title: "Debt Collection",
     blurb:
-      "The Dumpster Dogs owe Rita a favor and a kidney. Neutralize their boss. Collateral is expected. Tasteful collateral preferred.",
+      "The Dumpster Dogs boss put up a kidney as collateral. Turns out it’s mine. Drop him west of the tracks.",
+    ending: "The bank sent a fruit basket. My blood type was on the card.",
     difficulty: 2,
     rewardCash: 500,
     rewardRep: 5,
@@ -223,7 +231,8 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     id: "still_not_guns",
     title: "Still Not Guns",
     blurb:
-      "War Fringe crate, same joke, new shipping label: 'Still not guns.' Rita wants it cracked. You're the can opener.",
+      "Crack the War Fringe crate marked ‘Still not guns.’ Same supplier. This time my husband’s offered to assemble it himself.",
+    ending: "He’s got three screws left over and a hell of a limp.",
     difficulty: 1,
     rewardCash: 300,
     rewardRep: 2,
@@ -243,7 +252,8 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     id: "parking_tax",
     title: "Parking Racket",
     blurb:
-      "Hold the south lot for a spell. Smile at the asphalt. Collect dues from the void. If someone ventilates you, call it market research.",
+      "Hold the south lot for 15 seconds. Every car in there’s stolen. We’re charging the owners for parking until they find out.",
+    ending: "We got a complaint. Some prick wants his validation stamped.",
     difficulty: 2,
     rewardCash: 400,
     rewardRep: 3,
@@ -264,7 +274,8 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     id: "chop_shop_raid",
     title: "Chop Shop Sweep",
     blurb:
-      "Private job. Chop Shop freeloaders locked the bay. Clear the floor, then extract like the wheels still belong to someone. Casualties: expected. Heart rate: optional.",
+      "Private job. Tony’s boys sold him his own car in sixteen installments. Clear the chop shop and take the exit before he counts the parts.",
+    ending: "Tony’s found the ashtray. He’s still in it for the other fifteen.",
     difficulty: 2,
     rewardCash: 520,
     rewardRep: 5,
@@ -291,7 +302,8 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     id: "rail_rats",
     title: "Rail Rat Removal",
     blurb:
-      "The Rail Rats nested on the fringe tracks. Drop their boss. The rest will scatter like cockroaches with better jackets.",
+      "The Rail Rats boss collects a fee on every suitcase off the fringe tracks. Drop him before my mother gets off the train.",
+    ending: "Ma got in early. You owe her an umbrella and an explanation.",
     difficulty: 2,
     rewardCash: 420,
     rewardRep: 4,
@@ -310,7 +322,8 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     id: "cold_storage",
     title: "Ice Box Eviction",
     blurb:
-      "Private job. Freeloaders squatting Rita's pier freezer. Clear the icebox, then extract before your fingers resign. Casualties: chilled. Heart rate: optional.",
+      "Private job. A crew moved into Ida’s pier freezer to beat the heat. Clear the icebox and get out before the door sticks.",
+    ending: "Ida put a little sign up. ‘No vacancies until spring.’",
     difficulty: 3,
     rewardCash: 580,
     rewardRep: 6,
@@ -338,7 +351,8 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     id: "pier_punch",
     title: "Pier Punch",
     blurb:
-      "The Pier Punchers are collecting dues that belong to people who pay Rita. Drop their Wharf Boss. Salt air, steel fists, zero paperwork.",
+      "The Wharf Boss charges dockers for bathroom breaks. Drop the Pier Punchers’ boss down by the water. For God’s sake, hurry.",
+    ending: "First time I’ve seen forty men give a standing ovation facing a wall.",
     difficulty: 2,
     rewardCash: 480,
     rewardRep: 4,
@@ -357,7 +371,8 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     id: "chapel_cleanse",
     title: "Chapel Cleanse",
     blurb:
-      "Private job. Choir freeloaders locked the confessional after hours. Clear the nave, then extract before the collection plate starts shooting back. Casualties: blessed. Heart rate: optional.",
+      "Private job. The choir put a microphone in Father Trouble’s confessional. Clear the chapel, then get out. Leave the tapes to me.",
+    ending: "Track seven’s the mayor. Track eight’s his wife with a better alibi.",
     difficulty: 2,
     rewardCash: 540,
     rewardRep: 5,
@@ -384,7 +399,8 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     id: "toll_booth",
     title: "Unofficial Toll",
     blurb:
-      "Someone painted a booth on war asphalt and called it infrastructure. Hold the unofficial toll ~15s. Smile. Collect. If miniguns pass by, wave politely.",
+      "Hold the unofficial toll booth on the war strip for 15 seconds. City Hall wants to see if a painted line can turn a profit.",
+    ending: "They’ve approved a second lane. It goes through a house.",
     difficulty: 2,
     rewardCash: 430,
     rewardRep: 4,
@@ -405,7 +421,8 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     id: "keep_frozen",
     title: "Keep Frozen",
     blurb:
-      "Docks crate stamped 'Keep frozen (or else).' Rita wants the or-else opened. Bring a crowbar and a sense of humor about frostbite.",
+      "Smash the crate marked ‘Keep frozen’ on the docks. Ida swears it’s a side of beef. Beef doesn’t usually have a pager.",
+    ending: "The pager went off. Somebody’s going to miss a very important lunch.",
     difficulty: 1,
     rewardCash: 320,
     rewardRep: 2,
@@ -425,7 +442,8 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     id: "viper_nest",
     title: "Viper Nest",
     blurb:
-      "Neon Vipers nested south of the strip with toys that go brrrt. Drop Queen Fang. Bring kevlar, ammo, and zero pride about dying twice.",
+      "Queen Fang’s collecting a cut of the dancers’ tips south of the Twister. Drop the Neon Vipers boss. The girls passed a hat.",
+    ending: "Cherry says keep the hat. Wash it first.",
     difficulty: 3,
     rewardCash: 650,
     rewardRep: 7,
@@ -444,7 +462,8 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     id: "lot_ride",
     title: "Lot Ride",
     blurb:
-      "Lot Lizards MC turned the far south lot into a private club. Drop their Road Captain. Chains optional. Exhaust not.",
+      "The Lot Lizards’ Road Captain brought twelve bikes to a quiet divorce hearing. Drop the bastard in the far south lot.",
+    ending: "His ex got custody of the bikes. She’s teaching the judge to ride.",
     difficulty: 2,
     rewardCash: 540,
     rewardRep: 5,
@@ -463,7 +482,8 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     id: "silk_hit",
     title: "Silk Hit",
     blurb:
-      "Southside Slicks in tailored jackets and dirty money. Drop the Silk Capo east of the tracks. Keep the blood off the cufflinks — or don't.",
+      "Drop the Southside Slicks’ Silk Capo east of the tracks. He’s got my tailor sewing names into burial suits. Mine was a size too big.",
+    ending: "The tailor sends his apologies. He’d allowed for a vest.",
     difficulty: 3,
     rewardCash: 560,
     rewardRep: 6,
@@ -482,7 +502,8 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     id: "chrome_out",
     title: "Chrome Out",
     blurb:
-      "Chrome Fists polish their knuckles on anyone slow enough. Drop Iron Hands near the fringe. Bring a pipe or a death wish.",
+      "Iron Hands broke a girl’s jaw over a bar tab. She’s wired shut for six weeks. Drop the Chrome Fists boss on the fringe.",
+    ending: "She wrote ‘thank you’ on a napkin. Other side’s his fucking tab.",
     difficulty: 2,
     rewardCash: 530,
     rewardRep: 5,
@@ -501,7 +522,8 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     id: "temple_sweat",
     title: "Temple Sweat",
     blurb:
-      "Private job. After-hours freeloaders locked Coach Brick out of the Iron Temple. Clear the mats, then extract before the free weights start shooting back. Casualties: jacked. Heart rate: mandatory.",
+      "Private job. Coach Brick tried cancelling his gym membership. They changed the locks on his own damn gym. Clear the mats and get out.",
+    ending: "They still need thirty days’ notice in writing.",
     difficulty: 2,
     rewardCash: 560,
     rewardRep: 5,
@@ -528,7 +550,8 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     id: "west_wreck",
     title: "West End Wreck",
     blurb:
-      "West End Wreckers are demoing street corners that still owe Rita. Drop their Foreman near the west fringe. Hardhats optional. Crowbars not.",
+      "Drop the West End Wreckers’ Foreman near the west fringe. He knocked down my favorite bar with my husband still in it.",
+    ending: "I loved that bar.",
     difficulty: 2,
     rewardCash: 510,
     rewardRep: 5,
@@ -547,7 +570,8 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     id: "last_hymn",
     title: "Last Hymn",
     blurb:
-      "Choir of Pain loiters south of Our Lady — quiet hymns, quieter knives. Drop the Choirmaster on the fringe. They size you up first. Shoot before the chorus.",
+      "Drop the Choir of Pain’s Choirmaster south of Our Lady. He plays at every funeral in town. Business was slow, so he started drumming up work.",
+    ending: "The organist offered to fill in. Father Trouble took his keys.",
     difficulty: 2,
     rewardCash: 500,
     rewardRep: 5,

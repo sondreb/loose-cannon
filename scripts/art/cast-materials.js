@@ -28,6 +28,13 @@ function tile(kind){
         l=212+noise*44+slub*12;
         relief=.17*noise+.037*slub;
         break;
+      case "stocking":{
+        // Diagonal diamonds, with a fine second strand along either edge.
+        const lace=Math.max(Math.cos(15*u+9*v),Math.cos(15*u-9*v));
+        l=lace>.92?49:lace>.76?128:222+noise*14;
+        relief=lace>.92?.25:.02*noise;
+        break;
+      }
       case "silk":
         l=206+noise*16+slub*5;
         relief=.022*thread;
@@ -85,9 +92,16 @@ const cuts={biker:"hide",leather:"hide",studs:"hide",race:"hide",club:"silk",bar
 export function cloth(hex,cut){
   const kind=cuts[cut]??"cotton";
   const polished=cut==="chrome",leather=kind==="hide";
-  const roughness=polished?.23:leather?.45:kind==="silk"?.45:kind==="brocade"?.55:.82;
+  const roughness=polished?.23:leather?.34:kind==="silk"?.38:kind==="brocade"?.49:.82;
   const mat=new T.MeshStandardMaterial({color:"#"+hex,roughness,metalness:polished?.74:.015,...tile(kind)});
   mat.name="cloth-"+hex;
+  return mat;
+}
+
+export function stocking(hex) {
+  const dye=new T.Color("#"+hex).multiplyScalar(.62);
+  const mat=new T.MeshStandardMaterial({color:dye,roughness:.58,...tile("stocking")});
+  mat.name="stocking";
   return mat;
 }
 

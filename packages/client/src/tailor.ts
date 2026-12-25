@@ -117,9 +117,12 @@ function dressActor(root: Group, outfit: ModelCrewSkin, face: ModelCrewSkin) {
       geometry.computeBoundingSphere();
     }
     const leg = root.getObjectByName("leg" + suffix)!;
-    leg.scale.x = broad ? 1.11 : 1.035;
-    leg.scale.z = broad ? 1.08 : 1;
+    leg.scale.x *= broad ? 1.11 : 1.035;
+    leg.scale.z *= broad ? 1.08 : 1;
     leg.userData.rest = leg.scale.clone();
+    leg.userData.stance = leg.position.x;
+    arm.userData.rest = arm.scale.clone();
+    arm.userData.stance = arm.position.x;
   }
 }
 
@@ -132,9 +135,12 @@ export function fitActor(root:Group,look:BossLook) {
   const [shoulders,waist]=cut[look.build];
   const body=root.getObjectByName("body")!;
   const torso=body.getObjectByName("torso")!;
-  torso.userData.width ??= torso.scale.x;
-  const width=look.build==="Classic" ? torso.userData.width : shoulders;
-  torso.scale.set(width,1,waist);
+  // Always fit against the authored shape, including shorter legs, wider
+  // shoulders and coat depth. Repeated wardrobe changes must not compound.
+  torso.userData.rest ??= torso.scale.clone();
+  torso.scale.copy(torso.userData.rest);
+  torso.scale.x *= shoulders;
+  torso.scale.z *= waist;
   const hips=body.getObjectByName("hips");
   if(hips){
     hips.userData.rest ??= hips.scale.clone();
@@ -144,20 +150,26 @@ export function fitActor(root:Group,look:BossLook) {
   for (const side of [-1,1]) {
     const suffix=side<0?"L":"R";
     const arm=body.getObjectByName("arm"+suffix)!;
-    arm.position.x=side*(.252*width+.018);
-    arm.scale.set(shoulders,1,waist);
+    arm.position.x=arm.userData.stance*shoulders;
+    arm.scale.copy(arm.userData.rest);
+    arm.scale.x *= shoulders;
+    arm.scale.z *= waist;
     const leg=body.getObjectByName("leg"+suffix)!;
     leg.scale.copy(leg.userData.rest);
     leg.scale.x *= waist;
     leg.scale.z *= waist;
-    leg.position.x=side*.111*waist;
+    leg.position.x=leg.userData.stance*waist;
   }
   const source=wardrobe[look.outfit];
-  const pants=["303140","43506d","4e2d4d"];
+  const pants=["303140","43506d","4e2d4d","706748","947354","615665","384550"];
   for (const part of body.children) {
     if (part.name==="head") continue;
     part.traverse(obj=>{
       const material=(obj as Mesh).material as MeshStandardMaterial;
+      if (material?.name === "stocking") {
+        material.color.set("#"+wardrobe[look.face].skin).multiplyScalar(.62);
+        return;
+      }
       if (!material?.color || (material.map && !/^(cloth|skin)-/.test(material.name))) return;
       const key:string=material.userData.original ??= material.color.getHexString();
       const dye=key===source.skin ? "#"+wardrobe[look.face].skin :

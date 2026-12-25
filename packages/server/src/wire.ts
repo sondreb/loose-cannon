@@ -35,7 +35,7 @@ export const WIRE_SCENES: Record<WirePropId, WireScene> = {
     line: "Yeah, it's the deceased. Tape's under the phone. Side A is me framing June. Side B is our wedding. Mail it to her lawyer and I go down. Hide it in my crate at Breakwater and I pay cash.",
     aside: {
       question: "Who the hell did we bury?",
-      answer: "Six bags of cement in my best suit. June bought the good mahogany, too. Take the tape. Her lawyer pays $${mail.cash} for it. My crate on the pier pays $${pier.cash}.",
+      answer: `Six bags of cement in my best suit. June bought the good mahogany, too. Take the tape. Her lawyer pays $${mail.cash} for it. My crate on the pier pays $${pier.cash}.`,
     },
     accept: "Take the tape. Decide at the drop.",
     next: "drop",
@@ -45,6 +45,10 @@ export const WIRE_SCENES: Record<WirePropId, WireScene> = {
   wire_mail: {
     caller: "June Cash",
     line: "My lawyer's got the only key to that mailbox. Send him both sides. I want the jury to hear what that prick promised in front of my mother.",
+    aside: {
+      question: "What did he promise?",
+      answer: "To love, honor and obey. Then he leaned in and whispered, ‘Your sister’s got my trousers.’ I’ve been waiting nineteen years to play that part.",
+    },
     accept: `Post the tape · $${mail.cash} / +${mail.rep} rep`,
     next: "mail",
     title: "The Dead Line · Till death",
@@ -53,6 +57,10 @@ export const WIRE_SCENES: Record<WirePropId, WireScene> = {
   wire_pier: {
     caller: "Sal Cash",
     line: "Cash under the false bottom. Leave the tape and get the hell off the pier. The cops have your plate. June? At least she'll get three meals a day.",
+    aside: {
+      question: "Nineteen years. You ever love her?",
+      answer: "Every Tuesday I took her dancing. Even when my knees went. Christ, I picked a lousy day to die.",
+    },
     accept: `Sell out June · $${pier.cash} / +${pier.heat} heat`,
     next: "pier",
     title: "The Dead Line · Side B",

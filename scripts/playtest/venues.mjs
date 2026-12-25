@@ -1,3 +1,4 @@
+import { installSnapshotReader } from "./snapshots.mjs";
 // Run with PLAYTEST_URL, optional VENUE (e.g. lucky_7) and --mobile.
 // Read server snapshots to wait for movement. Every command uses the visible UI.
 import { chromium } from "playwright";
@@ -20,6 +21,7 @@ page.on("pageerror", e => { console.error(e.message); errors.push(e.message); })
 page.on("response", r => { if (r.status()>=400) errors.push(r.url()); });
 const shot = name => page.screenshot({path:"playtest-out/"+(mobile?"phone-":"desktop-")+name+".png"});
 try {
+  await installSnapshotReader(page);
   await page.addInitScript(() => {
     localStorage.setItem("lc_onboard_v1","1");
     localStorage.setItem("lc_audio_v1",JSON.stringify({sfx:false,voice:false,music:true}));
@@ -33,7 +35,7 @@ try {
         super(...args);
         this.addEventListener("message", e => {
           if (typeof e.data !== "string") return;
-          const msg = JSON.parse(e.data);
+          const msg = window.readGameMessage(e);
           if (msg.type === "snapshot") window.frame = msg.data;
         });
       }

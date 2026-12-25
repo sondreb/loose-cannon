@@ -1,10 +1,11 @@
+import { installSnapshotReader } from "../playtest/snapshots.mjs";
 /** Verify portrait -> street sheet -> 3D preview in a fresh realm. Works on Azure and Vite. */
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync } from "node:fs";
 const edge="C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const url=process.env.PLAYTEST_URL || "http://localhost:5173";
-const local=new URL(url).port==="5173";
+const local=new URL(url).port==="5173" || process.argv.includes("--vite");
 const browser=await chromium.launch({executablePath:existsSync(edge)?edge:undefined,args:["--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
 const page=await browser.newPage({viewport:{width:1366,height:900}});
 const issues=[], sheets=new Set(), models=new Set();
@@ -19,12 +20,13 @@ page.on("response",r=>{
 mkdirSync("playtest-out",{recursive:true});
 const shot = name => page.screenshot({path:"playtest-out/cast-"+name+".png"});
 try {
+  await installSnapshotReader(page);
   await page.addInitScript(()=>{
     localStorage.setItem("lc_onboard_v1","1");
     const send=WebSocket.prototype.send;
     WebSocket.prototype.send=function(payload){
       if(typeof payload==="string"&&JSON.parse(payload).type==="auth"){
-        this.addEventListener("message",e=>{const m=JSON.parse(e.data);if(m.type==="snapshot")window.frame=m.data;});
+        this.addEventListener("message",e=>{const m=window.readGameMessage(e);if(m.type==="snapshot")window.frame=m.data;});
       }
       return send.call(this,payload);
     };
@@ -84,7 +86,10 @@ try {
         const sprite=window.testView.unitSprites.get(u.id),source=window.actorTexture(u.portrait,0)?.source;
         const gun=window.testView.weaponSprites.get(u.id),weaponSource=window.actorTexture("weapon-"+u.weapon,0)?.source;
         return !!source&&sprite?.visible&&sprite.texture.source===source&&
-          !!weaponSource&&gun?.visible&&gun.texture.source===weaponSource;
+          sprite.texture.width===168 && sprite.texture.height===224 &&
+          !!weaponSource&&gun?.visible&&gun.texture.source===weaponSource&&
+          Math.abs(sprite.width-gun.width)<.01 && Math.abs(sprite.height-gun.height)<.01 &&
+          gun.x===sprite.x && gun.y===sprite.y && gun.anchor.y===sprite.anchor.y;
       });
     });
     assert.deepEqual(matches,[true,true,true]);

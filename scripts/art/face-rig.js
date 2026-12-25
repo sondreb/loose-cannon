@@ -111,7 +111,7 @@ function faceMap(profile,image) {
       // Keep both pupils and the centre line fixed, even in three-quarter views.
       // The mouth in the two bob portraits is foreshortened. Reserve
       // more surface for it without moving the eyes or the chin.
-      const lipScale=profile.cut==="bob" ? 1-.30*bell(0,t-.218,1,.078) : 1;
+      const lipScale=1-(profile.cut==="bob"?.39:profile.female?.105:0)*bell(0,t-.218,1,.092);
       const half=span*.5*taper*lipScale;
       const across=sign===far;
       const wing=across ? span*1.04*taper : Math.min(span*1.09*taper,extent);
@@ -150,9 +150,11 @@ function faceMap(profile,image) {
         const feature=Math.max(bell(q-.405,t-.545,.39,.103),bell(q,t-.215,.49,.082),bell(q,t-.35,.27,.052));
         const flush=bell(q-.59,t-.394,.28,.083);
         const skin=base[c]*(.955+.032*t)+flush*[9,-5,-3][c];
-        const pigment=.47+.47*feature;
+        const pigment=(profile.female?.36:.47)+.47*feature;
         const skinTone=mix(skin,value,fade*pigment)+flush*[4,-2,-1][c];
-        out.data[n+c]=mix(skinTone,hair[c],Math.max(fadeCut,beard));
+        // A soft lip tint restores the outer corners of foreshortened mouths.
+        const tint=profile.female?bell(q,t-.215,.354,.043)*.38:0;
+        out.data[n+c]=mix(mix(skinTone,hair[c],Math.max(fadeCut,beard)),[152,30,53][c],tint);
       }
       out.data[n+3]=255;
     }
@@ -168,7 +170,7 @@ export function sculptFace(profile,image){
   const [,,,,,,breadth,jaw,nose]=fit[profile.name];
   const [brow,tilt,nostril,cheek,mouth,smile,chin]=features[profile.name];
   const radius=.154*breadth;
-  const contour=[[0,.23,.067],[.043,.49,.062],[.116,.689,.038],[.24,.838,.021],
+  const contour=[[0,.235,.067],[.031,.457,.067],[.067,.587,.057],[.116,.699,.04],[.24,.838,.021],
     [.39,.971,.006],[.56,1,-.004],[.73,.98,-.011],[.85,.87,-.017],[.94,.64,-.019],[.984,.34,-.017],[1,.01,-.018]];
   // Reserve more edge loops for the eyelids, nose and lip line.
   const geometry=new T.PlaneGeometry(1,1,136,96);
@@ -182,8 +184,9 @@ export function sculptFace(profile,image){
     const [w,z]=sample(contour,t);
     const [lo,back]=sample(contour,Math.max(0,t-.035));
     const [hi,frontZ]=sample(contour,Math.min(1,t+.035));
-    const width=(lo+2*w+hi)/4,shift=(back+2*z+frontZ)/4;
-    const x=Math.sin(a)*radius*width*(1+(jaw-1)*smooth((.43-t)/.33));
+    // Close the underside of the jaw with its own continuous skin surface.
+    const width=(lo+2*w+hi)/4*smooth(t/.023),shift=(back+2*z+frontZ)/4;
+    const x=Math.sin(a)*radius*width*(1+(jaw-1)*(profile.female?.46:1)*smooth((.43-t)/.33));
     const side=Math.abs(x)/breadth,front=Math.max(0,Math.cos(a));
     const sideSign=Math.sign(x);
     const ridge=side-.063;
@@ -211,11 +214,14 @@ export function sculptFace(profile,image){
       -.005*bell(x,t-.159,.036,.016)-.004*bell(x,t-.282,.008,.03);
     const cheekbone=.014*bell(side-.092,t-cheek,.054,.084)
       -.008*bell(side-.108,t-.284,.036,.079);
-    const relief=bridge+lips+orbit+cheekbone+.014*chin*bell(x,t-.09,.058,.069)
+    const relief=(bridge+lips+orbit+cheekbone)*(profile.female?.79:1)+.012*chin*bell(x,t-.09,.058,.069)
       +.009*bell(x,t-.25,.077,.089)+sideSign*.0025*bell(ridge,eye-.06,.041,.037);
     const jawAngle=.015*(jaw-.96)*bell(side-.096,t-.176,.034,.084);
     const depth=shift+width*Math.cos(a)*(front>0?.166:.186)+front*(relief+jawAngle);
-    position.setXYZ(i,x,(t-.5)*.43,depth);
+    // The angle of the jaw rises into the ear, rather than meeting the
+    // neck in a horizontal shelf. Round the tip under the lower lip.
+    const jawLift=mix(.042,.011+.037*(1-front),smooth(t/.023))*smooth((.26-t)/.24);
+    position.setXYZ(i,x,(t-.5)*.43+jawLift,depth);
     // Collapse the painted eye into a crease. More travel comes from the upper lid.
     if(front>0 && aperture>0){
       const travel=Math.min(upper+.009,Math.max(lower-.009,eye));

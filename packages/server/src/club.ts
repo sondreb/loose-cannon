@@ -62,7 +62,8 @@ export function exchange(p:ClubPlayer,guest:Regular,d:DialogueState,choice:strin
   }
   if (fight.you===3 || fight.opponent===3) {
     const won=fight.you===3;
-    d.text=won ? "The crowd goes wild!"+(h.won?"":"  +1 rep") : "You hit the carpet. Venus slides you a bag of ice.";
+    d.text=won ? "Venus rings the bell. “Anybody find a tooth, stick it in the tip jar.”"+(h.won?"":"  +1 rep") :
+      "You wake up cheek to cheek with the carpet. Venus says it’s the cleanest date you’ve had in months.";
     d.choices=[];
     if (won && !h.won) {
       h.won=true;
@@ -103,7 +104,7 @@ export function highLow(p:ClubPlayer, tick:number, choice?:string): DialogueStat
     p.hand = {card:draw(),wins:0,pot:25};
     p.nextDeal = tick+30*TICK_HZ;
   } else if (h && choice==="take" && h.wins) {
-    result = `You pocket $${h.pot}. The house sends its regrets.`;
+    result = `You pocket $${h.pot}. The dealer takes your wedding ring off the table and puts it back on your finger.`;
     p.cash += h.pot;
     p.hand = undefined;
   } else if (h && (choice==="higher" || choice==="lower")) {

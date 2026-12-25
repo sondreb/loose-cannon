@@ -1,12 +1,13 @@
 import type { CombatFxEvent, CrewPortrait } from "@loose-cannon/shared";
 import { Assets, Container, Graphics, Rectangle, Sprite, Texture } from "pixi.js";
 import { MODEL_UNIT_SPRITE_H, modelUnitTexture } from "./modelSprites";
+import { crewHeight } from "./streetCrew";
 
 const sheets = new Map<CrewPortrait, Texture[]>();
 export function warmBurn(portrait: CrewPortrait): void {
   if (sheets.has(portrait)) return;
   sheets.set(portrait, []);
-  void Assets.load<Texture>("/art/sprites/burns/" + portrait + ".webp?cast=9").then(atlas => {
+  void Assets.load<Texture>("/art/sprites/burns/" + portrait + ".webp?cast=10").then(atlas => {
     atlas.source.scaleMode = "linear";
     sheets.set(portrait, Array.from({ length: 24 }, (_, i) => new Texture({
       source: atlas.source, frame: new Rectangle(i % 6 * 176, Math.floor(i / 6) * 176, 176, 176),
@@ -57,7 +58,8 @@ export class BurnDeaths {
     body.visible=false;
     let seed=0;
     for (const c of victim.id) seed=(seed*31+c.charCodeAt(0))>>>0;
-    this.falls.push({...victim,body,age:0,phase:seed%29,direction:seed%2?1:-1,size:(large?94:MODEL_UNIT_SPRITE_H)/78});
+    const size=crewHeight(victim.portrait, large ? MODEL_UNIT_SPRITE_H : 84)/78;
+    this.falls.push({...victim,body,age:0,phase:seed%29,direction:seed%2?1:-1,size});
   }
 
   clear():void {
@@ -86,7 +88,7 @@ export class BurnDeaths {
       if(texture){
         body.texture=texture;
         body.anchor.set(pose?72/176:.5,pose?106/176:.86);
-        const scale=size*78/128;
+        const scale=size*78/(pose ? 128 : texture.height);
         body.scale.set(direction*scale,scale);
       }
       const fade=clamp((5-age)/1.2);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { weaponModel } from '../../packages/client/src/weaponModels.ts';
+import { fedora } from '../../packages/client/src/crewCuts.ts';
 import { burnSheet } from './burn-sheet.js';
 import { profiles, createActor } from './portrait-cast.js';
 
@@ -365,6 +366,20 @@ function inkCast(ctx, attachment) {
   }
   ctx.putImageData(image,0,0);
 }
+// The interactive tailor fits this hat after a face swap, so add it to
+// the street frames after GLB export, not to the swappable model twice.
+function streetHat(root){
+  const finishes={felt:mat("#342e39",.91), wine:mat("#921e38",.46,.04), brass:mat("#eeb35f",.29,.64)};
+  for(const {positions,uv,indices,finish} of fedora().values()){
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
+    geometry.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
+    geometry.setIndex(indices);geometry.computeVertexNormals();
+    const fabric=finishes[finish];
+    fabric.side=THREE.DoubleSide;
+    root.getObjectByName("head").add(new THREE.Mesh(geometry,fabric));
+  }
+}
 async function bake(name,asset,cast=false,attachment=false) {
   const spec=specs[name],{root}=asset;root.rotation.y=0;
   root.userData={author:'Loose Cannon',license:'Original project asset',units:'meters',...root.userData};
@@ -372,6 +387,7 @@ async function bake(name,asset,cast=false,attachment=false) {
     const glb=await exporter.parseAsync(root,{binary:true,animations:asset.clips??[],maxTextureSize:cast?640:Infinity});
     await window.saveAsset(`models/${name}.glb`,b64(glb));
   }
+  if(name==="goon-m-04")streetHat(root);
   const grip=root.getObjectByName("sidearm");
   if (grip) grip.visible=attachment;
   const sheet=document.createElement('canvas');sheet.width=spec.w*spec.frames;sheet.height=spec.h*8;const ctx=sheet.getContext('2d');
@@ -420,10 +436,15 @@ async function bake(name,asset,cast=false,attachment=false) {
   root.rotation.y=-P/12;if(asset.pose)asset.pose(0,false);
   return root;
 }
-async function generateCast(proof) {
+function streetLighting(){
   renderer.shadowMap.enabled=false;
   renderer.toneMappingExposure=1.24;
   ground.visible=false;
+  rim.color.set(0x70dcff);rim.intensity=3.35;rim.position.set(5,3,-5);
+  fill.color.set(0xff6984);fill.intensity=1.42;fill.position.set(-5,2,-3);
+}
+async function generateCast(proof) {
+  streetLighting();
   const board=document.createElement('canvas');board.width=1440;board.height=Math.ceil(profiles.length/4)*322;
   const ctx=board.getContext('2d');ctx.fillStyle='#151b24';ctx.fillRect(0,0,board.width,board.height);
   const portraits={};
@@ -433,8 +454,9 @@ async function generateCast(proof) {
   for(const [i,profile] of profiles.entries()) {
     const name=profile.name;
     const asset=await createActor(profile);
-    portraits[name]=specs[name]={w:144,h:192,view:2.7,anchor:.86,display:78,frames:12,portrait:profile.portrait};
+    portraits[name]=specs[name]={w:168,h:224,view:2.7,anchor:.86,display:94,frames:12,portrait:profile.portrait};
     if(!proof)await bake(name,asset,true);
+    else if(name==="goon-m-04")streetHat(asset.root);
     const x=(i%4)*360,y=Math.floor(i/4)*322;
     const img=asset.image;
     ctx.drawImage(img,x+3,y+8,148,148);
@@ -473,7 +495,7 @@ async function generateCast(proof) {
     });
     for (const id of ["pistol","tommy","uzi","pipe","switchblade","shotgun","minigun","flamethrower"]) {
       const name="weapon-"+id;
-      specs[name]=specs[profiles[0].name];
+      specs[name]={...specs[profiles[0].name],w:144,h:192};
       grip.clear().add(weaponModel(id));
       await bake(name,actor,true,true);
     }
@@ -488,8 +510,7 @@ async function wardrobeSheet(){
   sheet.width=8*128;
   sheet.height=2*128;
   const ctx=sheet.getContext("2d");
-  renderer.shadowMap.enabled=false;
-  ground.visible=false;
+  streetLighting();
   renderer.setSize(128,128);
   camera.left=camera.bottom=-.51;
   camera.right=camera.top=.51;
@@ -513,11 +534,10 @@ async function wardrobeSheet(){
 }
 window.generateAssets=async({cast,proof,wardrobe,burns}={})=>{
   if(burns) {
-    renderer.shadowMap.enabled=false;
-    renderer.toneMappingExposure=1.24;
-    ground.visible=false;
+    streetLighting();
     for(const p of profiles.filter(p=>!p.staff)){
       const {root}=await createActor(p);
+      if(p.name==="goon-m-04")streetHat(root);
       const sheet=burnSheet(root,scene,camera,renderer);
       inkCast(sheet,false);
       await window.saveAsset("sprites/burns/"+p.name+".webp",sheet.canvas.toDataURL("image/webp",.94).split(",")[1]);

@@ -159,7 +159,7 @@ export class CombatEffects {
     const life = water ? 3.2 : death ? 4.5 : kind === "melee" ? .24 : kind === "flame" ? .38 : .46;
     const crit = !!e.crit;
     if (death && e.burnVictim) {
-      this.burns.start(e.burnVictim,x,to.sy,!!snap.shootout || snap.you.insideBuildingId==="crossing");
+      this.burns.start(e.burnVictim,x,to.sy,!snap.you.insideBuildingId || !!snap.shootout || snap.mission?.id==="neon_crossfire");
     } else {
       if (this.bursts.length >= 52) this.bursts.shift();
       this.bursts.push({kind,weapon,x,y,dx,dy,length,age:0,life,color,crit,shooter:attack ? source?.id : undefined});

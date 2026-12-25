@@ -1,3 +1,4 @@
+import { installSnapshotReader } from "./snapshots.mjs";
 /** Exercise the real client/server path, including keyboard and touch. Also runs against a deployed bundle. */
 import { chromium } from "playwright";
 import { existsSync, mkdirSync } from "node:fs";
@@ -29,13 +30,14 @@ const skill = id => '#crewOrders [data-trade="' + id + '"]';
 const card = id => '.trade-card[data-trade="' + id + '"]';
 try {
   // Read-only observation of the same frames the browser sees. All inputs use the actual HUD.
+  await installSnapshotReader(page);
   await page.addInitScript(() => {
     localStorage.setItem("lc_onboard_v1", "1");
     const send = WebSocket.prototype.send;
     WebSocket.prototype.send = function(payload) {
       if (typeof payload === "string" && JSON.parse(payload).type === "auth") {
         this.addEventListener("message", e => {
-          const m = JSON.parse(e.data);
+          const m = window.readGameMessage(e);
           if (m.type === "snapshot") window.frame = m.data;
         });
       }

@@ -5,6 +5,7 @@ const base=new URL('../../packages/client/public/art/',import.meta.url);
 const manifest=JSON.parse(await readFile(new URL('sprites/models/manifest.json',base),'utf8'));
 const cast=JSON.parse(await readFile(new URL('sprites/models/cast.json',base),'utf8'));
 assert.equal(Object.keys(cast).length,24);
+const silhouettes={m:new Set(),f:new Set()};
 for(const [name,spec]of Object.entries({...manifest.specs,...cast})) {
   const glb=await readFile(new URL(`models/${name}.glb`,base));
   assert.equal(glb.readUInt32LE(0),0x46546c67,`${name}: GLB magic`);
@@ -25,8 +26,19 @@ for(const [name,spec]of Object.entries({...manifest.specs,...cast})) {
   if(spec.frames>1)assert.deepEqual(model.animations.map(a=>a.name),['Street walk','Armed idle']);
   if(spec.portrait) {
     assert.ok((await readFile(new URL(spec.portrait,base))).length>0);
-    assert.equal(spec.w,144);
-    assert.equal(spec.h,192);
+    assert.equal(spec.w,168);
+    assert.equal(spec.h,224);
+    assert.ok(spec.w*spec.frames<=2048 && spec.h*8<=2048);
+    if(name.startsWith("goon-")){
+      const joint=id=>model.nodes.find(node=>node.name===id);
+      const thigh=joint("legL").scale?.[0]??1;
+      const stance=joint("legR").translation[0];
+      const [chest,,depth]=joint("torso").scale;
+      assert.ok([thigh,stance,chest,depth].every(n=>Number.isFinite(n)&&n>0));
+      assert.equal(thigh,joint("legR").scale?.[0]??1);
+      assert.equal(stance,-joint("legL").translation[0]);
+      silhouettes[name.split("-")[1]].add([chest,depth,thigh,stance].join(","));
+    }
     const heads=model.nodes.filter(node=>node.name==="portrait");
     assert.equal(heads.length,1,`${name}: one face`);
     const face=model.meshes[heads[0].mesh].primitives[0];
@@ -112,6 +124,8 @@ for(const [name,spec]of Object.entries({...manifest.specs,...cast})) {
   }
   console.log(`${name}: valid GLB, ${model.meshes.length} meshes, ${model.animations?.length??0} clips, ${spec.frames*8} RGBA frames`);
 }
+assert.equal(silhouettes.m.size,8,"distinct male body cuts");
+assert.equal(silhouettes.f.size,12,"distinct female body cuts");
 for (const id of ["pistol","uzi","tommy","pipe","switchblade","shotgun","minigun","flamethrower"]) {
   const sheet=await readFile(new URL(`sprites/models/weapon-${id}.webp`,base));
   assert.equal(sheet.toString("ascii",8,16),"WEBPVP8X");

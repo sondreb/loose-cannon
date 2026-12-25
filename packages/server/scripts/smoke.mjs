@@ -4,6 +4,8 @@
  * Exit 0 + SMOKE_OK only if hub + outdoor job + instance job pass.
  */
 import WebSocket from "ws";
+import { tsImport } from "tsx/esm/api";
+const { applySnapshotDelta } = await tsImport("../../shared/src/protocol.ts", import.meta.url);
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const WS_URL = process.env.WS_URL ?? "ws://127.0.0.1:3001";
@@ -44,6 +46,7 @@ let last = null;
 ws.on("message", (d) => {
   const msg = JSON.parse(String(d));
   if (msg.type === "snapshot") last = msg.data;
+  if (msg.type === "snapshot.delta") last = applySnapshotDelta(last, msg.data);
   if (msg.type === "event") console.log("EVENT", msg.text);
   if (msg.type === "notify" && msg.kind === "mission") {
     console.log("NOTIFY mission", msg.title, msg.cash != null ? `$${msg.cash}` : "");
@@ -58,7 +61,7 @@ ws.on("message", (d) => {
 await wsOpened;
 
 const name = "Walker" + Math.floor(Math.random() * 999);
-ws.send(JSON.stringify({ type: "auth", name, protocolVersion: 1 }));
+ws.send(JSON.stringify({ type: "auth", name, protocolVersion: 1, deltas: true }));
 await wait(400);
 if (!last) fail("no snapshot after auth");
 if (last.you?.realmId !== "public") {

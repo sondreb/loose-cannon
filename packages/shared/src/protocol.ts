@@ -433,6 +433,8 @@ export interface WorldSnapshot {
   you: {
     characterId: string;
     posseId: string;
+    /** Last movement order processed and the server tick just before its first step. */
+    moveAck?: { seq: number; tick: number; steering: boolean };
     /** Personal progress on The Dead Line, independent of Rita's contracts. */
     wire: WireStage;
     cash: number;
@@ -516,12 +518,51 @@ export interface WorldSnapshot {
   fx?: CombatFxEvent[];
 }
 
+/** Ordered WebSocket changes against the last frame actually sent to this viewer.
+ * Replacements include spawn, changed loadout/health, and reordered slots.
+ * Positions are absolute millitiles so rounding never accumulates. */
+export interface SnapshotDelta {
+  base: number;
+  tick: number;
+  state?: Partial<WorldSnapshot>;
+  clear?: (keyof WorldSnapshot)[];
+  count?: number;
+  units?: ([index: number, unit: UnitPublic] | [index: number, x: number, y: number, facing: number])[];
+  fx?: CombatFxEvent[];
+}
+
+/** Pure and self-contained so browser probes can use the same decoder. */
+export function applySnapshotDelta(previous: WorldSnapshot, delta: SnapshotDelta): WorldSnapshot {
+  if (previous.tick !== delta.base) throw new Error("Missing snapshot baseline");
+  const next = { ...previous, ...delta.state, tick: delta.tick };
+  // These fields are one-shot deliveries, never inherited from a previous frame.
+  delete next.floors;
+  delete next.blocked;
+  delete next.fx;
+  if (delta.fx) next.fx = delta.fx;
+  if (delta.clear) for (const field of delta.clear) delete next[field];
+  // The one private value in the public roster already travels in "you".
+  if (!delta.state?.posses && previous.you.cash !== next.you.cash) {
+    next.posses = previous.posses.map(p => p.id === next.you.posseId ? { ...p, cash: next.you.cash } : p);
+  }
+  if (delta.units || delta.count != null) {
+    next.units = previous.units.slice(0, delta.count);
+    for (const change of delta.units ?? []) {
+      const i = change[0];
+      next.units[i] = change.length === 2 ? change[1] : {
+        ...previous.units[i], x: change[1] / 1000, y: change[2] / 1000, facing: change[3],
+      };
+    }
+  }
+  return next;
+}
+
 /** Client -> Server */
 export type ClientMessage =
-  | { type: "auth"; name: string; protocolVersion: number; realm?: string }
-  | { type: "intent.move"; x: number; y: number; unitIds?: string[] }
+  | { type: "auth"; name: string; protocolVersion: number; realm?: string; deltas?: boolean }
+  | { type: "intent.move"; x: number; y: number; unitIds?: string[]; seq?: number }
   /** Continuous free movement in world space (normalized or zero to stop). */
-  | { type: "intent.dir"; dx: number; dy: number }
+  | { type: "intent.dir"; dx: number; dy: number; seq?: number }
   | { type: "intent.stop" }
   | { type: "intent.fire"; targetId?: string; x?: number; y?: number }
   | { type: "intent.select"; unitId: string }
@@ -563,7 +604,7 @@ export type ClientMessage =
   | { type: "shootout"; action: "start" | "bank" | "push" | "quit" }
   | { type: "tutorial.skip" }
   /** Optional client-only request — server may ignore; reserved for map waypoint */
-  | { type: "map.ping"; x: number; y: number }
+  | { type: "map.ping"; x: number; y: number; seq?: number }
   | { type: "memorial.open" }
   | { type: "memorial.close" }
   | { type: "posse.setWeapon"; unitId: string; weaponId: WeaponId }
@@ -593,6 +634,7 @@ export type ServerMessage =
   | { type: "auth.ok"; characterId: string; posseId: string; token: string; realmId: string }
   | { type: "auth.fail"; reason: string }
   | { type: "snapshot"; data: WorldSnapshot }
+  | { type: "snapshot.delta"; data: SnapshotDelta }
   | { type: "event"; text: string }
   | { type: "chat"; line: ChatLine }
   | { type: "reject"; reason: string }

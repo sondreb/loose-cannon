@@ -131,8 +131,10 @@ import {
   type WeaponId,
   type WorldSnapshot,
 } from "@loose-cannon/shared";
-import { randomGoonName, randomRecruitProfile, rollGender, type Gender } from "./names.js";
+import { randomGoonName, randomRecruitProfile, type Gender } from "./names.js";
+import { STREET_CONTACTS } from "./street.js";
 import type { ClientConn } from "./net.js";
+import { SnapshotBatch } from "./snapshotStream.js";
 import { WIRE_SCENES, wireDialogue } from "./wire.js";
 
 /** Server-only mission progress (mirrored into MissionRuntime for clients). */
@@ -483,12 +485,15 @@ function stashTakeArmor(posse: Posse, id: ArmorId): boolean {
 
 interface CharacterSession {
   characterId: string;
+  moveAck?: { seq: number; tick: number };
+  lastSteerTick?: number;
   posseId: string;
   wire: WireStage;
   name: string;
   token: string;
   conn: ClientConn | null;
   combatLog: string[];
+  recentChat: ChatLine[];
   lastMapRevision: number;
   lastInside: string | null | undefined;
 }
@@ -542,7 +547,6 @@ export class GameWorld {
   tokenToChar = new Map<string, string>();
   /** Player parties (invite groups) — scoped to this realm/world */
   parties = new Map<string, PlayerParty>();
-  chat: ChatLine[] = [];
   chatSeq = 0;
   private uid = 0;
   mapRevision = 11;
@@ -635,9 +639,8 @@ export class GameWorld {
       const guest = n.role==="regular" ? REGULARS.find(r=>r.id===unitId) : undefined;
       const street = n.role === "thug";
       const gender: Gender = guest ? (guest.portrait.startsWith("goon-f") ? "female" : "male") :
-        n.role === "dancer" || n.role==="companion" || femaleNpc
-          ? "female"
-          : street ? rollGender() : "male";
+        STREET_CONTACTS[unitId]?.gender ??
+        (n.role === "dancer" || n.role === "companion" || femaleNpc ? "female" : "male");
       // Street meat: slow + loiter near spawn (safe downtown). Indoor staff stay put.
       const streetStats = street
         ? defaultStats({ brains: 5, guts: 5, muscle: 5, aim: 4, speed: 2 })
@@ -879,6 +882,9 @@ export class GameWorld {
     for (const s of this.sessions.values()) {
       if (s.name.toLowerCase() === clean.toLowerCase() && !s.conn) {
         s.conn = conn;
+        s.lastMapRevision = -1;
+        s.moveAck = undefined;
+        s.lastSteerTick = undefined;
         conn.characterId = s.characterId;
         return {
           ok: true,
@@ -1022,6 +1028,7 @@ export class GameWorld {
       token,
       conn,
       combatLog: [`Welcome to Skidrow, ${clean}. Don't die broke.`],
+      recentChat: [],
       lastMapRevision: -1,
       lastInside: undefined,
     };
@@ -1082,6 +1089,20 @@ export class GameWorld {
     const session = this.sessions.get(characterId);
     const posse = session ? this.posses.get(session.posseId) : null;
     if (!session || !posse) return;
+
+    // Acknowledge processing, even when a modal or a downed boss prevents travel.
+    // Resends keep the original tick. Sequence numbers never determine simulation time.
+    if (msg.type === "intent.dir" || msg.type === "intent.move" || msg.type === "map.ping") {
+      if (msg.type === "intent.dir" ? !Number.isFinite(msg.dx) || !Number.isFinite(msg.dy)
+        : !Number.isFinite(msg.x) || !Number.isFinite(msg.y)) return;
+      if (msg.seq !== undefined && Number.isSafeInteger(msg.seq) && msg.seq > 0) {
+        if (session.moveAck?.seq !== msg.seq) session.moveAck = { seq: msg.seq, tick: this.tick };
+        session.lastSteerTick = msg.type === "intent.dir" && (msg.dx || msg.dy) ? this.tick : undefined;
+      } else {
+        session.moveAck = undefined;
+        session.lastSteerTick = undefined;
+      }
+    }
 
     // Room 12 is private to the booking crew. Repeated hires, movement
     // and queued interactions cannot escape the scene or bill a second time.
@@ -1957,6 +1978,7 @@ export class GameWorld {
         return;
       }
       // Only the boss steers free; goons escort in a circle (updated each tick)
+      if (leader.moveMode === "dir" && leader.dirX === ndx && leader.dirY === ndy) return;
       leader.moveMode = "dir";
       leader.dirX = ndx;
       leader.dirY = ndy;
@@ -5008,7 +5030,9 @@ export class GameWorld {
       const artist = DANCERS.find(d => d.key===npc.dancerKey)!;
       return {
         npcId: npc.id, npcName: npc.name,
-        text: `“${artist.intro}”`,
+        text: artist.key === "a" && playerPosse?.completedMissions.includes("viper_nest")
+          ? "“Last tip was all mine. My first one in two years. You ever want a dance, get in line like everybody else.”"
+          : `“${artist.intro}”`,
         voiceLineId,
         gender: "female", dancerKey: npc.dancerKey, revealStage: stage,
         choices: [
@@ -5026,7 +5050,7 @@ export class GameWorld {
       npcId: npc.id,
       npcName: npc.name,
       text: safeHire
-        ? `${npc.name} spits on the sidewalk. "You hiring, buying gossip, or looking for a broken nose?"`
+        ? `“${STREET_CONTACTS[npc.id]?.intro ?? "You hiring, buying gossip, or looking for a broken nose?"}”`
         : `${npc.name} keeps one eye on the war line. "This ain't a recruiting fair. Contracts only past the red paint."`,
       voiceLineId,
       choices: safeHire
@@ -5042,7 +5066,7 @@ export class GameWorld {
               label: "Shake them down. (risk)",
               tone: "threaten",
             },
-            { id: "insult", label: "You're the waste.", tone: "insult" },
+            { id: "insult", label: "For a hundred I could get two of you.", tone: "insult" },
             { id: "bye", label: "Forget it.", tone: "smooth" },
           ]
         : [
@@ -5177,7 +5201,7 @@ export class GameWorld {
           posse.insideBuildingId!==MARLOWE.hotel || npc.buildingId!==MARLOWE.hotel ||
           dist(boss.x,boss.y,npc.x,npc.y)>INTERACT_RANGE+.55 || !d.choices.some(c=>c.id===choiceId))return;
       if(choiceId==="about"){
-        d.text="Used to sing in the lounge. Now I keep my own hours. The walls are thin, but we’ve got the only room with a record player.";
+        d.text="I used to sing in the lounge. Room twelve’s got my records. If you hear me hit that high note twice, get up and move the needle.";
         d.choices=d.choices.filter(c=>c.id!=="about");
         return;
       }
@@ -5474,7 +5498,8 @@ export class GameWorld {
       if (recruitNpc) {
         const name = this.recruitNpcAsGoon(session, posse, recruitNpc);
         const role = streetRole(recruitNpc.stats);
-        d.text = `"${name}" cracks their neck. "Alright boss. I'm with you." (${role.label})`;
+        const line = STREET_CONTACTS[recruitNpc.id]?.joined ?? "Alright boss. I’m with you.";
+        d.text = `${name} · ${role.label}\n“${line}”`;
         this.setDialogueVoice(d, femaleNpc ? "thug_join_f" : "thug_join");
         this.log(session, `${name} joined the posse for $${cost} (${role.label}).`);
       } else {
@@ -5505,7 +5530,10 @@ export class GameWorld {
         posse.cash -= cost;
       }
       const tipName = (npc?.name ?? d.npcName).toLowerCase();
-      if (/tony|grease/i.test(tipName)) {
+      const contact = STREET_CONTACTS[d.npcId];
+      if (contact) {
+        d.text = `“${contact.tip}”`;
+      } else if (/tony|grease/i.test(tipName)) {
         d.text =
           "\"Lot cars south, bikes on the fringe. Jack 'em, bring the title here. Rita still books the after-hours massacre if you want a gunfight in my bay. Don't park legally. That's how they get you.\"";
       } else if (/pete|pallet/i.test(tipName)) {
@@ -5520,7 +5548,7 @@ export class GameWorld {
       }
       this.setDialogueVoice(
         d,
-        isRita ? "rita_tip" : femaleBar ? "venus_rumor" : "vince_rumor",
+        contact ? undefined : isRita ? "rita_tip" : femaleBar ? "venus_rumor" : "vince_rumor",
       );
       d.choices = [{ id: "bye", label: "Good looking out.", tone: "smooth" }];
       posse.rep += 1;
@@ -6786,18 +6814,16 @@ export class GameWorld {
     this.cleanupMissionInstance(posse);
     posse.mission = null;
 
-    const ending = m.vault
-      ? vaultCash
-        ? `Vault cut +$${vaultCash}. Rita sent the rest back to the widows. One sent flowers. To Ma Doyle.`
-        : "The widows got their garage back. Rita gets to break the news about the safe."
-      : '"Lovely work. Almost nobody died permanently."';
+    const ending = m.vault && vaultCash
+      ? `Vault cut +$${vaultCash}. Rita sent the rest back to the widows. One sent flowers. To Ma Doyle.`
+      : def.ending;
     const line = `JOB COMPLETE: ${def.title}. RANK ${rank} · ${posse.missionDebrief.elapsedSeconds}s · +$${totalCash} ($${bonusCash} bonus), +${terms.rewardRep} rep. ${ending}`;
     this.log(session, line);
     session.conn?.send({
       type: "notify",
       kind: "mission",
       title: `Complete: ${def.title}`,
-      body: `RANK ${rank} · ${posse.missionDebrief.elapsedSeconds}s. Base $${terms.rewardCash} + bonus $${bonusCash}. ${bonuses.map((b) => `${b.label}: ${b.eligible ? "earned" : "missed"}`).join(". ")}. ${m.vault ? ending : def.instance ? "This raid is back on Rita's board for a cash-only rerun." : "Rita nods once — high praise."}`,
+      body: `${ending} RANK ${rank} · ${posse.missionDebrief.elapsedSeconds}s. Base $${terms.rewardCash} + bonus $${bonusCash}. ${bonuses.map((b) => `${b.label}: ${b.eligible ? "earned" : "missed"}`).join(". ")}.${def.instance ? " Replay for cash only." : ""}`,
       cash: totalCash,
       rep: terms.rewardRep,
       outcome: "complete",
@@ -7355,7 +7381,7 @@ export class GameWorld {
     };
   }
 
-  private presencePublic(selfPosse: Posse): PresenceEntry[] {
+  private presencePublic(): PresenceEntry[] {
     const out: PresenceEntry[] = [];
     for (const s of this.sessions.values()) {
       if (!s.conn) continue;
@@ -7377,15 +7403,10 @@ export class GameWorld {
         name: s.name,
         where,
         inParty: !!p.partyId,
-        isSelf: p.id === selfPosse.id,
+        isSelf: false,
       });
     }
-    out.sort((a, b) => {
-      if (a.isSelf && !b.isSelf) return -1;
-      if (!a.isSelf && b.isSelf) return 1;
-      return a.name.localeCompare(b.name);
-    });
-    return out;
+    return out.sort((a, b) => a.name.localeCompare(b.name));
   }
 
   private ensureParty(posse: Posse): PlayerParty {
@@ -7669,28 +7690,17 @@ export class GameWorld {
       system,
       ...(system ? {} : { channel }),
     };
-    this.chat.push(line);
-    if (this.chat.length > 100) this.chat.shift();
-
     for (const s of this.sessions.values()) {
       if (!s.conn) continue;
       const p = this.posses.get(s.posseId);
       const leader = p ? this.leader(p) : null;
       if (!leader) continue;
-      if (system) {
-        s.conn.send({ type: "chat", line });
-        continue;
-      }
-      if (channel === "party") {
-        if (partyId && p?.partyId === partyId) {
-          s.conn.send({ type: "chat", line });
-        }
-        continue;
-      }
-      if (x === undefined || y === undefined) continue;
-      if (dist(leader.x, leader.y, x, y) <= CHAT_RANGE) {
-        s.conn.send({ type: "chat", line });
-      }
+      const audible = channel === "party" ? partyId && p?.partyId === partyId
+        : x !== undefined && y !== undefined && dist(leader.x, leader.y, x, y) <= CHAT_RANGE;
+      if (!system && !audible) continue;
+      s.recentChat.push(line);
+      if (s.recentChat.length > 30) s.recentChat.shift();
+      s.conn.send({ type: "chat", line });
     }
   }
 
@@ -7766,6 +7776,16 @@ export class GameWorld {
       if (now >= p.ride.until || !driver?.alive || driver.incapacitated || p.insideBuildingId || p.attackTargetId) {
         this.leaveRide(p);
       }
+    }
+
+    // Sequenced clients refresh steering every 50 ms. A lost key-up during a
+    // network stall must not carry a player across town. Click orders persist.
+    for (const session of this.sessions.values()) {
+      if (session.lastSteerTick == null || now - session.lastSteerTick < TICK_HZ * .6) continue;
+      session.lastSteerTick = undefined;
+      const posse = this.posses.get(session.posseId);
+      const boss = posse && this.leader(posse);
+      if (boss?.moveMode === "dir") this.parkUnit(boss);
     }
 
     // Movement (free dir OR click target — sub-tile continuous)
@@ -8181,49 +8201,27 @@ export class GameWorld {
     // Soft district locks (rep-gated deep war / docks / neon)
     this.enforceDistrictAccess();
 
-    // Broadcast snapshots (include this tick's combat FX, then clear)
-    if (this.tick % 1 === 0) {
-      for (const s of this.sessions.values()) {
-        if (!s.conn) continue;
-        const fxBatch = this.combatFx.get(this.posses.get(s.posseId)!.insideBuildingId);
-        s.conn.send({ type: "snapshot", data: this.buildSnapshot(s, fxBatch) });
-      }
-      this.combatFx.clear();
+    // Skip superseded frames on congested sockets, before buildSnapshot
+    // consumes the session's one-shot map update. Events still go directly.
+    const batch = new SnapshotBatch();
+    for (const s of this.sessions.values()) {
+      if (!s.conn || s.conn.ws?.bufferedAmount > 32 * 1024) continue;
+      const fxBatch = this.combatFx.get(this.posses.get(s.posseId)!.insideBuildingId);
+      const snap = this.buildSnapshot(s, fxBatch, batch);
+      s.conn.send(s.conn.stream?.encode(snap, batch) ?? { type: "snapshot", data: snap });
     }
+    this.combatFx.clear();
   }
 
-  private buildSnapshot(session: CharacterSession, fxBatch?: CombatFxEvent[]): WorldSnapshot {
-    const posse = this.posses.get(session.posseId)!;
-    const needMap =
-      session.lastMapRevision !== this.mapRevision ||
-      session.lastInside !== posse.insideBuildingId;
-    session.lastMapRevision = this.mapRevision;
-    session.lastInside = posse.insideBuildingId;
-
-    let floors: WorldSnapshot["floors"];
-    let blocked: WorldSnapshot["blocked"];
-    if (needMap) {
-      floors = [];
-      blocked = [];
-      for (let y = 0; y < this.map.height; y++) {
-        for (let x = 0; x < this.map.width; x++) {
-          const t = this.map.tiles[y]![x]!;
-          if (t === "wall" || t === "void") blocked.push({ x, y, type: t });
-          else floors.push({ x, y, type: t });
-        }
-      }
-    }
-
+  /** Build public records once per occupied layer per tick. Index the few
+   * slots that each viewer must replace with their own private details. */
+  private publicLayer(id: string | null) {
     const units: UnitPublic[] = [];
+    const personal = new Map<string, number[]>();
+    const dancers: number[] = [];
     for (const u of this.units.values()) {
-      // Hide units in other interiors
       const up = this.posses.get(u.posseId);
-      const ub = up?.insideBuildingId ?? u.buildingId;
-      if (ub !== posse.insideBuildingId) {
-        // still show if both outside
-        if (!(ub === null && posse.insideBuildingId === null)) continue;
-      }
-      // Skip dead non-leaders entirely (corpses are cleaned up; don't list as DOWN)
+      if ((up?.insideBuildingId ?? u.buildingId) !== id) continue;
       if (!u.alive && !u.isPlayerLeader && u.kind !== "player") continue;
 
       const pub: UnitPublic = {
@@ -8249,29 +8247,95 @@ export class GameWorld {
       };
       if (u.burn) pub.burning = true;
       if (up?.ride && up.leaderId === u.id) pub.ride = up.ride;
-      if (u.id === posse.leaderId && u.moveMode === "target" && posse.moveLabel === "GOING") {
-        pub.route = u.path.length ? u.path.slice(0, 12) : [{ x: u.tx, y: u.ty }];
-      }
       if (u.npcRole) pub.npcRole = u.npcRole;
+      if (u.aiRole) pub.aiRole = u.aiRole;
       if (u.dancerKey) {
         pub.dancerKey = u.dancerKey;
-        pub.revealStage = posse.dancerStages[u.id] ?? 0;
+        dancers.push(units.length);
       }
-      if (u.aiRole) pub.aiRole = u.aiRole;
-      if (u.posseId === posse.id) {
-        pub.trade = u.trade;
-        pub.takedowns = u.takedowns ?? 0;
-        pub.ownedWeapons = [...u.ownedWeapons];
-        pub.ownedArmors = [...u.ownedArmors];
-        if (u.weaponAmmo.size > 0) {
-          const ammo: Partial<Record<WeaponId, number>> = {};
-          for (const [wid, n] of u.weaponAmmo) ammo[wid] = n;
-          pub.weaponAmmo = ammo;
-        }
+      if (up?.isPlayer) {
+        const slots = personal.get(u.posseId) ?? [];
+        slots.push(units.length);
+        personal.set(u.posseId, slots);
       }
       units.push(pub);
     }
+    const posses = [...this.posses.values()]
+      .filter(p => id ? p.insideBuildingId === id : !p.insideBuildingId || p.isPlayer)
+      .map(p => ({
+        id: p.id, name: p.name, leaderId: p.leaderId, isPlayer: p.isPlayer,
+        hostile: p.hostile, color: p.color,
+      }));
+    return { units, personal, dancers, posses, posseKey: JSON.stringify(posses) };
+  }
 
+  private buildSnapshot(session: CharacterSession, fxBatch?: CombatFxEvent[], batch = new SnapshotBatch()): WorldSnapshot {
+    const posse = this.posses.get(session.posseId)!;
+    const needMap =
+      session.lastMapRevision !== this.mapRevision ||
+      (!session.conn?.stream && session.lastInside !== posse.insideBuildingId);
+    session.lastMapRevision = this.mapRevision;
+    session.lastInside = posse.insideBuildingId;
+
+    let floors: WorldSnapshot["floors"];
+    let blocked: WorldSnapshot["blocked"];
+    if (needMap) {
+      floors = [];
+      blocked = [];
+      for (let y = 0; y < this.map.height; y++) {
+        for (let x = 0; x < this.map.width; x++) {
+          const t = this.map.tiles[y]![x]!;
+          if (t === "wall" || t === "void") blocked.push({ x, y, type: t });
+          else floors.push({ x, y, type: t });
+        }
+      }
+    }
+
+    const id = posse.insideBuildingId;
+    let layer = batch.layers.get(id);
+    if (!layer) {
+      layer = this.publicLayer(id);
+      batch.layers.set(id, layer);
+    }
+    const units = layer.units.slice();
+    for (const index of layer.dancers) {
+      const pub = units[index];
+      units[index] = { ...pub, revealStage: posse.dancerStages[pub.id] ?? 0 };
+    }
+    for (const index of layer.personal.get(posse.id) ?? []) {
+      const pub = { ...units[index] };
+      const u = this.units.get(pub.id)!;
+      if (u.id === posse.leaderId && u.moveMode === "target" && posse.moveLabel === "GOING") {
+        pub.route = u.path.length ? u.path.slice(0, 12) : [{ x: u.tx, y: u.ty }];
+      }
+      pub.trade = u.trade;
+      pub.takedowns = u.takedowns ?? 0;
+      pub.ownedWeapons = [...u.ownedWeapons];
+      pub.ownedArmors = [...u.ownedArmors];
+      if (u.weaponAmmo.size > 0) {
+        const ammo: Partial<Record<WeaponId, number>> = {};
+        for (const [wid, n] of u.weaponAmmo) ammo[wid] = n;
+        pub.weaponAmmo = ammo;
+      }
+      units[index] = pub;
+    }
+
+    // A stream always belongs to the same viewer. Only their own cash and
+    // self marker differ from the shared, sorted public lists.
+    const posses = layer.posses.slice();
+    const mine = posses.findIndex(p => p.id === posse.id);
+    if (mine >= 0) posses[mine] = { ...posses[mine], cash: posse.cash };
+    // Cash updates already travel in "you". The decoder mirrors that field.
+    batch.signatures.set(posses, layer.posseKey);
+    if (!batch.presence) {
+      batch.presence = this.presencePublic();
+      batch.presenceKey = JSON.stringify(batch.presence);
+    }
+    const presence = batch.presence.slice();
+    const self = presence.findIndex(p => p.posseId === posse.id);
+    if (self >= 0) presence.unshift({ ...presence.splice(self, 1)[0], isSelf: true });
+    batch.signatures.set(presence, batch.presenceKey!);
+    if (!batch.districts.has(posse.rep)) batch.districts.set(posse.rep, this.districtsPublic(posse.rep));
     return {
       tick: this.tick,
       dayPhase: dayPhaseFromTick(this.tick),
@@ -8279,6 +8343,9 @@ export class GameWorld {
       you: {
         characterId: session.characterId,
         posseId: session.posseId,
+        moveAck: session.moveAck && {
+          ...session.moveAck, steering: this.leader(posse)?.moveMode === "dir",
+        },
         wire: session.wire,
         clubTrack: posse.insideBuildingId==="club_neon" ? posse.clubTrack ?? "neon" : undefined,
         autoUpgrade: !!posse.autoUpgrade,
@@ -8349,26 +8416,11 @@ export class GameWorld {
           };
         })(),
       },
-      districts: this.districtsPublic(posse.rep),
+      districts: batch.districts.get(posse.rep)!,
       units,
-      posses: [...this.posses.values()]
-        .filter((p) => {
-          // filter by same "layer"
-          if (p.isPlayer && p.id === posse.id) return true;
-          if (posse.insideBuildingId) return p.insideBuildingId === posse.insideBuildingId;
-          return !p.insideBuildingId || p.isPlayer;
-        })
-        .map((p) => ({
-          id: p.id,
-          name: p.name,
-          leaderId: p.leaderId,
-          isPlayer: p.isPlayer,
-          hostile: p.hostile,
-          cash: p.isPlayer && p.id === posse.id ? p.cash : undefined,
-          color: p.color,
-        })),
+      posses,
       buildings: (() => {
-        const list = this.map.buildings.map((b) => this.buildingPublicFromDef(b));
+        const list = batch.buildings ??= this.map.buildings.map((b) => this.buildingPublicFromDef(b));
         // Private mission layer: clone warehouse (etc.) under mi_* id so client renders interior
         if (posse.insideBuildingId?.startsWith("mi_") || posse.insideBuildingId?.startsWith("suite_")) {
           const tmpl = this.resolveBuildingDef(posse.insideBuildingId);
@@ -8381,7 +8433,7 @@ export class GameWorld {
               room.name = "REX · Double Feature";
               room.blurb = "Private screening. Phones off. Safeties off.";
             }
-            list.push(room);
+            return [...list, room];
           }
         }
         return list;
@@ -8389,7 +8441,7 @@ export class GameWorld {
       takenCars: posse.insideBuildingId ? undefined : TRAFFIC.filter(c => (this.propReadyAt.get(c.id) ?? 0) > this.tick).map(c => c.id),
       props: posse.insideBuildingId
         ? []
-        : this.map.props.map((p) => {
+        : batch.props ??= this.map.props.map((p) => {
             const readyTick = this.propReadyAt.get(p.id) ?? 0;
             const readyIn =
               this.tick < readyTick
@@ -8421,12 +8473,8 @@ export class GameWorld {
       memorialOpen: posse.memorialOpen,
       party: this.partyPublic(posse),
       partyInvite: posse.pendingInvite,
-      presence: this.presencePublic(posse),
-      recentChat: this.chat.filter((c) => {
-        if (c.system) return true;
-        // approximate: last lines only for UI; proximity already filtered on send
-        return true;
-      }).slice(-30),
+      presence,
+      recentChat: session.recentChat.slice(),
       combatLog: session.combatLog.slice(-12),
       ...(fxBatch && fxBatch.length
         ? {

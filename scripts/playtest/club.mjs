@@ -1,3 +1,4 @@
+import { installSnapshotReader } from "./snapshots.mjs";
 /** End-to-end club checks against a local client or a deployed release. */
 import { chromium } from "playwright";
 import { existsSync, mkdirSync } from "node:fs";
@@ -27,6 +28,7 @@ try {
       await page.waitForFunction(()=>!window.frame.dialogue);
     };
     try {
+      await installSnapshotReader(page);
       await page.addInitScript(mobile=>{
         localStorage.setItem("lc_onboard_v1","1");
         localStorage.setItem("lc_audio_v1",JSON.stringify({music:!mobile,sfx:false,voice:false}));
@@ -39,7 +41,7 @@ try {
           if(typeof data==="string" && data.includes('"auth"')){
             window.approach=(x,y)=>this.send(JSON.stringify({type:"intent.move",x,y}));
             this.addEventListener("message",e=>{
-              const msg=JSON.parse(e.data);
+              const msg=window.readGameMessage(e);
               if(msg.type==="snapshot")window.frame=msg.data;
             });
           }

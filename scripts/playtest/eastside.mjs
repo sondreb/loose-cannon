@@ -1,3 +1,4 @@
+import { installSnapshotReader } from "./snapshots.mjs";
 /** Live client journey. No position edits or reward/clock cheats. */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -28,6 +29,7 @@ const click = async (selector) => page.locator(selector).first()[mobile ? "tap" 
 const stage = async value => page.waitForFunction(stage => window.frame?.you.wire === stage, value);
 const talk = async id => page.waitForFunction(id => window.frame?.dialogue?.npcId === id,id,{ timeout:35000 });
 try {
+  await installSnapshotReader(page);
   await page.addInitScript(() => {
     localStorage.setItem("lc_onboard_v1","1");
     localStorage.setItem("lc_audio_v1",JSON.stringify({sfx:false,voice:false,music:false}));
@@ -35,7 +37,7 @@ try {
     WebSocket.prototype.send = function (data) {
       if (typeof data === "string" && data.includes('"type":"auth"')) {
         this.addEventListener("message", e=>{
-          const msg = JSON.parse(e.data);
+          const msg = window.readGameMessage(e);
           if (msg.type === "snapshot") window.frame = msg.data;
         });
       }

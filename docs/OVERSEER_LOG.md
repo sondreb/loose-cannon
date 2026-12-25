@@ -863,3 +863,8 @@ Applied continuous street materials and framed architectural panels. Build, 56 c
 ### 2026-12-25 - City art and HUD
 
 - Built on `6b1b12c`. Added the skyline, street lighting, industrial and interior details, warmer HUD, map and crew views, and touch controls. Verified production build, 96 tests, audio, model assets and smoke on retry. Desktop and emulated phone checks passed for presentation, clubs, REX and saved crew styling. Added small-screen layout assertions.
+
+### 2026-12-25 - Network movement and street cast
+
+- Added acknowledged movement, route prediction, buffered actors and ordered snapshot changes. Shared per-layer public state and separated chat histories. Rebuilt 24 adult characters and their poses, updated customization, and added individual street dialogue and 22 contract endings.
+- Production build, 110 tests, audio, models, realm routing, dedicated-server smoke and delayed desktop and emulated phone play passed locally. An eight-second 80-client movement run averaged 242 Kbps downstream per client at 29.99 simulation ticks per second. Physical devices and sustained multiplayer combat remain unmeasured.

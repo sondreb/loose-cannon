@@ -11,7 +11,7 @@ export type ModelCrewSkin = CrewPortrait | (typeof staff)[keyof typeof staff]["s
 export type CastSheet = ModelCrewSkin | `weapon-${WeaponId}`;
 export function castAsset(skin: CastSheet, kind: "model" | "sprite") {
   const path = kind === "model" ? `models/${skin}.glb` : `sprites/models/${skin}.webp`;
-  return `/art/${path}?cast=9`;
+  return `/art/${path}?cast=10`;
 }
 type Appearance = Pick<UnitPublic,"id" | "name" | "gender" | "portrait">;
 function staffArt(id: string) {

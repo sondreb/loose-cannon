@@ -1,7 +1,15 @@
 # Implementation Status
 
-Last updated: 2026-12-25 (city art and HUD)
+Last updated: 2026-12-25 (movement, network traffic and street cast)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Movement, network traffic and street cast (2026-12-25)
+
+- The leader responds immediately to keyboard, stick, click and map orders. The client matches each command to the server tick that processed it, predicts through route turns for at most 320 ms, and eases corrections. Other actors use buffered positions. A lost steering refresh stops the boss after 600 ms. Click orders continue. Combat, movement, interactions and rewards remain server-authoritative.
+- Browsers receive a baseline and then ordered changes. The server shares public records per layer, skips superseded snapshots on backed-up sockets and compresses large messages. Inventory, cash, chat history and personal story state stay separate. Clients without delta support still receive full snapshots.
+- A local eight-second movement run after warmup measured 150, 180 and 242 Kbps downstream per client at 1, 48 and 80 players respectively. The 80-player run averaged 29.99 simulation ticks per second and the slowest client received 29.87 updates per second. The old uncompressed single-player outdoor stream was about 9 Mbps. These checks exclude map and asset downloads. See [the protocol and test commands](./architecture.md#37-protocol-for-local-dev).
+- All 24 street models now have distinct proportions and more detailed outfits, faces and accessories. Each has 96 poses at 168×224, up from 144×192. The wardrobe, custom boss worker, held weapons, silhouettes and burn animations follow the new models. The 11 named street hires have individual greetings, tips and joining lines. All 22 contracts have a closing joke. The club and both Dead Line endings have new dialogue, with existing voice clips retained.
+- The production build, 110 automated tests, map and cast checks, audio lifecycle, realm routing, and a dedicated-server smoke run passed locally. The first smoke run during simultaneous browser and art work received a payout but timed out awaiting the new snapshot. Desktop and emulated mobile checks covered customization and delayed movement. Next verify sustained performance on physical phones and profile a busy multiplayer firefight on a real network.
 
 ## City art and HUD (2026-12-25)
 

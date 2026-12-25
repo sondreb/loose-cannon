@@ -3,10 +3,10 @@
  * Frames have true alpha, four idle poses and eight walking poses per direction.
  */
 import type { BossLook, WorldSnapshot } from "@loose-cannon/shared";
-import { Assets, Rectangle, Texture } from "pixi.js";
+import { Assets, Rectangle, Texture, type Sprite } from "pixi.js";
 import { castAsset, type CastSheet } from "./crewPortraits";
 
-export const MODEL_UNIT_SPRITE_H = 84;
+export const MODEL_UNIT_SPRITE_H = 94;
 export const MODEL_UNIT_ANCHOR_Y = 0.86;
 export type ModelPropKind = "taxi" | "sedan" | "dumpster" | "motorcycle" | "phonebooth" | "mailbox" | "hydrant" | "cone";
 const props: readonly ModelPropKind[] = ["taxi", "sedan", "dumpster", "motorcycle", "phonebooth", "mailbox", "hydrant", "cone"];
@@ -62,12 +62,38 @@ function sliceAtlas(atlas: Texture, w: number, h: number, count: number) {
 // Only request a character when it first appears on screen. Pixi's fallback art
 // stays available if a sheet is missing, and a failed download never loops per frame.
 const requested = new Set<CastSheet>();
+const lastDraw = new Map<CastSheet, number>();
+const keepWarmMs = 20000;
+let lastTrim = 0;
+
+function castFrames(atlas: Texture) {
+  // The street usually displays a 224px pose at 60–100px. Sampling a single
+  // texel pair made fine straps, jewellery and facial details shimmer in motion.
+  atlas.source.autoGenerateMipmaps = true;
+  atlas.source.scaleMode = "linear";
+  return sliceAtlas(atlas, atlas.width/12, atlas.height/8, 12);
+}
+
+// Keep recently seen outfits around corners, but don't retain a decoded 14 MB
+// sheet and its GPU copy for every pedestrian ever passed on a long trip.
+function trimCast(now: number) {
+  if (now - lastTrim < 2500) return;
+  lastTrim = now;
+  for (const [skin, seen] of lastDraw) {
+    if (now - seen < keepWarmMs) continue;
+    frames.delete(skin);
+    lastDraw.delete(skin);
+    requested.delete(skin);
+    void Assets.unload(castAsset(skin, "sprite"));
+  }
+}
+
 export function warmActor(skin: CastSheet) {
   if (requested.has(skin)) return;
   requested.add(skin);
   void Assets.load<Texture>(castAsset(skin, "sprite")).then(atlas => {
-    atlas.source.scaleMode = "linear";
-    frames.set(skin, sliceAtlas(atlas, atlas.width/12, atlas.height/8, 12));
+    frames.set(skin, castFrames(atlas));
+    lastDraw.set(skin, performance.now());
   }).catch(error => console.warn("Unable to load character", skin, error));
 }
 
@@ -75,47 +101,63 @@ export function warmActor(skin: CastSheet) {
 // drops superseded requests. A pre-rendered face remains usable during loading.
 const readyLooks = new Map<string, Texture[]>();
 const failedLooks = new Set<string>();
-let maker:Worker | undefined, busy=false, disabled=false;
+const lastVisible = new Map<string, number>();
+let maker:Worker | undefined, baking:string | undefined, disabled=false;
 let wanted=new Map<string,BossLook>();
 let idleTimer=0;
-export function syncBossLooks(snap:WorldSnapshot) {
+export function syncBossLooks(snap:WorldSnapshot, sprites: ReadonlyMap<string, Sprite>) {
+  const now = performance.now();
+  trimCast(now);
+  const limit = matchMedia("(pointer: coarse)").matches ? 6 : 8;
   const next=new Map<string,BossLook>();
   for(const u of snap.units) if(u.look && u.posseId===snap.you.posseId) next.set(JSON.stringify(u.look),u.look);
-  for(const u of snap.units) if(u.look && next.size<12) next.set(JSON.stringify(u.look),u.look);
+  // Reserve the local player first. Don't render 96 poses for a custom boss
+  // across town. Other players retain their selected portrait as a fallback.
+  for(const u of snap.units) if(u.look && next.size<limit && sprites.get(u.id)?.visible) next.set(JSON.stringify(u.look),u.look);
+  for (const key of next.keys()) lastVisible.set(key, now);
+  // Spend spare slots on recently visible sheets. A small camera pan or a
+  // doorway should not cancel an in-progress bake and immediately restart it.
+  for (const [key, look] of wanted) {
+    if (next.has(key)) continue;
+    if (next.size < limit && (readyLooks.has(key) || baking===key) &&
+        now - lastVisible.get(key)! < keepWarmMs) next.set(key, look);
+    else lastVisible.delete(key);
+  }
   wanted=next;
   for (const key of failedLooks) if(!next.has(key)) failedLooks.delete(key);
   for (const [key,sheet] of readyLooks) if(!next.has(key)) {
     readyLooks.delete(key);
+    const bitmap = sheet[0].source.resource as ImageBitmap;
     sheet[0].source.destroy();
+    bitmap.close();
   }
-  if(busy || disabled) return;
+  if(baking || disabled) return;
   for(const [key,look] of next) {
     if(readyLooks.has(key) || failedLooks.has(key)) continue;
     clearTimeout(idleTimer);
     try {
       maker ??= new Worker(new URL("./bossAtlas.worker.ts",import.meta.url),{type:"module"});
-      busy=true;
+      baking=key;
       maker.onerror=e=>{
         console.warn("Street model unavailable",e.message);
         maker?.terminate();
         maker=undefined;
-        busy=false;
+        baking=undefined;
         disabled=true;
       };
       maker.onmessage=({data})=>{
-        busy=false;
+        baking=undefined;
         if(data.error){
           console.warn("Could not dress street model",data.error);
           failedLooks.add(key);
         } else if(wanted.has(key)) {
           const atlas=Texture.from(data.bitmap as ImageBitmap,true);
-          atlas.source.scaleMode="linear";
-          readyLooks.set(key,sliceAtlas(atlas,atlas.width/12,atlas.height/8,12));
+          readyLooks.set(key,castFrames(atlas));
         } else data.bitmap.close();
         idleTimer=window.setTimeout(()=>{maker?.terminate(); maker=undefined;},15000);
       };
       maker.postMessage(look);
-    } catch { disabled=true; }
+    } catch { baking=undefined; disabled=true; }
     break;
   }
 }
@@ -137,11 +179,14 @@ export function bossFightSheet(look:BossLook) {
 
 /** `phase` uses existing walkCycle radians; direction is the server 0–7 octant. */
 export function modelUnitTexture(skin: CastSheet, direction: number, phase = 0, walking = false, look?:BossLook): Texture | null {
-  if (!frames.has(skin)) { warmActor(skin); return null; }
+  const sheet=look && readyLooks.get(JSON.stringify(look));
+  if (!sheet) {
+    if (!frames.has(skin)) { warmActor(skin); return null; }
+    lastDraw.set(skin, performance.now());
+  }
   const octant = ((Math.round(direction) % 8) + 8) % 8;
   const cycle = ((phase / (Math.PI * 2)) % 1 + 1) % 1;
   const frame = walking ? 4 + Math.floor(cycle * 8) : Math.floor(cycle * 4);
-  const sheet=look && readyLooks.get(JSON.stringify(look));
   return (sheet ?? frames.get(skin))?.[octant * 12 + frame] ?? null;
 }
 

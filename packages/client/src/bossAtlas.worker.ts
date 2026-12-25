@@ -4,7 +4,9 @@ import * as T from "three";
 import type { BossLook } from "@loose-cannon/shared";
 import { loadActor, fitActor, disposeObject } from "./tailor";
 
-const w=144,h=192,view=2.7;
+// 96 poses at the same resolution as the street cast. Neither atlas edge
+// exceeds 2048 pixels, including on a phone with a limited drawing buffer.
+const w=168,h=224,view=2.7;
 const surface=new OffscreenCanvas(w*12,h*8);
 const renderer=new T.WebGLRenderer({canvas:surface,alpha:true,antialias:true});
 renderer.toneMapping=T.ACESFilmicToneMapping;

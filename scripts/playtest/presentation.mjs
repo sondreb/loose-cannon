@@ -1,3 +1,4 @@
+import { installSnapshotReader } from "./snapshots.mjs";
 /** Live Vite/Mode A browser checks; day/night snapshots are separate renderer fixtures. */
 import { chromium } from 'playwright';
 import { mkdir, writeFile, access } from 'node:fs/promises';
@@ -6,6 +7,47 @@ import assert from 'node:assert/strict';
 
 const baseUrl = process.env.PLAYTEST_URL || 'http://127.0.0.1:5173';
 const healthUrl = process.env.PLAYTEST_HEALTH_URL || 'http://127.0.0.1:3001/health';
+const lag = process.argv.includes('--lag');
+
+// Optional real-server exercise. Model TCP head-of-line blocking by delivering
+// queued messages in order, including bursts after a delayed packet.
+async function simulateLag(page) {
+  await page.addInitScript(host => {
+    function delayed(forward) {
+      let count = 0;
+      const queue = [];
+      function drain() {
+        while (queue.length && queue[0].due <= performance.now()) forward(queue.shift().data);
+        if (queue.length) setTimeout(drain, Math.max(1, queue[0].due - performance.now()));
+      }
+      return data => {
+        queue.push({data, due: performance.now() + 100 + (++count % 7 === 0 ? 65 : 0)});
+        if (queue.length === 1) drain();
+      };
+    }
+    window.WebSocket = class extends WebSocket {
+      constructor(url, protocols) {
+        super(url, protocols);
+        if (new URL(url).host !== host) return;
+        this.outbound = delayed(data => {
+          if (this.readyState === WebSocket.OPEN) super.send(data);
+        });
+        const inbound = delayed(data => {
+          if (this.readyState === WebSocket.OPEN) this.dispatchEvent(new MessageEvent("message", { data }));
+        });
+        this.addEventListener("message", event => {
+          if (!event.isTrusted) return;
+          event.stopImmediatePropagation();
+          inbound(event.data);
+        });
+      }
+      send(data) {
+        if (this.outbound) this.outbound(data);
+        else super.send(data);
+      }
+    };
+  }, new URL(healthUrl).host);
+}
 const out = new URL('../../playtest-out/', import.meta.url);
 const pathFor = name => fileURLToPath(new URL(name, out));
 await mkdir(out, { recursive: true });
@@ -84,6 +126,23 @@ async function checkStreetMovement(page) {
   // Require both authoritative movement and visible travel in the intended direction.
   for (const [key, dx, dy] of [['s',1,1], ['ArrowUp',-1,-1], ['a',-1,1], ['ArrowRight',1,-1]]) {
     const start = await page.evaluate(() => window.qaView.leaderWorldPos());
+    if (lag) {
+      // Release on local feedback. Waiting for a round trip before releasing
+      // can take a fast runner out of the test area on slower renderers.
+      await page.keyboard.down(key);
+      try {
+        await page.waitForFunction(({ start, dx, dy }) => {
+          const p = window.qaView.leaderWorldPos();
+          return (p.x-start.x)*dx > .5 && (p.y-start.y)*dy > .5;
+        }, { start, dx, dy }, { timeout: 4000 });
+      } finally { await page.keyboard.up(key); }
+      await page.waitForFunction(({ start, dx, dy }) => {
+        const s = window.qaGame.snapshot, boss = s.units.find(u => u.posseId === s.you.posseId && u.isPlayerLeader);
+        return s.you.action === 'IDLE' && (boss.x-start.x)*dx > .5 && (boss.y-start.y)*dy > .5 &&
+          Math.hypot(boss.x-start.x, boss.y-start.y) < 6 && window.qaView.distToLeader(boss.x,boss.y) < .15;
+      }, { start, dx, dy }, { timeout: 4000 });
+      continue;
+    }
     await page.keyboard.down(key);
     try {
       await page.waitForFunction(({ start, dx, dy }) => {
@@ -144,6 +203,28 @@ async function checkTouchHud(page) {
     assert.equal(await page.locator('#mobMode').getAttribute('aria-pressed'), String(attack));
     assert.equal(await page.locator('#mobMode .attack-symbol').isVisible(), attack);
     assert.equal(await page.locator('#mobMode .use-symbol').isVisible(), !attack);
+  }
+  const pad = await page.locator('.mob-joy-base').boundingBox();
+  const start = await page.evaluate(() => window.qaView.leaderWorldPos());
+  const finger = { x: pad.x + pad.width / 2, y: pad.y + pad.height / 2 };
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+  try {
+    await touch('touchStart', [finger]);
+    await touch('touchMove', [{ ...finger, y: finger.y - 32 }]);
+    await page.waitForFunction(start => {
+      const p = window.qaView.leaderWorldPos();
+      return p.x < start.x - .7 && p.y < start.y - .7;
+    }, start, { timeout: 4000 });
+    await touch('touchMove', [finger]);
+    await page.waitForFunction(start => {
+      const s = window.qaGame.snapshot, boss = s.units.find(u => u.posseId === s.you.posseId && u.isPlayerLeader);
+      return s.you.moveAck?.steering === false && boss.x < start.x - .4 && boss.y < start.y - .4 &&
+        window.qaView.distToLeader(boss.x,boss.y) < .1;
+    }, start, { timeout: 4000 });
+  } finally {
+    await touch('touchEnd', []);
+    await cdp.detach();
   }
 }
 
@@ -207,6 +288,8 @@ try {
     const context = await browser.newContext({ viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: mobile ? 2 : 1 });
     const page = await context.newPage(); observeErrors(page, label);
     try {
+      if (lag) await simulateLag(page);
+      await installSnapshotReader(page);
       await page.addInitScript(() => {
         localStorage.setItem('lc_onboard_v1', '1');
         localStorage.setItem('lc_audio_v1', JSON.stringify({ music: false, sfx: false, voice: false }));
@@ -220,7 +303,7 @@ try {
             if (qa.authCount === 1) {
               // Registered after GameSocket's handler. Observe, never rewrite incoming data.
               this.addEventListener('message', event => {
-                const msg = JSON.parse(String(event.data));
+                const msg = window.readGameMessage(event);
                 if (msg.type === 'auth.ok') qa.auth = msg;
                 if (msg.type === 'snapshot') {
                   qa.snapshot = msg.data;
@@ -311,7 +394,7 @@ try {
     } finally { await closeGameSocket(page).catch(error => failures.push(error.message)); await context.close(); }
   }
   assert.deepEqual(failures, [], 'Browser runtime/network failures');
-  await writeFile(pathFor('presentation-report.json'), JSON.stringify({ status: 'passed', report, failures,
+  await writeFile(pathFor('presentation-report.json'), JSON.stringify({ status: 'passed', lag, report, failures,
     note: 'Live screenshots and entrance checks use untouched server snapshots. Day/night images are isolated renderer fixtures from captured terrain; no gameplay sockets or weather overrides.' }, null, 2));
 } finally { await browser.close(); }
 
