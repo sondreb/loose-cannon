@@ -80,12 +80,19 @@
 .crew-model-preview__controls button:focus-visible { outline: 2px solid #d6ba7c; outline-offset: 2px; }
 .crew-model-preview__controls button:disabled { opacity: .45; cursor: default; }
 .crew-editor-gallery { display:flex; flex-direction:column; min-width:0; min-height:0; max-height:70vh; }
-#crewEditorModel .crew-model-preview { background:#0c161bdd; border-radius:10px; border-color:#99d1cc4d; margin:0; }
+#crewEditorModel .crew-model-preview { background:#1b1516; border-radius:5px; border-color:#b683504d; margin:0; }
 #crewEditorModel .crew-model-preview__header { padding:8px 10px; color:#eec582; }
 #crewEditorModel .crew-model-preview__header span { display:none; }
 #crewEditorModel .crew-model-preview__viewport {
   height:clamp(175px,34vh,350px);
-  background:radial-gradient(ellipse at 50% 38%, #525455, #222b2d 65%, #161c1e);
+  isolation:isolate;
+  background:#17141a;
+}
+#crewEditorModel .crew-model-preview__viewport::before {
+  content:""; position:absolute; inset:-5px; z-index:-1; pointer-events:none;
+  background:linear-gradient(180deg,#0c0b1466,#190d0990 47%,#080a13de),
+    url("/art/city/horizon.webp") 43% center / cover;
+  filter:blur(2px);
 }
 @media (min-width:901px) {
   #crewEditorModal .crew-editor-body { grid-template-columns:245px 1fr; }

@@ -45,7 +45,7 @@ import { wardrobe } from "./styleCatalog";
 import { createBossStyle, savedLook, storeLook } from "./bossStyle";
 import { renderSuite } from "./suite";
 import { renderEncounter } from "./clubEncounter";
-import { unitFaceUrl } from "./crewPortraits.js";
+import { crewFaceUrl, unitFaceUrl } from "./crewPortraits.js";
 import {
   ARMOR_BAR_ORDER,
   armorIconDataUrl,
@@ -3850,7 +3850,7 @@ const ONBOARD_STEPS: OnboardStep[] = [
       "War Zone (PvP) — south of the red line. Rival posses shoot back.",
       "Deep war, docks, and neon edge unlock with street rep.",
     ],
-    art: "/art/splash.jpg?v=3",
+    art: "/art/city/horizon.webp",
   },
   {
     title: "Build your posse",
@@ -3860,7 +3860,7 @@ const ONBOARD_STEPS: OnboardStep[] = [
       "Random street hires are equally likely to be women or men.",
       "Boss goes DOWNED if bodyguards still stand — they cover you until the wipe.",
     ],
-    art: "/art/gangster-female.jpg",
+    art: crewFaceUrl("goon-f-02"),
   },
   {
     title: "Move & fight",
@@ -3880,7 +3880,7 @@ const ONBOARD_STEPS: OnboardStep[] = [
       "Bartenders, fixers, and dealers have their own deals.",
       "Cash is king. Don't die broke.",
     ],
-    art: "/art/bartender-female.jpg",
+    art: "/art/bartender-female.jpg?cast=11",
   },
   {
     title: "You're ready",
@@ -3890,7 +3890,7 @@ const ONBOARD_STEPS: OnboardStep[] = [
       "Crash Pad (west green roof): E inside, walk in, E to open stash. Pocket cash dies on wipe — house cash does not.",
       "Proximity chat for nearby players. Good luck, boss.",
     ],
-    art: "/art/splash.jpg",
+    art: "/art/title-screen.png?v=rainfall",
   },
 ];
 

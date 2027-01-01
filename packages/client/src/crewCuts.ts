@@ -47,36 +47,22 @@ function panels() {
 
 export function jacket(outfit: ModelCrewSkin) {
   const { grid, wrap, stud, parts } = panels();
-  const suit = ["goon-m-02", "goon-m-07", "goon-f-12", "goon-f-10"].includes(outfit);
-  const biker = ["goon-m-01", "goon-m-03", "goon-f-01", "goon-f-07", "goon-f-11"].includes(outfit);
+  const suit = ["goon-m-04", "goon-m-06", "goon-m-07"].includes(outfit);
+  const biker = ["goon-m-02", "goon-f-01", "goon-f-08", "goon-f-03"].includes(outfit);
   const hardware = biker || outfit === "goon-f-08" ? "steel" : "brass";
-  if (suit || biker || outfit === "goon-f-05") {
+  if (biker || outfit === "goon-f-05") {
     // The sides flare out from the belt. Cut away the fronts to clear
     // the thighs in the ready pose and keep the buckle visible.
-    const hem = suit ? (outfit === "goon-m-02" ? .685 : .765) : biker ? .925 : .825;
-    const spread = suit ? .312 : .289;
+    const hem = biker ? .925 : .825;
+    const spread = .289;
     wrap("shell", [
       [hem + .01, spread - .012, .21, 1.02], [hem, spread, .225, 1.02],
       [hem + .022, spread, .227, .94], [.976, .28, .216, .61],
       [1.046, .248, .198, .4], [1.135, .225, .179, .25],
     ], -.018);
     wrap("hide", [[hem + .007, spread + .002, .229, 1.02], [hem + .018, spread + .002, .23, .98]], -.018);
-    if (suit) {
-      // Stitched half-belt across the back of the coat.
-      wrap("hide", [[1.008,.281,.214,2.13],[1.048,.247,.202,2.13]]);
-      for (const side of [-1,1]) stud("brass",side*.199,1.027,-.14,.014);
-    }
   }
-  if (suit || biker || outfit === "goon-m-08" || outfit === "goon-f-09") {
-    const high = biker || outfit === "goon-m-08";
-    const y = high ? 1.594 : 1.561;
-    wrap(high ? "hide" : "shell", [
-      [1.446, .232, .173, .86], [1.493, .207, .169, .72],
-      [y, .15, .141, .61], [y + .006, .138, .13, .62], [y - .021, .128, .116, .62],
-    ], .032);
-    wrap(hardware, [[y - .013, .163, .149, .63], [y - .009, .161, .148, .63]], .032);
-  }
-  if (outfit.startsWith("goon-m") && outfit !== "goon-m-08" && outfit !== "goon-m-06") {
+  if (suit) {
     // Peaked revers, narrow at the waist, with a pressed ridge and a notch.
     const dress = outfit === "goon-m-04";
     const rows: [number, number, number, number, number][] = [
@@ -86,14 +72,14 @@ export function jacket(outfit: ModelCrewSkin) {
       [1.535,.077,.133,.107,.067],
     ];
     for (const side of [-1, 1]) {
-      grid(suit ? "hide" : "shell", 8, rows.length - 1, (u, j) => {
+      grid("shell", 8, rows.length - 1, (u, j) => {
         const [y, inner, outer, z, edge] = rows[j];
         const t = side > 0 ? u : 1 - u;
         return [side * (inner + (outer - inner) * t), y + .017 * t,
           z + (edge - z) * t * t + .014 * Math.sin(Math.PI * t)];
       });
       stud(hardware, side * .143, 1.403, .231, .011);
-      if (dress || suit || outfit === "goon-m-05") {
+      if (dress || outfit === "goon-m-07") {
         const collar = [[.074,1.408,.239,.003],[.026,1.489,.236,.092],
           [.035,1.511,.196,.079],[.067,1.544,.078,.041]];
         grid(dress ? "ivory" : "wine", 6, collar.length - 1, (u, j) => {
@@ -106,7 +92,7 @@ export function jacket(outfit: ModelCrewSkin) {
     if (dress) grid("brass", 1, 1, (u, j) => [(u - .5) * .073, 1.295 + .012 * j, .233]);
   }
   // Studded belts and recessed buckles, below the moving front.
-  const punk = ["goon-f-08","goon-m-06","goon-f-03"].includes(outfit);
+  const punk = ["goon-f-02","goon-m-02","goon-f-03"].includes(outfit);
   if (punk || outfit === "goon-m-08" || outfit === "goon-f-09") {
     wrap("hide", [[.914,.252,.187,.21],[.921,.258,.193,.21],[.985,.258,.193,.21],[.992,.252,.187,.21]]);
     for (let i = 1; i < 20; i++) {

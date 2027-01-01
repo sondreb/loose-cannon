@@ -1,10 +1,11 @@
 /** Validate exported glTF structure, animation targets, and atlas dimensions. */
+import { wardrobe } from "../../packages/client/src/styleCatalog.ts";
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 const base=new URL('../../packages/client/public/art/',import.meta.url);
 const manifest=JSON.parse(await readFile(new URL('sprites/models/manifest.json',base),'utf8'));
 const cast=JSON.parse(await readFile(new URL('sprites/models/cast.json',base),'utf8'));
-assert.equal(Object.keys(cast).length,24);
+assert.equal(Object.keys(cast).length,27);
 const silhouettes={m:new Set(),f:new Set()};
 for(const [name,spec]of Object.entries({...manifest.specs,...cast})) {
   const glb=await readFile(new URL(`models/${name}.glb`,base));
@@ -33,11 +34,18 @@ for(const [name,spec]of Object.entries({...manifest.specs,...cast})) {
       const joint=id=>model.nodes.find(node=>node.name===id);
       const thigh=joint("legL").scale?.[0]??1;
       const stance=joint("legR").translation[0];
-      const [chest,,depth]=joint("torso").scale;
+      // glTF omits the scale property for an identity transform.
+      const [chest,,depth]=joint("torso").scale ?? [1,1,1];
       assert.ok([thigh,stance,chest,depth].every(n=>Number.isFinite(n)&&n>0));
       assert.equal(thigh,joint("legR").scale?.[0]??1);
       assert.equal(stance,-joint("legL").translation[0]);
       silhouettes[name.split("-")[1]].add([chest,depth,thigh,stance].join(","));
+    }
+    if (Object.hasOwn(wardrobe,name)) {
+      const {skin,coat}=wardrobe[name];
+      for(const slot of ["skin-"+skin,"cloth-"+coat]){
+        assert.ok(model.materials.some(m=>m.name===slot),name+": missing dye material "+slot);
+      }
     }
     const heads=model.nodes.filter(node=>node.name==="portrait");
     assert.equal(heads.length,1,`${name}: one face`);
@@ -59,13 +67,13 @@ for(const [name,spec]of Object.entries({...manifest.specs,...cast})) {
       assert.ok(surfaces.length>0 && surfaces.every(mat=>mat.normalTexture && mat.pbrMetallicRoughness.baseColorTexture),
         `${name}: textured ${prefix} materials`);
     }
-    if(name!=="goon-m-05"){ // shaved head
+    if(!["goon-m-01","goon-m-07","goon-f-06"].includes(name)){ // shaved head
       const locks=model.nodes.filter(node=>node.name==="combedHair");
       assert.equal(locks.length,1,`${name}: single hair mesh`);
       const hair=model.meshes[locks[0].mesh].primitives;
       assert.equal(hair.length,1);
       assert.ok(hair[0].attributes.COLOR_0!==undefined && hair[0].attributes.TEXCOORD_0!==undefined);
-      if(["goon-f-01","goon-f-02","goon-f-03","goon-f-04","goon-f-05","goon-f-06","goon-f-07","goon-f-11","kate","venus","rita"].includes(name)){
+      if(["goon-f-01","goon-f-02","goon-f-03","goon-f-04","goon-f-05","goon-f-07","goon-f-08","goon-f-09","goon-f-10","goon-f-11","goon-f-12","goon-m-08","gambler","venus"].includes(name)){
         const binding=model.skins[locks[0].skin];
         assert.deepEqual(binding.joints.map(i=>model.nodes[i].name),["scalp","hairSwing"]);
         assert.ok(hair[0].attributes.JOINTS_0!==undefined && hair[0].attributes.WEIGHTS_0!==undefined);

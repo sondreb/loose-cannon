@@ -1,7 +1,7 @@
 [data-trade="gunner"] { --ink:#ff995a; --cut:0%; }
 [data-trade="heavy"] { --ink:#72d7ef; --cut:50%; }
 [data-trade="medic"] { --ink:#83e6a7; --cut:100%; }
-.trade-art { display:block; background: url("/art/crew-trades.webp") var(--cut) 14% / 300% auto no-repeat; }
+.trade-art { display:block; background: url("/art/crew-trades.webp?v=11") var(--cut) 4% / 300% auto no-repeat; }
 #possePanel .badge.duty, #possePanel .stripes { color:var(--ink,#f2c483); background:#0d1012; text-transform:uppercase; }
 #crewEditorModal .crew-editor-card { background:#111815; border:1px solid #806442; color:#f9e6bd; }
 #crewEditorModal :is(.crew-profile-hero, .crew-roster-card) { border-radius:3px; background-color:#272123; }

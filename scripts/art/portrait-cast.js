@@ -7,73 +7,50 @@ import { sculptFace } from "./face-rig.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
-// Landmarks measured on a 206-unit square. Eyes (left/right), then chin.
-// The original painting supplies the albedo on the front of a shaped head.
+// Identity, inks, cut, jacket, lining, trade, proportions and painted landmarks.
+// The six measures are shoulders, waist / bodice, depth, sleeve, leg, stance.
+// Portrait coordinates are local pixels before the three-pixel atlas gutter:
+// left pupil, right pupil, eye line, nose x/y, mouth y and chin y.
 const cast = [
-  // Look, landmarks, skin, hair, hairstyle, jacket, shirt, wardrobe.
-  ["goon-m-01",[102,54,132,60,114,119],"ae7052","251c1a","crop","202431","e7d6ab","biker"],
-  ["goon-m-02",[79,55,105,50,100,101],"ab735d","141321","pompadour","812963","1c151f","pinstripe"],
-  ["goon-m-03",[104,63,130,64,112,116],"d39c7f","32272c","beanie","242a35","e4dcc9","patches"],
-  ["goon-m-04",[108,69,135,72,119,127],"b27751","27201e","slick","352328","e8cca0","waistcoat"],
-  ["goon-m-05",[86,39,109,36,100,80],"d49354","312323","bald","a52c24","fff1c7","plaid"],
-  ["goon-m-06",[92,62,115,59,107,100],"c28c78","1b1726","punk","694196","211f29","hoodie"],
-  ["goon-m-07",[90,70,125,70,108,127],"c17a5b","231920","quiff","b52988","532140","silk"],
-  ["goon-m-08",[82,69,110,68,97,119],"aa8675","121427","knot","1b2531","525975","vest"],
-  ["goon-f-01",[86,51,105,46,98,85],"ac674a","211526","waves","24202c","161218","leather"],
-  ["goon-f-02",[118,46,139,51,126,87],"f3d4cc","d8e3f3","bob","a9c5db","808dba","chrome"],
-  ["goon-f-03",[90,58,111,55,104,93],"e1a177","fbd780","sweep","ff2483","ee2380","leopard"],
-  ["goon-f-04",[120,46,139,55,121,87],"84452f","201328","curls","20202b","fcf0df","denim"],
-  ["goon-f-05",[115,42,139,47,122,81],"ebc1ae","131527","bob","ae1528","bf2332","brocade"],
-  ["goon-f-06",[89,47,113,41,108,89],"d79165","ba481b","curls","536579","9b2521","match"],
-  ["goon-f-07",[92,48,114,45,110,83],"bd865b","211c1b","long","b42923","191720","race"],
-  ["goon-f-08",[87,70,106,66,101,100],"e5ae94","f21b8d","hawk","28212f","1a141c","studs"],
-  ["goon-f-09",[87,73,116,71,104,117],"864327","1d1319","afro","f3a310","18171b","taxi"],
-  ["goon-f-10",[82,81,114,80,100,133],"ba714c","291818","rolls","066d6c","ebe2ce","corner"],
-  ["goon-f-11",[81,72,115,68,102,124],"d79062","ae3814","braids","29252a","c34c1a","electric"],
-  ["goon-f-12",[85,63,116,62,103,112],"c68260","beb5bc","pompadour","183cba","161620","pearls"],
-  ["vince",[117,56,135,58,125,85],"af785d","423633","crop","c9ac80","e1c69c","apron","bartender-male"],
-  ["venus",[109,49,125,47,119,69],"ce877d","21152e","tail","191525","f43287","club","bartender-female"],
-  ["kate",[105,46,122,46,114,66],"b57851","301719","tail","221b28","b85e35","bar","bartender-female-2"],
-  ["rita",[114,63,135,71,121,107],"e8b3aa","e6dfed","sweep","342438","873caa","fur","club-female-2"],
+  ["goon-m-01","965939","211814","bald","593824","242022","Shearling",[1.34,1.18,1.27,1.29,1.22,1.24],[146,219,103,182,129,159,257]],
+  ["goon-m-02","cc8860","181617","punk","a83c2b","242327","Speedway",[.91,.88,.89,.89,1,.96],[156,229,119,193,149,177,231]],
+  ["goon-m-03","a66944","221e1b","crop","39363a","1d1c1a","Fixer",[1,.97,1,1.07,1.03,.98],[148,220,131,184,173,199,260]],
+  ["goon-m-04","c18461","c5b6a5","slick","383337","f6dcc1","Financier",[1.08,1.02,1.08,1,1.04,1.06],[143,222,126,185,159,193,259]],
+  ["goon-m-05","b57b55","30251c","crop","473a32","292321","Veteran",[1.24,.85,1.19,1.39,1.17,1.11],[151,226,97,190,130,160,218]],
+  ["goon-m-06","d5936f","181318","slick","e7d3b6","221c1a","Ivory",[1.01,.83,.95,.92,.9,.94],[153,225,95,190,121,150,207]],
+  ["goon-m-07","854929","181417","bald","413434","f5dcbf","Kingpin",[1.27,1.24,1.34,1.23,1.25,1.26],[146,218,85,185,111,143,232]],
+  ["goon-m-08","b77750","241c1b","waves","dfccb3","3c3838","Tech",[.96,.93,.96,.88,1.06,.99],[151,218,96,185,122,149,207]],
+  ["goon-f-01","ce855c","1b1414","tail","282323","241e21","Driver",[.94,.98,.98,.94,.99,1.04],[148,209,133,181,170,197,235]],
+  ["goon-f-02","c57a54","903a1d","waves","872923","752222","Brawler",[1.05,1.05,1.05,1.03,1.12,1.12],[128,189,116,162,143,169,211]],
+  ["goon-f-03","d59574","55334e","bob","423940","211c22","Hacker",[.91,.93,.94,1.02,1.08,1.03],[135,198,117,168,146,169,214]],
+  ["goon-f-04","e1a27d","e9b565","curls","c19a6e","211b1c","Trench",[.98,1.1,1.05,.94,1,1.08],[132,197,107,166,132,157,204]],
+  ["goon-f-05","d9956d","20171a","curls","852421","912c2b","Rusty Nail",[.99,1.12,1.06,.81,1.06,1.14],[134,201,108,169,134,161,207]],
+  ["goon-f-06","88472d","201615","bald","29252a","201d20","Enforcer",[1.23,.96,1.14,1.28,1.21,1.12],[128,198,81,165,103,130,181]],
+  ["goon-f-07","e3a583","161418","bob","201d24","1a1820","Socialite",[.92,1.11,1.03,.9,.95,1.02],[129,194,99,164,125,152,197]],
+  ["goon-f-08","c88357","42271b","long","493027","211d1d","Gunslinger",[.98,1.01,1,.89,1,1.03],[128,195,106,165,135,163,208]],
+  ["goon-f-09","c6845c","211a1b","tail","353033","171416","Cabbie",[.96,.99,1.02,.94,1.09,1.12],[139,205,128,173,169,196,235]],
+  ["goon-f-10","c77c58","87361d","braids","63332d","462e2d","Cutwoman",[1.06,.96,1.06,1,.99,1.08],[129,197,127,165,170,197,235]],
+  ["goon-f-11","9d5b3d","211716","braids","393336","252025","Street boss",[1.1,1.02,1.07,1.02,1.15,1.17],[138,207,127,172,166,193,235]],
+  ["goon-f-12","d99b72","f4e4ce","bob","2e292a","14141a","Specialist",[.97,1.05,1,.98,.99,1.01],[136,201,122,170,151,179,222]],
+  ["vince","c48762","1d1514","quiff","f0dcc2","392727","Barman",[1.07,.95,1,.96,1,1.01],[156,230,135,193,181,209,265],"bartender-male"],
+  ["venus","d68a66","201418","curls","9a2927","79191e","Hostess",[.97,1.14,1.07,.79,1.08,1.11],[149,215,109,184,136,165,213],"bartender-female"],
+  ["kate","c3805d","181217","knot","272327","bc8336","Armourer",[.94,.99,.96,.83,1.03,1.02],[137,201,133,171,175,203,246],"bartender-female-2"],
+  ["rita","d49b72","d9a649","rolls","a97d55","352224","Broker",[1.01,1.03,1.05,.92,1,1.05],[133,195,116,167,145,174,221],"club-female-2"],
+  ["gambler","b47753","584438","waves","763b33","472724","Gambler",[.98,.95,1,.88,.97,.99],[151,228,125,190,156,187,241],"gambler"],
+  ["specialist","d18b66","171518","knot","2b282d","eaa120","Infiltrator",[.93,.81,.92,.82,.9,.9],[156,231,152,195,202,230,276],"specialist"],
+  ["fighter","b27250","191717","crop","221f22","28211e","Fighter",[1.3,.95,1.22,1.45,1.22,1.16],[146,224,92,184,117,151,220],"fighter"],
 ];
-// Body cuts in local joint space. Keep the heights, arm reach and foot
-// contacts common so weapon overlays still line up across this lineup.
-//                    shoulders  waist  depth  arms   legs   hips
-const builds={
-  biker:             [1.27,     .99,  1.17,  1.26,  1.22,  1.16],
-  pinstripe:         [ .94,     .91,   .92,   .85,   .87,   .89],
-  patches:           [ .84,     .95,   .91,   .81,  1.04,   .91],
-  waistcoat:         [1.08,     .94,  1.04,   .99,   .94,   .98],
-  plaid:             [1.24,    1.17,  1.32,  1.37,  1.32,  1.31],
-  hoodie:            [ .91,    1.07,   .97,   .98,   .82,   .85],
-  silk:              [1.16,    1.24,  1.29,  1.12,  1.18,  1.25],
-  vest:              [1.30,     .79,  1.15,  1.42,  1.09,  1.03],
-  apron:             [1.19,    1.19,  1.27,  1.21,  1.09,  1.21],
-  //                  shoulders  bust   depth  arms   legs   hips
-  leather:           [ .98,    1.18,  1.02,   .77,  1.09,  1.13],
-  chrome:            [ .85,    1.08,   .96,   .68,   .93,   .99],
-  leopard:           [ .93,    1.18,  1.06,   .74,  1.04,  1.06],
-  denim:             [1.09,    1.02,  1.04,   .95,  1.15,  1.19],
-  brocade:           [ .88,    1.17,   .99,   .70,   .97,  1.02],
-  match:             [ .99,    1.09,  1.03,   .86,  1.07,  1.12],
-  race:              [ .96,    1.05,  1.01,   .76,  1.01,  1.06],
-  studs:             [ .91,    1.07,   .97,   .74,   .98,  1.02],
-  taxi:              [ .98,    1.11,  1.01,   .81,  1.08,  1.16],
-  corner:            [1.01,    1.14,  1.06,   .79,  1.11,  1.12],
-  electric:          [1.13,     .87,  1.05,   .99,  1.19,  1.18],
-  pearls:            [ .95,    1.04,   .97,   .74,   .94,  1.01],
-  club:              [ .91,    1.19,  1.05,   .71,  1.09,  1.12],
-  bar:               [ .95,    1.16,  1.02,   .78,  1.11,  1.11],
-  fur:               [ .97,    1.22,  1.04,   .83,  1.06,  1.09],
-};
-export const profiles = cast.map(([name,landmarks,skin,hair,cut,coat,shirt,outfit,file]) => {
-  const [build,shape,depth,arm,leg,hip]=builds[outfit];
+export const profiles = cast.map(([name,skin,hair,cut,coat,shirt,outfit,shapeData,marks,file]) => {
+  const [build,shape,depth,arm,leg,hip]=shapeData;
+  const female=name.startsWith("goon-f") || ["kate","venus","rita"].includes(name);
+  const [left,right,eye,x,nose,lip,chin]=marks.map(n=>(n-3)*206/(female?308:356));
   return {
-    name, landmarks, skin, hair, cut, coat, shirt, outfit, build, shape, depth, arm, leg, hip,
-    female: name.startsWith("goon-f") || !!file && name !== "vince",
+    name, skin, hair, cut, coat, shirt, outfit, build, shape, depth, arm, leg, hip, female,
+    landmarks:[left,eye,right,eye,x,chin], nose, lip,
     staff: !!file, portrait: (file || "crew/" + name) + ".jpg",
-    cropped: ["leather","studs","denim","match","leopard","taxi","electric"].includes(outfit),
-    hosiery: ["leather","leopard","chrome","studs","club","bar","brocade","fur"].includes(outfit),
+    cropped: ["Driver","Brawler","Enforcer","Gunslinger","Street boss","Cutwoman"].includes(outfit),
+    hosiery: ["Driver","Trench","Rusty Nail","Hostess","Socialite","Broker","Gunslinger"].includes(outfit),
+    bare: ["Brawler","Enforcer","Rusty Nail","Hostess","Cutwoman","Street boss","Veteran","Fighter"].includes(outfit),
   };
 });
 
@@ -163,88 +140,101 @@ function head(g, profile, skin, image) {
     if (profile.cut==="hawk") {
       for(let i=0;i<3;i++)ball(g,silver,s*(radius+.023),-.015-i*.016,.02,.008,.008,.008);
     }
-    if (profile.outfit==="pearls") {
+    if (profile.outfit==="Broker") {
       ball(g,ivory,s*(radius+.015),-.057,.012,.022,.022,.022);
-    } else if (profile.female || profile.cut==="knot" || profile.cut==="bald") {
+    } else if (profile.female || profile.cut==="knot" || profile.outfit==="Kingpin") {
       part(g,geo.hoop,profile.cut==="hawk"?silver:gold,s*(radius+.014),-.08,.018,.024,.033,.021);
     }
   }
 }
 
 function hairdo(g,p) {
-  const {cut}=p;
+  const {cut,outfit}=p;
   const hair=color(p.hair,.03);
   const locks=comb(p);
   if(locks)g.add(locks);
-  const hairline=(x,y,z,w,h,d,tilt=0,mat=hair)=>{
-    const lock=ball(g,mat,x,y,z,w,h,d); lock.rotation.z=tilt;
-    return lock;
-  };
-  if(!["bald","hawk","knot","beanie","braids","crop"].includes(cut)){
-    hairline(0,.046,-.057,.171,.193,.159);
-    hairline(0,.166,-.008,.145,.063,.119);
+  if(!["bald","crop","punk","knot"].includes(cut)) {
+    ball(g,hair,0,.046,-.057,.171,.193,.159);
+    ball(g,hair,0,.166,-.008,.145,.063,.119);
   }
-  if(cut==="afro" || cut==="rolls"){
-    const cab=cut==="afro";
-    const scarf=color(cab?"ffaf0f":"bf1821");
-    hairline(0,.089,-.076,.184,.161,.188);
-    if(cab){
-      for(const s of sides)hairline(s*.149,.046,-.01,.033,.082,.089);
-      hairline(0,.147,-.135,.312,.233,.232);
-      for(let j=0;j<24;j++){
-        const a=j*pi/12;
-        hairline(.263*Math.sin(a),.142+.181*Math.cos(a),-.109+Math.sin(j*4)*.047,
-          .079,.083,.099,0,j%7===1?color("382327"):hair);
-      }
-    }else{
-      hairline(0,.157,-.157,.188,.136,.137);
-      for(const s of sides){
-        hairline(.069*s,.184-s*.017,.12,.104,.072,.087,.56*s);
-        for(let j=0;j<3;j++){
-          hairline((.046+j*.023)*s,.17+j*.014-s*.017,.197,.046,.011,.009,.69*s,
-            color(j===1?"60372b":"432320"));
-        }
-        hairline(.159*s,.013,-.018,.031,.109,.067);
-      }
-    }
-    const h=cab?.113:.087;
-    band(g,scarf,0,h,-.016,.196,.2,.057).rotation.z=.055;
-    const y=cab?.147:.245, z=cab?.173:.098;
-    hairline(.022,y,z,.039,.039,.035,0,scarf);
-    for(const s of sides) hairline(.022+s*.063,y+.024,z,.072,.032,.028,s*.51,scarf);
-    if(!cab)for(let i=-4;i<=4;i++){
-      const a=i*.307;
-      ball(g,ivory,.193*Math.sin(a),h+.01*Math.sin(a),.202*Math.cos(a)-.016,.01,.01,.01);
-      ball(g,ivory,.022+i*.026,y+Math.abs(i)*.009,z+.027,.008,.008,.008);
-    }
-    return;
-  }
-  if(cut==="sweep" && p.outfit==="leopard"){
-    band(g,color("cc1970"),0,.2,-.18,.073,.056,.03);
-    // The angled enamel barrette from the leopard-print portrait.
-    const clip=group(g,"barrette",.128,.113,.163);
-    clip.rotation.set(-.21,.56,.7);
-    box(clip,boot,0,0,0,.09,.025,.012);
-    box(clip,color("ec2489"),0,0,.008,.079,.018,.008);
-    ball(clip,ivory,-.027,0,.013,.005,.005,.004);
-  }
-  if(cut==="braids"||cut==="beanie"){
-    const wool=cloth(cut==="braids"?"c95e25":"292432");
-    hairline(0,.137,-.03,.194,.155,.204,-.04,wool);
-    band(g,wool,0,.1,-.014,.194,.197,.073);
-    for(let i=0;i<46;i++){
-      const a=i*pi/23;
-      line(g,wool,[.194*Math.sin(a),.066,.197*Math.cos(a)-.014],[.194*Math.sin(a),.137,.197*Math.cos(a)-.014],.004);
-    }
-    if(cut==="beanie")box(g,ivory,-.055,.101,.177,.056,.025,.01).rotation.y=-.29;
-    else for(const s of sides)band(g,ink,.167*s,-.461,.222,.048,.048,.028);
-  }
-  if(cut==="knot"){
-    hairline(.025,.21,-.147,.09,.082,.09);
+  if(cut==="knot" || cut==="rolls"){
+    ball(g,hair,.025,.21,-.147,.09,.082,.09);
     band(g,gold,.018,.194,-.109,.063,.061,.016);
+    if(cut==="knot")line(g,gold,[-.18,.225,-.15],[.128,.18,-.128],.008);
   }
-  if(cut==="bald")for(const s of sides){
-    hairline(s*.156,.051,-.052,.019,.089,.114,-s*.08,color("75513c"));
+  if(cut==="braids"){
+    ball(g,hair,0,.078,-.025,.172,.157,.179);
+    for(let i=-5;i<=5;i++){
+      const a=i*.265;
+      const x=.168*Math.sin(a), y=.196*Math.cos(a);
+      const path=new T.CatmullRomCurve3([[x*.82,y*.68,.125],[x,y,.01],[x,y*.62,-.156],[x*1.09,-.09,-.171],[x*1.32,-.365,-.139]].map(v=>new T.Vector3(...v)));
+      part(g,new T.TubeGeometry(path,24,.025,7),hair,0,0,0);
+      if(i%2)band(g,gold,x*1.31,-.341,-.141,.026,.028,.018);
+    }
+  }
+  if(outfit==="Brawler"){
+    for(let j=0;j<6;j++)line(g,ink,[.155,.063-j*.008,-.024],[.139,.098-j*.008,.061],.003);
+  }
+  if(outfit==="Socialite"){
+    for(let i=-9;i<=9;i++){
+      const a=i*.118;
+      ball(g,hair,.168*Math.sin(a),.137,.185*Math.cos(a)-.009,.024,.077,.021).rotation.x=-.23;
+    }
+  }
+  if(outfit==="Cabbie"){
+    band(g,color("972a1e"),0,.152,-.005,.182,.185,.06).rotation.z=-.18;
+    for(const s of sides)ball(g,color("972a1e"),-.104+s*.042,.19,.124,.061,.031,.027).rotation.z=s*.48;
+  }
+  if(outfit==="Hostess"){
+    for(let j=0;j<9;j++){
+      const a=j*2*pi/9;
+      ball(g,color(j%2?"aa2415":"771914"),-.177+.044*Math.cos(a),.126+.044*Math.sin(a),.163,.029,.031,.033);
+    }
+    ball(g,gold,-.177,.126,.186,.024,.024,.023);
+  }
+  if(["Shearling","Financier","Kingpin"].includes(outfit)){
+    for(let i=-12;i<=12;i++){
+      const a=i*.112;
+      const y=-.177+.109*a*a;
+      ball(g,hair,.135*Math.sin(a),y,.14*Math.cos(a)+.018,.026,.033+.018*Math.abs(a),.024).rotation.z=-a*.4;
+    }
+  }
+  if(outfit==="Fixer"){
+    const hood=cloth(p.coat);
+    // Open hood, a rolled edge, and the yellow peak below it.
+    const geo=new T.PlaneGeometry(1,1,44,24);
+    const pos=geo.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      const t=.5+pos.getY(i),a=pos.getX(i)*pi;
+      const edge=Math.cos(a);
+      const r=.238-.044*t+.012*Math.sin(7*a);
+      pos.setXYZ(i,r*Math.sin(a),-.293+t*(.342+.214*edge),.159-.41*(1-t)*edge);
+    }
+    geo.computeVertexNormals();hood.side=T.DoubleSide;
+    part(g,geo,hood,0,0,0);
+    ball(g,hood,0,.004,-.072,.216,.253,.193);
+    for(let i=-15;i<15;i++){
+      const edge=a=>[.195*Math.sin(a),.05+.209*Math.cos(a),.16];
+      line(g,boot,edge(i*pi/30),edge((i+1)*pi/30),.014);
+    }
+    for(const side of sides)ball(g,hood,side*.183,-.085,-.015,.064,.226,.171);
+    ball(g,ink,0,.118,.071,.172,.113,.177);
+    ball(g,color("faaa0f"),0,.082,.2,.178,.021,.116);
+  }
+  const goggles=outfit==="Driver", specs=outfit==="Hacker";
+  if(goggles || specs || ["Financier","Kingpin","Specialist","Armourer","Infiltrator"].includes(outfit)){
+    const frame=specs?ink:gold;
+    const lens=specs?null:color(["Financier","Driver"].includes(outfit)?"211911":"a75704",.46);
+    const y=goggles?.154:.011,z=goggles?.171:.164;
+    for(const side of sides){
+      const mount=group(g,"lens"+(side<0?"L":"R"),side*.075,y,z);
+      mount.rotation.y=side*.31;
+      if(lens)ball(mount,lens,0,0,0,.072,.038,.017);
+      part(mount,geo.hoop,frame,0,0,.006,.072,.038,.031);
+      line(mount,frame,[side*.069,0,0],[side*.125,.02,-.165],.006);
+      if(lens)line(mount,ivory,[-.041,.013,.017],[-.021,.025,.017],.002);
+    }
+    line(g,frame,[-.018,y+.008,z+.022],[.018,y+.008,z+.022],.007);
   }
 }
 
@@ -253,9 +243,9 @@ function hairdo(g,p) {
 function tailoredFront(torso,p,coat,shirt,skin) {
   const g=group(torso,"tailoring");
   const kind=p.outfit;
-  const scoop=["corner","denim","taxi","leopard","match","bar"].includes(kind);
-  const fabric=["chrome","studs","club","bar","brocade","leather"].includes(kind)?coat:shirt;
-  const drop=["leather","studs","race","club","fur","chrome"].includes(kind)?.045:.012;
+  const scoop=["Brawler","Cutwoman","Enforcer","Street boss"].includes(kind);
+  const fabric=p.bare || kind==="Socialite"?coat:shirt;
+  const drop=["Driver","Rusty Nail","Hostess","Trench","Socialite","Gunslinger"].includes(kind)?.038:0;
   // Draped fabric over a continuous ribcage. Softly merge the two lobes
   // at the sternum, with more fullness below the bust line than above.
   const fullness=.198*p.shape;
@@ -307,10 +297,10 @@ function tailoredFront(torso,p,coat,shirt,skin) {
     start+=indices.length;
   });
   cloth.computeVertexNormals();
-  part(g,cloth,[fabric,skin,kind==="chrome"?silver:ink],0,0,0).name="neckline";
+  part(g,cloth,[fabric,skin,kind==="Specialist"?silver:ink],0,0,0).name="neckline";
   // Structured seams and a small zipper pull on the low-cut leather tops.
-  if(["leather","studs","club","brocade","bar","race","chrome"].includes(kind)){
-    const metal=["leather","studs","chrome"].includes(kind)?silver:gold;
+  if(["Driver","Brawler","Rusty Nail","Hostess","Gunslinger","Trench","Socialite"].includes(kind)){
+    const metal=["Driver","Brawler"].includes(kind)?silver:gold;
     const bottom=p.cropped?1.188:1.122;
     for(const s of sides){
       let prev;
@@ -328,7 +318,7 @@ function tailoredFront(torso,p,coat,shirt,skin) {
     }
     part(g,geo.hoop,metal,...at(0,neckline(0)-.015,.027),.016,.02,.015);
   }
-  if(!["studs","chrome","bar","club","brocade","denim"].includes(kind)){
+  if(!p.bare && kind!=="Socialite"){
     for(const s of sides){
       const panel = new T.PlaneGeometry(1,1,18,32);
       const points=panel.attributes.position;
@@ -342,13 +332,13 @@ function tailoredFront(torso,p,coat,shirt,skin) {
       for(let j=0;j<=18;j++){
         const t=j/18;
         const point=at(s*(.072+.056*t),1.177+.316*t,.018);
-        if(prev)line(g,kind==="leather"?silver:ink,prev,point,.0038);
+        if(prev)line(g,kind==="Driver"?silver:ink,prev,point,.0038);
         prev=point;
       }
       panel.computeVertexNormals();
-      part(g,panel,kind==="corner"?ivory:coat,0,0,0);
-      if(["match","leather","race","pearls"].includes(kind)){
-        const fastener=kind==="match"?gold:silver;
+      part(g,panel,kind==="Broker"?ivory:coat,0,0,0);
+      if(["Trench","Driver","Gunslinger","Broker"].includes(kind)){
+        const fastener=kind==="Trench"?gold:silver;
         for(const t of [.23,.54,.84]){
           const x=s*(.106+.056*t),y=1.177+.316*t;
           ball(g,fastener,...at(x,y,.019),.009,.009,.005);
@@ -356,19 +346,13 @@ function tailoredFront(torso,p,coat,shirt,skin) {
       }
     }
   }
-  if(kind==="taxi"){
-    for(const s of sides)for(let j=0;j<5;j++)for(let row=0;row<2;row++){
-      const x=s*(.089+j*.024),y=1.304+row*.024;
-      box(g,(j+row)%2?ivory:ink,...at(x,y,.017),.03,.025,.018).rotation.y=s*(.13+j*.186);
-    }
-  }
-  if(kind==="pearls"){
+  if(kind==="Broker"){
     for(let i=-6;i<=6;i++){
       const a=i*pi/12;
       ball(g,ivory,...at(.11*Math.sin(a),1.51-.072*Math.cos(a),.017),.018,.018,.018);
     }
-  }else if(!["electric","brocade","bar"].includes(kind)){
-    const metal=["studs","chrome","match","corner"].includes(kind)?silver:gold;
+  }else if(kind!=="Hacker"){
+    const metal=["Brawler","Cutwoman","Driver","Street boss"].includes(kind)?silver:gold;
     for(const s of sides){
       let prev=[s*.085,1.538,.063];
       for(let j=1;j<=8;j++){
@@ -377,13 +361,7 @@ function tailoredFront(torso,p,coat,shirt,skin) {
         prev=next;
       }
     }
-    if(kind==="taxi"||kind==="denim"){
-      part(g,geo.hoop,gold,...at(0,1.414,.048),.017,.017,.017);
-      line(g,gold,at(0,1.396,.059),at(0,1.346,.091),.007);
-      line(g,gold,at(0,1.351,.088),at(.02,1.351,.064),.007);
-    }else if(kind!=="corner"){
-      ball(g,kind==="studs"?color("ff409e"):metal,...at(0,1.405,.039),.022,.026,.013);
-    }
+    ball(g,metal,...at(0,1.405,.039),.019,.024,.012);
   }
   bindTailoring(g);
 }
@@ -410,11 +388,11 @@ function coatTail(g,mat,hem,spread,trim) {
 
 function wardrobe(g,p,coat,shirt,skin) {
   const kind=p.outfit;
-  const open=["biker","pinstripe","patches","waistcoat","plaid","hoodie","silk","leather","leopard","match","denim","race","fur","taxi","corner","electric","pearls"].includes(kind);
+  const open=!p.bare && kind!=="Gambler" && kind!=="Barman";
   if(p.female)tailoredFront(g,p,coat,shirt,skin);
-  const waist=p.female?.159:.222*p.shape;
-  const bare=["studs","match","denim","bar","chrome","club"].includes(kind);
-  ball(g,bare?skin:coat,0,1.43,0,p.female?.279:.314,.101,.153);
+  const waist=p.female?.159:.205*p.shape;
+  const bare=p.bare;
+  ball(g,bare?skin:coat,0,1.43,0,p.female?.265:.29,.101,.153);
   for(const s of sides){
     const slope=ball(g,bare?skin:coat,s*.158,1.473,-.022,p.female?.135:.163,p.female?.047:.062,.109);
     slope.rotation.z=-s*.118;
@@ -423,7 +401,7 @@ function wardrobe(g,p,coat,shirt,skin) {
   shaped(g,skin,[[.17,1.465],[.155,1.488],[.134,1.507],[.111,1.524],[.092,1.539],[.077,1.56],[.071,1.585],[.072,1.605],[.084,1.641],[.085,1.678]],.94);
   if(p.female){
     for(const s of sides){
-      const clasp=kind==="chrome"?silver:gold;
+      const clasp=kind==="Specialist"?silver:gold;
       // Individually wrapped belt loops and pocket seams.
       box(g,boot,s*.114,.952,.164,.031,.101,.026).rotation.y=s*.37;
       ball(g,clasp,s*.114,.978,.178,.007,.007,.005);
@@ -436,18 +414,18 @@ function wardrobe(g,p,coat,shirt,skin) {
       shaped(g,skin,[...mid,[.175,1.187],[0,1.19]],.761);
       band(g,ink,0,1.163,0,.182,.141,.026);
       ball(g,color("773531"),0,1.048,.146,.006,.012,.004);
-      if(["studs","leather","taxi"].includes(kind))ball(g,silver,0,1.026,.152,.009,.01,.005);
+      if(["Driver","Brawler","Street boss"].includes(kind))ball(g,silver,0,1.026,.152,.009,.01,.005);
     }
     shaped(g,coat,[...(p.cropped?[[0,1.16],[.181,1.16]]:mid),[.199,1.22],[.222,1.284],[.237,1.35],[.251,1.42],[.24,1.454],[.211,1.471],[.149,1.49],[.079,1.505],[0,1.505]],.744);
   }else {
-    shaped(g,coat,[[0,.924],[.218*p.shape,.924],[.228*p.shape,1.007],[waist,1.135],
+    shaped(g,kind==="Veteran"?skin:coat,[[0,.924],[.218*p.shape,.924],[.228*p.shape,1.007],[waist,1.135],
       [.236+(p.shape-1)*.101,1.31],[.253,1.39],[.264,1.47],[.19,1.515],[.09,1.54],[0,1.54]],.74);
   }
   const belt=p.female?.275:.245*Math.max(.9,p.shape);
   band(g,boot,0,.953,0,belt,belt*.77,.085);
-  box(g,kind==="studs"?silver:gold,0,.955,belt*.77,.102,.068,.018);
+  box(g,kind==="Brawler"?silver:gold,0,.955,belt*.77,.102,.068,.018);
   box(g,ink,0,.955,belt*.77+.012,.069,.035,.011);
-  box(g,kind==="studs"?silver:gold,.019,.955,belt*.77+.018,.043,.01,.013);
+  box(g,kind==="Brawler"?silver:gold,.019,.955,belt*.77+.018,.043,.01,.013);
   if(!p.hosiery)box(g,ink,belt-.012,.905,-.012,.096,.168,.124);
   if(open && !p.female){
     const belly=Math.max(0,p.shape-1)*.167;
@@ -467,90 +445,100 @@ function wardrobe(g,p,coat,shirt,skin) {
       }
       collar.computeVertexNormals();
       part(g,collar,coat,0,0,0);
-      line(g,kind==="biker"?silver:ink,[s*.055,1.024,.171],[s*.054,1.129,.174],.004);
+      line(g,kind==="Shearling"?silver:ink,[s*.055,1.024,.171],[s*.054,1.129,.174],.004);
       line(g,piping,[s*.13,1.51,.171],[s*.047,1.12,.171],.003);
       box(g,coat,s*.16,1.088,.117,.105,.143,.066);
       line(g,ink,[s*.106,1.14,.154],[s*.211,1.106,.149],.007);
-      if(kind!=="silk")ball(g,silver,s*.157,1.419,.196,.015,.015,.011);
+      if(kind!=="Kingpin")ball(g,silver,s*.157,1.419,.196,.015,.015,.011);
     }
   }
-  if (["pinstripe","silk"].includes(kind)) {
-    ball(g,skin,0,1.466,.104,.113,.075,.091);
+  if(["Financier","Kingpin"].includes(kind)){
+    const tie=color(kind==="Kingpin"?"f6a809":"812821");
+    box(g,tie,0,1.289,.222,.064,.348,.029);
+    box(g,tie,0,1.47,.207,.073,.073,.036).rotation.z=pi/4;
+    for(let j=0;j<6;j++)line(g,ink,[-.027,1.151+j*.043,.238],[.026,1.183+j*.043,.238],.003);
   }
-  if(kind==="electric"){
-    const bolt=color("ffb600");
-    box(g,ink,0,1.313,-.164,.199,.349,.047);
-    for(const [x,y,z,k] of [[.163,1.342,.332,1],[0,1.313,-.193,1.71]]){
-      line(g,bolt,[x+.027*k,y+.071*k,z],[x-.017*k,y,z],.016*k);
-      line(g,bolt,[x-.033*k,y,z],[x+.034*k,y,z],.014*k);
-      line(g,bolt,[x+.017*k,y,z],[x-.03*k,y-.087*k,z],.014*k);
-    }
-  }
-  if(kind==="waistcoat"){
-    box(g,ink,0,1.306,.214,.058,.355,.027);
-    box(g,ink,0,1.47,.205,.075,.073,.036).rotation.z=pi/4;
-  }
-  if(kind==="vest" || kind==="silk"){
+  if(["Veteran","Gambler","Barman"].includes(kind)){
     for(const s of sides){
-      box(g,boot,s*.208,1.335,.142,.071,.408,.069).rotation.z=-s*.16;
-      box(g,silver,s*.212,1.37,.182,.072,.035,.014);
+      box(g,kind==="Veteran"?coat:boot,s*.181,1.301,.151,.062,.464,.055).rotation.z=-s*.116;
+      for(const y of [1.19,1.37])box(g,silver,s*(.181+.116*(y-1.301)),y,.182,.065,.029,.009);
     }
-    if(kind==="vest"){
-      box(g,boot,0,1.245,.168,.412,.31,.088);
-      for(const y of [1.17,1.245,1.32])box(g,color("42505b"),0,y,.217,.385,.044,.028);
-    }
-  }
-  if(kind==="apron"||kind==="bar"){
-    box(g,color(kind==="bar"?"463939":"a49371"),0,.872,.173,.405,.359,.044);
-    band(g,boot,0,.983,0,.248,.199,.057);
-    if(kind==="apron"){
-      box(g,color("b7a47c"),0,1.182,.179,.329,.384,.046);
-      for(const s of sides)line(g,boot,[s*.157,1.526,.054],[s*.124,1.35,.196],.022);
-      box(g,ivory,-.134,.926,.211,.129,.34,.028).rotation.z=-.26;
+    if(kind==="Veteran"){
+      for(let j=0;j<4;j++)box(g,coat,(j-1.5)*.091,1.088,.186,.084,.161,.084);
     }
   }
-  if(["fur","biker","silk","hoodie"].includes(kind)){
-    const wool=kind==="biker"?"b59670":kind==="silk"?"8e6453":"b9a0a2";
-    const pile=kind==="hoodie"?ink:color(wool);
-    const heavy=kind==="fur"||kind==="silk";
-    for(let i=0;i<=24;i++){
-      const a=i/24*pi*1.514-.757*pi;
-      const x=(heavy?.238:.192)*Math.sin(a),z=-.155*Math.cos(a);
-      const y=1.484+.054*Math.cos(a);
-      const r=heavy?.112:kind==="hoodie"?.099:.082;
+  if(["Rusty Nail","Hostess","Barman"].includes(kind)){
+    shaped(g,ink,[[.291,.678],[.292,.699],[.283,.87],[.264,.931]],.84);
+    box(g,ivory,-.108,.84,.232,.134,.347,.026).rotation.z=-.084;
+    for(const s of sides)line(g,boot,[-.11+s*.045,.99,.245],[-.094+s*.045,.678,.246],.003);
+  }
+  if(kind==="Hacker" || kind==="Tech"){
+    for(const s of sides){
+      const cup=group(g,"monitor"+(s<0?"L":"R"),s*.119,1.487,kind==="Hacker"?.235:.159);
+      cup.rotation.y=s*.47;
+      ball(cup,ink,0,0,0,.096,.096,.063);
+      part(cup,geo.hoop,kind==="Tech"?gold:silver,0,0,.053,.069,.069,.039);
+      ball(cup,kind==="Tech"?boot:color("504950"),0,0,.052,.056,.056,.021);
+    }
+    box(g,boot,-.169,1.06,.152,.105,.177,.038).rotation.z=-.13;
+    for(let j=0;j<3;j++)box(g,j===1?color("bb3121"):ivory,-.168,1.103-j*.031,.175,.065,.011,.007);
+  }
+  if(["Socialite","Shearling","Kingpin"].includes(kind)){
+    const pile=color(kind==="Shearling"?"cda679":kind==="Kingpin"?"a7825a":"dcc4a7");
+    const heavy=kind!=="Shearling";
+    for(let i=0;i<=30;i++){
+      const a=i/30*pi*1.514-.757*pi;
+      const x=(heavy?.251:.202)*Math.sin(a),z=-.166*Math.cos(a);
+      const y=(kind==="Socialite"?1.399:1.507)+.063*Math.cos(a);
+      const r=heavy?.119:.072;
       ball(g,pile,x,y,z,r,r*.864,r);
-      if(kind!=="hoodie")for(let j=0;j<4;j++){
-        const size=r*(.62+.25*Math.cos(7*i+3*j));
+      for(let j=0;j<5;j++){
+        const size=r*(.66+.29*Math.cos(7*i+3*j));
         const b=a+j*.05;
-        const tuft=ball(g,j===0 && i%3===0?ivory:pile,x+r*.84*Math.sin(b),y+r*(.28-j*.215),z-r*.85*Math.cos(b),size*.42,size*.91,size*.43);
+        const tuft=ball(g,j===0 && i%3===0?ivory:pile,x+r*(.83+.25*Math.sin(i))*Math.sin(b),y+r*(.54-j*.317),z-r*.93*Math.cos(b),size*.28,size*.88,size*.26);
         tuft.rotation.set(.54*Math.cos(a),0,.59*Math.sin(a));
       }
     }
   }
-  if(["fur","silk","pinstripe","waistcoat","pearls"].includes(kind))
-    coatTail(g,kind==="fur"?cloth("b99866"):coat,kind==="fur"?.285:kind==="waistcoat"?.445:.574,.343,gold);
-  if(kind==="patches"||kind==="race"||kind==="hoodie"){
-    box(g,ivory,-.147,1.35,.21,.132,.062,.013).rotation.z=.1;
-    box(g,ink,-.147,1.352,.221,.092,.012,.007);
-    box(g,color("cb2e20"),.158,1.263,.208,.079,.053,.015);
-    box(g,ivory,.009,1.298,-.191,.231,.202,.022).rotation.z=.2;
-    ball(g,ink,.009,1.312,-.211,.071,.063,.02);
-    for(const s of sides)ball(g,ivory,s*.026,1.312,-.229,.012,.021,.008);
+  const hems={Trench:.24,Broker:.4,Socialite:.19,Kingpin:.25,Financier:.49,Tech:.49,Fixer:.28,Specialist:.34,Infiltrator:.34,Armourer:.53,Ivory:.65};
+  if(hems[kind])coatTail(g,coat,hems[kind],.354,gold);
+  // Cut lapels for the raincoats. Catch the rim light along the turned back edge.
+  if(["Trench","Broker","Tech","Gunslinger","Fixer","Kingpin"].includes(kind)){
+    for(const s of sides){
+      const blade=new T.PlaneGeometry(1,1,9,30);
+      const points=blade.attributes.position;
+      for(let j=0;j<points.count;j++){
+        const t=points.getY(j)+.5,u=.5+s*points.getX(j);
+        const span=.014+.126*t-.06*Math.exp(-(((t-.764)/.033)**2));
+        const x=.159+.027*Math.sin(t*pi)+u*span;
+        const z=.152+(p.female?.17:.054)*Math.sin(pi*t)-.084*u*u;
+        points.setXYZ(j,s*x,1.031+t*.484-.064*u*t,z);
+      }
+      blade.computeVertexNormals();
+      part(g,blade,coat,0,0,0);
+      ball(g,gold,s*.206,1.4,p.female?.258:.174,.013,.012,.009);
+    }
   }
-  if(kind==="brocade"){
-    band(g,coat,0,1.556,0,.11,.108,.076);
-    band(g,gold,0,1.59,0,.114,.109,.012);
-    line(g,gold,[-.035,1.518,.106],[.164,1.34,.153],.012);
-    for(let i=0;i<3;i++)box(g,gold,.098,1.326-i*.061,.167,.114,.015,.019);
+  if(["Specialist","Infiltrator","Armourer","Speedway"].includes(kind)){
+    const trim=kind==="Speedway"?ivory:color("f9ac16");
+    band(g,coat,0,1.536,0,.121,.111,.076);
+    band(g,trim,0,1.572,0,.124,.114,.009);
+    for(const s of sides)line(g,trim,[s*.13,1.521,.099],[s*.062,1.153,.203],.007);
   }
-  if(kind==="club"||kind==="studs"||kind==="chrome"||kind==="leopard"){
-    shaped(g,ink,[[.081,1.552],[.086,1.554],[.079,1.57],[.074,1.571]],.97);
-    ball(g,kind==="club"?gold:silver,0,1.559,.082,.009,.01,.005);
+  if(kind==="Street boss"||kind==="Cutwoman"){
+    const tie=color("b22b21");
+    band(g,tie,0,.987,0,.269,.214,.053);
+    for(const s of sides)box(g,tie,-.153+s*.056,.804,.226,.067,.397,.024).rotation.z=s*.24;
   }
-  if(!p.female && ["biker","plaid","patches","silk"].includes(kind)){
+  if(kind==="Fixer"||kind==="Gunslinger"){
+    line(g,boot,[-.206,1.508,.104],[.203,.955,.179],.036);
+    box(g,boot,.246,.9,.054,.114,.197,.2);
+    box(g,gold,.246,.91,.159,.05,.035,.009);
+  }
+  if(["Ivory","Shearling","Speedway","Fighter"].includes(kind)){
     for(const s of sides) {
-      line(g,gold,[s*.105,1.536,.051],[s*.081,1.475,.198],.005);
-      line(g,gold,[s*.081,1.475,.198],[0,1.359,.225],.005);
+      line(g,gold,[s*.105,1.536,.051],[s*.081,1.475,.198],.007);
+      line(g,gold,[s*.081,1.475,.198],[0,1.359,.225],.007);
     }
     ball(g,gold,0,1.34,.223,.021,.025,.007);
   }
@@ -558,10 +546,10 @@ function wardrobe(g,p,coat,shirt,skin) {
 
 function limbDetails(upper,lower,p,side,coat,skin) {
   const outfit=p.outfit;
-  const bare=["studs","match","denim","bar","chrome","club"].includes(outfit);
-  const rolled=["brocade","waistcoat","apron","plaid","vest"].includes(outfit);
-  const material = bare?skin:outfit==="waistcoat"||outfit==="vest"?cloth(p.shirt):coat;
-  const bulk=p.arm;
+  const bare=p.bare;
+  const rolled=["Gambler","Barman","Tech"].includes(outfit);
+  const material=bare?skin:coat;
+  const bulk=p.arm*.91;
   const sleeve=shaped(upper,material,[[0,-.319],[.046,-.313],[.074,-.291],[.082,-.265],[.085,-.231],[.099,-.172],[.098,-.137],[.096,-.113],[.103,-.086],[.115,-.054],[.121,-.021],[.118,.007],[.109,.031],[.092,.051],[.065,.064],[.037,.07],[0,.072]],bare?.88:1.02);
   // Let the deltoid flow into the shoulder instead of sitting on top of it.
   const shoulder=sleeve.geometry.attributes.position;
@@ -583,31 +571,45 @@ function limbDetails(upper,lower,p,side,coat,skin) {
     if(!rolled) {
       band(lower,boot,0,-.217,0,.074*bulk,.078,.031);
       line(upper,boot,[side*.098*bulk,-.191,.02],[side*.11*bulk,-.028,.011],.007);
-      if(["biker","leather","pinstripe","race"].includes(outfit)){
+      if(["Driver","Speedway","Financier","Trench"].includes(outfit)){
         box(upper,boot,-.044*side,.055,0,.131,.024,.091).rotation.z=side*-.16;
         ball(upper,silver,-side*.012,.069,.01,.012,.006,.012);
       }
     }
   }
-  if(outfit==="race")band(upper,ivory,0,-.153,0,.105,.111,.037);
-  if(["leather","electric","patches","biker","vest"].includes(outfit)){
-    const trim=outfit==="biker"?ivory:color("ffac14");
+  if(outfit==="Speedway")band(upper,ivory,0,-.153,0,.105,.111,.037);
+  if(["Driver","Cabbie","Hacker","Specialist","Fixer","Infiltrator","Armourer","Speedway"].includes(outfit)){
+    const trim=outfit==="Speedway"?ivory:color("ffac14");
     for(const y of [-.094,-.153]){
       const stripe=band(upper,trim,0,y,0,.109*bulk,.113*bulk,.033);
       stripe.rotation.z=.145*side;
     }
   }
-  if(["denim","club","studs","match"].includes(outfit)){
+  if(["Rusty Nail","Enforcer","Street boss","Hostess"].includes(outfit)){
     band(upper,boot,0,-.185,0,.102*bulk,.098*bulk,.042);
     band(upper,gold,0,-.198,0,.103*bulk,.099*bulk,.009);
     box(upper,gold,side*.1*bulk,-.182,0,.008,.026,.035);
   }
-  if(outfit==="taxi" || outfit==="corner"){
-    const trim=outfit==="taxi"?ink:ivory;
-    for(const y of [-.142,-.193])band(upper,trim,0,y,0,.108*bulk,.112,.024);
-    box(upper,trim,-side*.046,.052,0,.103,.019,.042);
+  if(outfit==="Fighter" || outfit==="Cutwoman" || (outfit==="Veteran" && side===-1)){
+    const mech=outfit==="Veteran";
+    for(let j=0;j<9;j++){
+      const r=(.097-j*.002)*bulk;
+      band(lower,mech?(j%3?boot:color("f8af19")):ivory,0,-.018-j*.027,0,r,r,.032).rotation.z=.08*Math.sin(j);
+    }
   }
-  if (["plaid","match","studs","apron"].includes(outfit)){
+  if(["Brawler","Street boss","Veteran","Fighter","Cutwoman"].includes(outfit)){
+    // Tattoo lines follow the upper arm and remain attached when it swings.
+    for(let k=0;k<3;k++){
+      const curve=[];
+      for(let i=0;i<=54;i++){
+        const t=i/54,a=t*4*pi+k*.51;
+        const y=-.072-.075*k+.05*t*Math.sin(a);
+        const r=y>-.1?.113:y>-.158?.101:.094;
+        const angle=side*pi/2+.64*t*Math.cos(a);
+        curve.push(new T.Vector3(Math.sin(angle)*r,y,.9*r*Math.cos(angle)));
+      }
+      part(sleeve,new T.TubeGeometry(new T.CatmullRomCurve3(curve),54,.005,5),ink,0,0,0);
+    }
     // Trace the ink over the same tapered ellipse as the forearm.
     const tattoo=(point,count,mat=ink)=>{
       const curve=[];
@@ -620,7 +622,7 @@ function limbDetails(upper,lower,p,side,coat,skin) {
     };
     tattoo(t=>[side*pi/2+Math.sin(t*pi*2)*.57,-.083+.054*Math.cos(t*pi*2)],32);
     tattoo(t=>[side*pi/2+.45-.87*t,-.025-.146*t],12);
-    if (outfit==="plaid"||outfit==="apron"){
+    if (outfit==="Brawler"||outfit==="Street boss"){
       const ink2=color("524446");
       tattoo(t=>[Math.cos(t*pi*2)*.51,-.092+.05*Math.sin(t*pi*2)],32,ink2);
       for (const dir of sides)tattoo(t=>[.37-.74*t,-.092+dir*(.034-.068*t)],16,ink2);
@@ -662,18 +664,16 @@ export async function createActor(p){
   const torso=group(body,"torso");
   torso.scale.set(p.build,1,p.depth);
   const skin=complexion(p.skin),coat=cloth(p.coat,p.outfit);
-  const cargo=["plaid","patches","biker","electric","match","taxi"].includes(p.outfit);
-  const trousers={plaid:"43506d",patches:"706748",vest:"706748",electric:"947354",match:"947354",
-    denim:"384550",waistcoat:"615665",silk:"4e2d4d",pinstripe:"4e2d4d"};
-  const pants=cloth(trousers[p.outfit]??"303140",p.hosiery||p.outfit==="race"?"leather":
-    cargo?"denim":p.outfit==="waistcoat"?"pinstripe":p.outfit);
+  const cargo=["Brawler","Enforcer","Hacker","Speedway","Street boss","Fighter","Veteran","Tech","Cabbie","Cutwoman"].includes(p.outfit);
+  const trousers={Ivory:"dbc8af",Gambler:"514039",Veteran:"675341",Financier:"383538",Tech:"53463c"};
+  const pants=cloth(trousers[p.outfit]??(cargo?"49403c":"28242a"),p.hosiery?"leather":cargo?"denim":"pinstripe");
   const tights=p.hosiery?stocking(p.skin):null;
   pants.emissive.copy(pants.color).multiplyScalar(.17);
   const hips=ball(body,pants,0,.887,p.female?-.028:0,p.hip*(p.female?.257:.232),.121,p.hip*(p.female?.197:.162));
   hips.name="hips";
-  wardrobe(torso,p,coat,cloth(p.shirt,p.outfit==="leopard"?"leopard":undefined),skin);
+  wardrobe(torso,p,coat,cloth(p.shirt,p.female?"leather":undefined),skin);
   const skull=group(body,"head",0,1.752,.01);
-  skull.scale.set(p.female?.812:.861,.772,.815);
+  skull.scale.set(p.female?.914:.912,.776,.831);
   head(skull,p,skin,image);
   hairdo(skull,p);
   const hairSwing=rigHair(skull,p);
@@ -681,9 +681,9 @@ export async function createActor(p){
   for(const side of sides){
     const suffix=side<0?"L":"R";
     const leg=group(body,"leg"+suffix,side*.111*p.hip,.942,0);legs.push(leg);
-    leg.scale.x=p.leg;
+    leg.scale.x=p.leg*(cargo?1.07:1);
     const knee=group(leg,"knee"+suffix,0,-.408,0);knees.push(knee);
-    if(p.female){
+    if(p.female && !cargo){
       // Taper from hip to kneecap and offset the calf muscle behind the shin.
       const thigh=shaped(leg,tights??pants,[[0,-.46],[.061,-.434],[.078,-.395],[.082,-.355],[.089,-.307],[.112,-.228],[.127,-.153],[.133,-.085],[.126,-.037],[.11,.01],[.065,.04],[0,.04]],1.23);
       thigh.position.z=-.014;
@@ -693,7 +693,7 @@ export async function createActor(p){
         for(let j=0;j<uv.count;j++)uv.setY(j,(position.getY(j)+.46)*2);
         shaped(leg,pants,[[.12,-.151],[.135,-.151],[.141,-.089],[.133,-.023],[.108,.017],[0,.026]],1.24).position.z=-.014;
         band(leg,boot,0,-.154,-.014,.137,.169,.028);
-        if(side===-1 || p.outfit==="studs"){
+        if(side===-1 || p.outfit==="Driver"){
           band(leg,ink,0,-.228,-.014,.12,.145,.035);
           box(leg,gold,side*.104,-.227,.049,.018,.04,.055).rotation.y=side*.32;
           line(leg,boot,[side*.114,-.229,.021],[side*.132,-.139,.021],.012);
@@ -704,13 +704,19 @@ export async function createActor(p){
         const top=shaped(leg,boot,[[0,-.464],[.073,-.429],[.089,-.394],[.092,-.36],[.094,-.312],[.089,-.31]],1.225);
         top.position.z=-.011;
         band(leg,ink,0,-.32,-.011,.098,.118,.028);
-        band(leg,p.outfit==="chrome"?silver:gold,0,-.319,-.011,.099,.119,.009);
+        band(leg,p.outfit==="Specialist"?silver:gold,0,-.319,-.011,.099,.119,.009);
       }
     }else{
       shaped(leg,pants,[[0,-.456],[.085,-.407],[.093,-.315],[.115,-.16],[.113,-.042],[.09,.032],[0,.032]],1.07);
       shaped(knee,pants,[[0,-.369],[.075,-.348],[.089,-.19],[.088,-.035],[.076,.044],[0,.044]],1.08);
     }
-    if(cargo || p.outfit==="vest"){
+    if(cargo){
+      // Loose pleated trousers narrow abruptly into the boot.
+      shaped(knee,pants,[[.074,-.237],[.108,-.203],[.128,-.184],[.123,-.139],[.115,-.081],[.128,.008],[.116,.069],[.109,.103]],1.08);
+      shaped(leg,pants,[[.11,-.415],[.131,-.358],[.129,-.29],[.118,-.201],[.139,-.086],[.12,-.003]],1.1);
+      if(p.outfit==="Enforcer" || p.outfit==="Veteran"){
+        for(const y of [-.106,-.169])band(leg,color("f5ad12"),0,y,0,.14,.159,.031).rotation.z=.31*side;
+      }
       box(leg,pants,side*.111,-.203,0,.062,.177,.157);
       box(leg,boot,side*.143,-.141,0,.019,.04,.161);
       box(leg,silver,side*.155,-.15,0,.012,.018,.032);

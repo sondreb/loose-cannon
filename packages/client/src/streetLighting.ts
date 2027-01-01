@@ -86,7 +86,10 @@ export class StreetLighting {
       this.lamps = (floors ?? []).filter(f => isStreetLamp(f.x, f.y, f.type));
     }
     const near = (x: number, y: number) => Math.abs(x - center.x) < 34 && Math.abs(y - center.y) < 34;
-    const intensity = .3 + look.neon * .7;
+    const intensity = .52 + look.neon * .55;
+    // Painted signs still catch in oil on clear nights. Rain lengthens the streaks.
+    const sheen = Math.max(look.wet, .24 + look.neon * .38);
+    const reach = 78 + 126 * sheen;
     // Reserve the first slots for combat, even on crowded streets in heavy rain.
     if (this.flashes.length) {
       this.flashes = this.flashes.filter(f => f.until > time);
@@ -110,11 +113,11 @@ export class StreetLighting {
         this.glow(mid.sx, mid.sy, b.w * 54, 139, color, power, false, this.texture, Math.atan(.5));
         if (!cinema && !motel) continue;
         this.glow(corner.sx, corner.sy, 190, 100, 0xff4461, .38 * intensity);
-        if (look.rain > 0) {
-          this.glow(corner.sx, corner.sy + 82, 63, 209, 0xff455b, .67 * intensity * look.wet, false, this.puddle);
+        if (sheen > .32) {
+          this.glow(corner.sx, corner.sy + 82, 63, reach, 0xff455b, .67 * intensity * sheen, false, this.puddle);
           for (let i = 1; i < b.w; i += 2) {
-            this.glow(corner.sx - i * 32, corner.sy - i * 16 + 52, 84, 148,
-              cinema && i % 4 === 1 ? 0xffc681 : color, .87 * power * look.wet, false, this.puddle);
+            this.glow(corner.sx - i * 32, corner.sy - i * 16 + 52, 74, reach * .85,
+              cinema && i % 4 === 1 ? 0xffc681 : color, .87 * power * sheen, false, this.puddle);
           }
         }
       }
@@ -129,9 +132,9 @@ export class StreetLighting {
         const dy = north || (!south && b.doorX <= b.ex0) ? -1 : 1;
         this.glow(p.sx+dx*26,p.sy+dy*13,104,42,0xffb567,.52*intensity,
           false,this.texture,Math.atan(.5*dx*dy));
-        this.glow(p.sx, p.sy - 45, 130, 100, color, .12 * intensity, true);
-        if (look.wet > .2) {
-          this.glow(p.sx, p.sy + 62, 82, 188, color, .97 * look.wet * intensity, false, this.puddle);
+        this.glow(p.sx, p.sy - 45, 130, 100, color, .19 * intensity, true);
+        if (sheen > .32) {
+          this.glow(p.sx, p.sy + 62, 82, reach, color, .97 * sheen * intensity, false, this.puddle);
         }
         // The two lit bays flank a recessed door. Project their amber light
         // from the wall line, leaving the central sign reflection distinct.
@@ -140,14 +143,26 @@ export class StreetLighting {
           for (const side of [-1,1]) {
             const x = p.sx - 16 + side*offset, y = p.sy + 8 + side*offset*.5;
             this.glow(x,y,144,58,0xff983c,.59*intensity,false,this.texture,Math.atan(.5));
-            if (look.wet > .2) this.glow(x,y+55,52,164,0xffad58,.88*intensity*look.wet,false,this.puddle);
+            if (sheen > .32) this.glow(x,y+55,52,reach,0xffad58,.88*intensity*sheen,false,this.puddle);
+          }
+        }
+        // Break up long banks of loading doors with light reflected under
+        // the windows. Both runs follow the projected footprint of the building.
+        if (b.ex1 != null && b.ey0 != null && b.ey1 != null && b.ex1-b.ex0 >= 7) {
+          for (const side of [-1,1]) {
+            const length = side < 0 ? b.ex1-b.ex0 : b.ey1-b.ey0;
+            for (let i=1; i<length; i+=3) {
+              const base=worldToScreen(b.ex1+1-(side<0?i:0),b.ey1+1-(side>0?i:0));
+              this.glow(base.sx,base.sy+6,87,41,0xffae44,.33*intensity,false,this.texture,Math.atan(-side*.5));
+              this.glow(base.sx,base.sy+reach*.35,46,reach*.86,0xffac39,.81*intensity*sheen,false,this.puddle);
+            }
           }
         }
         // Steam rising from rooftop vents, slow drifting translucent plumes.
         const vent = worldToScreen(b.ex0 + (b.ex1! - b.ex0 + 1) * .7, b.ey0! + (b.ey1! - b.ey0! + 1) * .28);
         for (let k = 0; k < 3; k++) {
           const phase = ((time * .18 + k / 3 + b.doorX * .07) % 1);
-          this.glow(vent.sx + phase * 26, vent.sy - buildingHeight(b) - 25 - phase * 38, 20 + phase * 35, 20 + phase * 28, 0xabbfc9, Math.sin(phase * Math.PI) * .10, true);
+          this.glow(vent.sx + phase * 26, vent.sy - buildingHeight(b) - 25 - phase * 38, 26 + phase * 42, 36 + phase * 41, 0xabbfc9, Math.sin(phase * Math.PI) * .17, true);
         }
       }
       // Cached floor data may be omitted from delta snapshots; lamps use the visible tile coordinates supplied by caller.
@@ -160,8 +175,8 @@ export class StreetLighting {
         this.glow(p.sx + 15, p.sy + 6, 230, 113, color, .63 * intensity);
         this.glow(p.sx + 16, p.sy - 74, 75, 65, color, .92 * intensity);
         this.glow(p.sx + 16, p.sy - 33, 112, 96, color, (.26 + .1 * look.wet) * intensity, false, this.cone);
-        if (look.rain > 0) {
-          this.glow(p.sx + 16, p.sy + 62, 45, 164, color, .84 * look.wet * intensity, false, this.puddle);
+        if (sheen > .32) {
+          this.glow(p.sx + 16, p.sy + 62, 45, reach, color, .84 * sheen * intensity, false, this.puddle);
         }
       }
     }

@@ -107,7 +107,7 @@ body {
   --gold: #ffc04b;
   --gutter: clamp(1.25rem, 7vw, 9rem);
   --menu-width: clamp(21rem, 28vw, 26rem);
-  --art: url("/art/title-screen.png");
+  --art: url("/art/title-screen.png?v=rainfall");
   --menu-start: calc(100vw - var(--gutter) - var(--menu-width));
   position: relative;
   isolation: isolate;
@@ -123,14 +123,14 @@ body {
   background: var(--ink);
 }
 
-/* The crew and weapons occupy the left 58% of the artwork. */
+/* The crew and weapons occupy the left 57% of the artwork. */
 #login::before {
   content: "";
   position: absolute;
   z-index: -1;
   inset: 0;
   margin-block: auto;
-  height: min(100%, var(--menu-start) * 0.94);
+  height: min(100%, var(--menu-start) * 1.04);
   width: min(100%, 200dvh);
   background:
     linear-gradient(90deg, transparent min(60%, var(--menu-start) - 7rem), #0b0a11dc min(86%, var(--menu-start) + 3rem), var(--ink)),

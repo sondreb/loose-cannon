@@ -137,7 +137,7 @@
 .contract-receipt small { display: block; color: #bba98a; font-size: 0.7rem; line-height: 1.6; }
 
 #missionHud { border-color: #c5a3718f; background: #111813f5; }
-#game.clean-view :is(#possePanel,#missionHud,#realmHud,#minimap,#chatBox,#topStatusBar,#help,#settingsBtnDesktop,#crewOrders) {
+#game.clean-view :is(#possePanel,#tutorialHud,#missionHud,#realmHud,#minimap,#chatBox,#topStatusBar,#help,#settingsBtnDesktop,#crewOrders) {
   visibility:hidden;
   pointer-events:none;
 }

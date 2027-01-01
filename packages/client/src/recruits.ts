@@ -1,3 +1,4 @@
+import { crewFaceUrl } from "./crewPortraits";
 import { ARMORS, MAX_ACTIVE_GOONS, RECRUITS, TRADES, WEAPONS, type NamedPortrait, type WorldSnapshot } from "@loose-cannon/shared";
 import "./recruits.css";
 
@@ -10,7 +11,7 @@ export function createRecruitBook(current: () => WorldSnapshot | null, sign: (id
       <button class="panel-close" id="recruitClose" type="button" aria-label="Close hire crew">×</button></header>
     <nav aria-label="Recruits">${RECRUITS.map(r => `
       <button type="button" data-recruit="${r.id}">
-        <img width="60" height="60" alt="" src="/art/crew/${r.id}.jpg" loading="lazy">
+        <img width="60" height="60" alt="" src="${crewFaceUrl(r.id)}" loading="lazy">
         <span>${r.name.split(" ")[0]}<small></small></span>
       </button>`).join("")}</nav>
     <article></article>
@@ -54,7 +55,7 @@ export function createRecruitBook(current: () => WorldSnapshot | null, sign: (id
     const trade = TRADES[r.trade];
     const { aim, guts, muscle, brains, speed, maxHealth } = r.stats;
     details.innerHTML = `
-      <img class="recruit-art" src="/art/crew/${r.id}.jpg" alt="${r.name}">
+      <img class="recruit-art" src="${crewFaceUrl(r.id)}" alt="${r.name}">
       <div class="recruit-file">
         <strong>${r.occupation} · ${r.age} · ${trade.name}</strong>
         <h3>${r.name}</h3>

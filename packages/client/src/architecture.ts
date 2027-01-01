@@ -9,9 +9,9 @@ const facades = new Map<string, Texture>();
 export const STOREY_HEIGHT = 64;
 export const buildingHeight = (b: BuildingPublic): number => Math.max(1, b.stories ?? 2) * STOREY_HEIGHT + 10;
 export async function loadArchitecture(): Promise<void> {
-  await Promise.all(["brownstone", "industrial"].map(async (kind) => {
+  await Promise.all(["brick", "works", "rusty", "pawn"].map(async (kind) => {
     try {
-      const texture = await Assets.load<Texture>(`/art/facades/${kind}-v1.png`);
+      const texture = await Assets.load<Texture>(`/art/facades/${kind}.webp`);
       texture.source.scaleMode = "linear";
       texture.source.autoGenerateMipmaps = true;
       facades.set(kind, texture);
@@ -70,6 +70,33 @@ export function isoDetailBox(g: Graphics, x: number, y: number, w: number, d: nu
   line(g, t[0]!, t[1]!, 0xc8ced2, 1, 0.35);
   line(g, t[1]!, t[2]!, 0xc8ced2, 1, 0.24);
   return t;
+}
+
+/** Recessed fan cage, intake louvers and a strapped service panel. */
+function roofFan(g: Graphics, x: number, y: number, base: number, width: number): void {
+  const ink = 0x14121a;
+  const t = isoDetailBox(g, x, y, width, .88, base, 17, 0x49434a);
+  const center = mix(t[0], t[2], .5);
+  for (const corner of [1, 3]) {
+    const a = t[corner], b = t[2];
+    const panel = (u: number, drop: number) => raised(mix(a,b,u),-drop);
+    line(g,a,raised(a,-17),ink,1.3);
+    line(g,panel(0,16),panel(1,16),ink,2);
+    line(g,panel(0,1),panel(1,1),ink,2);
+    line(g,a,b,0xc99769,1,.76);
+    for (const u of [.09,.75,.93]) {
+      line(g,panel(u,2),panel(u,15),ink,1.1);
+      line(g,panel(u+.03,2),panel(u+.03,15),0xf2c494,.75,.4);
+    }
+    for (let i=4; i<=13; i+=2) line(g,panel(.14,i),panel(.71,i),ink,1.3);
+    if (corner===1) line(g,panel(.79,5),panel(.89,5),0xf5ac41,2);
+  }
+  line(g,t[2],raised(t[2],-17),ink,1.5);
+  const {sx,sy} = center;
+  g.ellipse(sx,sy,15,7.5).fill(ink).stroke({color:0x9e8371,width:1});
+  for (const r of [5,9,12]) g.ellipse(sx,sy,r,r/2).stroke({color:0x766668,width:.8});
+  for (const side of t) line(g,center,mix(center,side,.49),0x998982,.9);
+  g.ellipse(sx,sy,3,1.5).fill(0xb2906a);
 }
 
 export function buildingAccent(b: BuildingPublic): number {
@@ -193,8 +220,8 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
   const industrial = pawn || ["warehouse", "garage", "coldstore", "gym"].includes(b.kind);
   const style = industrial ? "freight" : b.kind==="shop" || b.kind==="club" ? "arcade"
     : b.kind==="hospital" || b.kind==="church" ? "stone" : "tenement";
-  const masonry = facades.get(industrial ? "industrial" : "brownstone");
-  const tex = (landmark ? masonry : undefined) ?? worldTexture(style) ?? masonry ?? worldTexture("brick");
+  const masonry = facades.get(industrial ? "works" : "brick");
+  const tex = (landmark || industrial || style === "tenement" ? masonry : undefined) ?? worldTexture(style) ?? masonry ?? worldTexture("brick");
   // Key light from upper left. Shorter, darker bands at the foundations.
   const reach = Math.min(90, h * .48);
   const cast = (p: Point, n: number) => ({sx:p.sx + n, sy:p.sy + n * .41});
@@ -210,13 +237,17 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
   for (const [start, length, tint] of [[e,d,0xfff0db],[west,w,0xc9b9b7]] as const) {
     if (landmark && start === west) {
       const width = s.sx - west.sx;
-      const elevation = paintedFace(b.id,width,h,c => paintLandmark(c,!pawn,width,h));
+      const elevation = facades.get(pawn ? "pawn" : "rusty") ?? paintedFace(b.id,width,h,c => paintLandmark(c,!pawn,width,h));
       face(g,west,s,h,elevation,facadeTint);
       continue;
     }
-    const panels=Math.max(1,Math.round(length*32/(h*1.55)));
+    const panels=Math.max(1,Math.round(length*32/(h*1.68)));
     for(let i=0;i<panels;i++){
-      face(g,mix(start,s,i/panels),mix(start,s,(i+1)/panels),h,tex,tint);
+      // Keep the C7 stencil readable on the east wall.
+      const first = mix(start,s,i/panels), last = mix(start,s,(i+1)/panels);
+      const wall = industrial && (i + Number(start === e)) % 2 ? worldTexture("factory") ?? tex : tex;
+      if (start === e && industrial) face(g,last,first,h,wall,tint);
+      else face(g,first,last,h,wall,tint);
     }
   }
   // Foundation, stone belt courses, corner pilasters: all follow the wall plane.
@@ -234,13 +265,13 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
   const roofTex = worldTexture("roof");
   if (roofTex) {
     const p = roof[0]!;
-    g.poly(roof.flatMap(v => [v.sx, v.sy])).fill({ texture: roofTex, textureSpace: "global", matrix: new Matrix(0.33, 0.165, -0.33, 0.165, p.sx, p.sy), color: look.phase === "night" ? 0x827f91 : 0xb1a299, alpha: 0.97 });
+    g.poly(roof.flatMap(v => [v.sx, v.sy])).fill({ texture: roofTex, textureSpace: "global", matrix: new Matrix(0.33, 0.165, -0.33, 0.165, p.sx, p.sy), color: look.phase === "night" ? 0x9092ab : 0xbeb1a6, alpha: 0.97 });
   }
   for (let i = 1; i < w; i += 2) line(g, raised(worldToScreen(x + i, y), h), raised(worldToScreen(x + i, y + d), h), 0x0c111a, 1, 0.38);
   isoDetailBox(g, x, y, w, 0.18, h, 6, 0x6b6870);
   isoDetailBox(g, x, y, 0.18, d, h, 6, 0x575c68);
-  isoDetailBox(g, x + w - 0.18, y, 0.18, d, h, 6, 0x73767d);
-  isoDetailBox(g, x, y + d - 0.18, w, 0.18, h, 6, 0x5a5e68);
+  isoDetailBox(g, x + w - 0.18, y, 0.18, d, h, 6, 0x4d474b);
+  isoDetailBox(g, x, y + d - 0.18, w, 0.18, h, 6, 0x403b40);
   // Tarred seams, drip stains, utility shadows and roof access markings.
   const roofAt = (u: number, v: number) => raised(worldToScreen(x+w*u, y+d*v), h+.4);
   for (const [u,v,size] of [[.37,.47,.1],[.71,.63,.09],[.3,.24,.16]]) {
@@ -269,10 +300,6 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
       }
     }
   }
-  const vent = isoDetailBox(g, x + w * 0.36, y + d * 0.42, 1.15, 0.85, h, 17, 0x737e86);
-  const vc = mix(vent[0]!, vent[2]!, 0.5);
-  g.ellipse(vc.sx, vc.sy, 10, 5).fill({ color: 0x18212c });
-  for (let i = -3; i <= 3; i++) line(g, { sx: vc.sx - 7, sy: vc.sy + i }, { sx: vc.sx + 7, sy: vc.sy + i }, 0x929b9e, 0.6, 0.7);
   // Banded duct runs join the roof vents, with a short cast shadow.
   const duct = (u: number, v: number) => raised(worldToScreen(x+w*u,y+d*v),h+2);
   for (const [p,q] of [[duct(.4,.46),duct(.4,.66)],[duct(.4,.66),duct(.7,.66)]]) {
@@ -284,10 +311,8 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
       line(g,raised(r,10),r,0x232833,1.5);
     }
   }
-  const fan = isoDetailBox(g, x+w*.62, y+d*.59, 1.05, .88, h, 17, 0x586071);
-  const fc = mix(fan[0]!,fan[2]!,.5);
-  g.ellipse(fc.sx,fc.sy,15,7).fill(0x171e2b);
-  for (let k=-3;k<=3;k++) g.rect(fc.sx-11,fc.sy+k*1.7,22,1).fill(0x848693);
+  roofFan(g, x+w*.36, y+d*.42, h, 1.15);
+  roofFan(g, x+w*.62, y+d*.59, h, 1.05);
   if (b.id==="warehouse" || b.id==="bar_rusty" || b.id==="shop_gun" || b.id==="garage") {
     waterTower(g,duct(.3,.24),labels);
   } else if (!pawn) {
@@ -311,7 +336,7 @@ export function drawArchitecture(g: Graphics, b: BuildingPublic, look: LightingL
   g.ellipse(stack.sx, stack.sy - 23, 4, 1.7).fill({ color: 0x10141d });
   if (pawn) salvageWorks(g,duct(.23,.26),duct(.83,.26+.5/d),labels);
   // Move the Rusty Nail's fire escape to the alley, clear of the neon.
-  if (!industrial && b.kind !== "church") {
+  if (!industrial && b.kind !== "church" && tex !== masonry) {
     const wall = landmark ? e : west, out = landmark ? 10 : -10;
     const p = mix(wall, s, 0.27), q = mix(wall, s, 0.49);
     for (let z = 48; z < h - 20; z += STOREY_HEIGHT) {

@@ -50,7 +50,7 @@ async function play(mobile) {
       await click(`[data-recruit="${r.id}"]`);
       const cover = page.locator(".recruit-art");
       await cover.evaluate(img => img.decode());
-      assert.equal(await cover.getAttribute("src"), "/art/crew/"+r.id+".jpg");
+      assert.equal((await cover.getAttribute("src")).split("?")[0], "/art/crew/"+r.id+".jpg");
       assert.ok((await page.locator("#recruitBook article").innerText()).includes(r.story));
       assert.ok((await page.locator("#signRecruit").innerText()).includes("$"+r.fee));
       assert.ok(await page.locator("#recruitBook").evaluate(el => el.scrollWidth <= el.clientWidth));

@@ -136,7 +136,7 @@ for (const mobile of [false,true]){
  if(mobile)await click("#possePanelToggle");
  await click("#posseList .posse-card:first-child [data-profile-unit]");
  await shot("dossier");
- assert.match(await page.locator(".profile-outfit").innerText(),/Power.*Biker.*Jade.*Scarlet/);
+ assert.match(await page.locator(".profile-outfit").innerText(),/Power.*Shearling.*Jade.*Scarlet/);
  await click("#profileStyle");
  await page.locator('#crewEditorModal[data-section="style"] .crew-model-preview[data-weapon]').waitFor();
  await click("#crewEditorClose");

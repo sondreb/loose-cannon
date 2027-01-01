@@ -25,8 +25,8 @@ function frontage(block: Block): Sprite {
   c.translate(ox, oy);
   let seed = block.x * 97 + block.y;
   const random = () => ((seed = Math.imul(seed, 1664525) + 1013904223 | 0) >>> 0) / 4294967296;
-  const pink = block.name === "LUCKY 7" ? "#ffad39" : "#ff3166";
-  const aqua = "#42ffe1";
+  const pink = block.name === "LUCKY 7" ? "#ffc153" : "#ff3420";
+  const aqua = "#ffc169";
   const freight = ["#984139","#287c81","#dc912b","#316194"][block.y % 4]!;
   const rect = (x: number, y: number, width: number, height: number, color: string) => {
     c.fillStyle = color;
@@ -59,6 +59,16 @@ function frontage(block: Block): Sprite {
     c.save();
     if (front) c.transform(1, .5, 0, 1, -d, d/2);
     else c.transform(-1, .5, 0, 1, w, w/2);
+    const frontArt = cinema ? (block.name === "REX" ? "rex" : "lucky") : motel ? "motel" : null;
+    const painting = frontArt && worldTexture(front ? frontArt : "factory")?.source.resource;
+    if (painting) {
+      // The side wall's local x-axis points left. Unmirror the painted advertising.
+      if (!front) { c.translate(length,0); c.scale(-1,1); }
+      c.drawImage(painting,0,-h,length,h);
+      if (!front) rect(0,-h,length,h,"#090d18a0");
+      c.restore();
+      return;
+    }
     const gradient = c.createLinearGradient(0,-h,0,0);
     gradient.addColorStop(0, cargo ? freight : cinema ? "#795054" : motel ? "#ce8c6c" : "#794635");
     gradient.addColorStop(1, cargo ? "#1d2330" : "#211d28");
@@ -214,6 +224,8 @@ function frontage(block: Block): Sprite {
   c.save();
   c.transform(1,.5,-1,.5,0,-h);
   rect(0,0,w,d,cargo ? freight : "#343241");
+  const roof=worldTexture("roof")?.source.resource;
+  if (!cargo && roof) c.drawImage(roof,0,0,w,d);
   for (let i=0;i< w*d/25;i++) rect(random()*w,random()*d,2,1,random()<.5?"#0003":"#fff2");
   for (let i=3;i<w;i+=cargo?6:39) {
     rect(i,0,2,d,"#11161d66");
@@ -236,17 +248,19 @@ function frontage(block: Block): Sprite {
   }
   c.restore();
   if (motel || cinema) {
-    c.save();
-    c.transform(1,.5,0,1,-d,d/2-h);
-    const sign = motel ? block.name : block.name === "REX" ? "CINEMA" : "SLOTS";
-    for (const x of [w*.24,w*.76]) {
-      rect(x,-56,5,54,"#0f1525"); rect(x+2,-56,1,54,"#6f6b76");
+    if (motel) {
+      c.save();
+      c.transform(1,.5,0,1,-d,d/2-h);
+      const sign = block.name;
+      for (const x of [w*.24,w*.76]) {
+        rect(x,-56,5,54,"#0f1525"); rect(x+2,-56,1,54,"#6f6b76");
+      }
+      rect(14,-62,w-28,49,"#0f1b2c");
+      tube(17,-60,w-34,2,pink); tube(17,-18,w-34,2,pink);
+      for (const x of [39,w-39]) lettering("★",x,-29,21,26,"#fff4b7","#ff9642");
+      lettering(sign,w/2,-25,36,w-121,"#effff1",aqua);
+      c.restore();
     }
-    rect(14,-62,w-28,49,"#0f1b2c");
-    tube(17,-60,w-34,2,pink); tube(17,-18,w-34,2,pink);
-    for (const x of [39,w-39]) lettering("★",x,-29,21,26,"#fff4b7","#ff9642");
-    lettering(sign,w/2,-25,motel?36:28,w-121,"#effff1",aqua);
-    c.restore();
     // Vertical blade sign with lamps, visible end-on from either avenue.
     c.save();
     c.transform(1,-.5,0,1,w-d,d/2+w/2);
@@ -297,12 +311,12 @@ function marquee(block: Block): Sprite[] {
     c.shadowColor = "#ffdf55";
     c.shadowBlur = 6;
     c.fillStyle = "#fffad5";
-    for (let x = -3 + phase * 7; x < block.w * 32 - 22; x += 28) {
-      c.fillRect(x,0,3.5,3.5);
-      c.fillRect(x,39,3.5,3.5);
+    for (let x = 32 + phase * 5; x < block.w * 32 - 28; x += 20) {
+      c.fillRect(x,0,2.5,1.8);
+      c.fillRect(x+3,4,1.8,1.6);
     }
     const row = new Sprite(Texture.from(canvas));
-    row.position.set(at.sx - 12,at.sy - 98);
+    row.position.set(at.sx - 12,at.sy - (block.name === "REX" ? 67 : 73));
     row.skew.y = Math.atan(.5);
     row.scale.x = Math.hypot(1,.5);
     row.blendMode = "add";
@@ -347,7 +361,7 @@ export class Storefronts {
   private chase = 0;
   constructor() {
     const textures = [palm(0),palm(1),palm(2)];
-    const positions = [[24,29],[34,24],[35,31],[26,16],[59,24],[65,23],[81,23],[90,22],[99,23]];
+    const positions: number[][] = [];
     for (const x of [112,116,122,128,135,140,146,151,157]) positions.push([x,16],[x-1,23],[x,36]);
     for (const [i, [x,y]] of positions.entries()) {
       const tree = new Sprite(textures[i%3]);

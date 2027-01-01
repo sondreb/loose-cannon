@@ -214,5 +214,32 @@
     "display": 94,
     "frames": 12,
     "portrait": "club-female-2.jpg"
+  },
+  "gambler": {
+    "w": 168,
+    "h": 224,
+    "view": 2.7,
+    "anchor": 0.86,
+    "display": 94,
+    "frames": 12,
+    "portrait": "gambler.jpg"
+  },
+  "specialist": {
+    "w": 168,
+    "h": 224,
+    "view": 2.7,
+    "anchor": 0.86,
+    "display": 94,
+    "frames": 12,
+    "portrait": "specialist.jpg"
+  },
+  "fighter": {
+    "w": 168,
+    "h": 224,
+    "view": 2.7,
+    "anchor": 0.86,
+    "display": 94,
+    "frames": 12,
+    "portrait": "fighter.jpg"
   }
 }

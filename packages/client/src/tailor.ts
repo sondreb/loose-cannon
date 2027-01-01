@@ -77,19 +77,16 @@ function sew(joint: Object3D, panels: ReturnType<typeof jacket>, cloth?: MeshSta
 function dressActor(root: Group, outfit: ModelCrewSkin, face: ModelCrewSkin) {
   const torso = root.getObjectByName("torso")!;
   const head = root.getObjectByName("head")!;
-  const broad = ["goon-m-01", "goon-m-05", "goon-m-08", "goon-f-11"].includes(outfit);
+  const broad = ["goon-m-01", "goon-m-05", "goon-m-07", "goon-f-06", "fighter"].includes(outfit);
   head.scale.multiplyScalar(.95);
   head.scale.y *= 1.045;
-  if (face === "goon-m-04") sew(head, fedora());
+  if (face === "gambler" || face === "goon-f-08") sew(head, fedora());
   let cloth: MeshStandardMaterial | undefined;
-  const specialCoats: Partial<Record<ModelCrewSkin,string>> = {
-    "goon-f-09":"f3a310", "goon-f-10":"066d6c", "goon-f-11":"29252a", "goon-f-12":"183cba",
-  };
-  const coat = specialCoats[outfit] ?? wardrobe[outfit as keyof typeof wardrobe]?.coat;
+  const coat = wardrobe[outfit as keyof typeof wardrobe]?.coat;
   torso.traverse((obj: Object3D) => {
     const m = (obj as Mesh).material as MeshStandardMaterial;
     if (m?.name === "cloth-" + coat) cloth = m;
-    // Tuck the unnamed belt pouch from portrait-cast.js against the hip
+    // Tuck the belt pouch from portrait-cast.js against the hip
     // instead of stretching the jacket around the outer corners of the box.
     if (obj.parent === torso && Math.abs(obj.position.x-.229)<.001 && Math.abs(obj.position.y-.905)<.001) {
       obj.position.x = .208;
@@ -161,7 +158,7 @@ export function fitActor(root:Group,look:BossLook) {
     leg.position.x=leg.userData.stance*waist;
   }
   const source=wardrobe[look.outfit];
-  const pants=["303140","43506d","4e2d4d","706748","947354","615665","384550"];
+  const pants=["dbc8af","675341","383538","53463c","49403c","28242a"];
   for (const part of body.children) {
     if (part.name==="head") continue;
     part.traverse(obj=>{

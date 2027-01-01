@@ -30,7 +30,7 @@ function bloom(c: Brush, x: number, y: number, w: number, h: number, alpha: numb
 /** Irregular strips of reflected light anchored to the pavement. */
 export function reflection(): Texture {
   return mask(96, 192, c => {
-    bloom(c, 0, -15, 46, 81, .32);
+    bloom(c, 0, -15, 46, 81, .41);
     bloom(c, -3, -32, 13, 63, .48);
     let seed = 127;
     const rand = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
@@ -42,9 +42,9 @@ export function reflection(): Texture {
       const shift = (rand() - .5) * (6 + 32*t);
       for (const x of [-19,-4,3,17]) {
         if (rand() < .18 + .45*t) continue;
-        const width = 2 + rand() * (6 + 15*t);
+        const width = 1 + rand() * (5 + 12*t);
         c.globalAlpha = (.28 + rand() * .72) * Math.sin(Math.PI * t) * (1 - .48*t);
-        c.fillRect(x + shift - width/2, y, width, .55 + rand() * 1.9);
+        c.fillRect(x + shift - width/2, y, width, .37 + rand() * 1.35);
       }
     }
     c.globalAlpha = .34;

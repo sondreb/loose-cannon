@@ -12,7 +12,7 @@ const stature: Record<ModelCrewSkin, number> = {
   "goon-f-01": 1, "goon-f-02": .935, "goon-f-03": 1.035, "goon-f-04": 1.04,
   "goon-f-05": .95, "goon-f-06": 1, "goon-f-07": .98, "goon-f-08": 1.025,
   "goon-f-09": .99, "goon-f-10": 1.01, "goon-f-11": 1.06, "goon-f-12": 1.045,
-  vince: 1.045, venus: .98, rita: 1.035, kate: 1,
+  gambler: 1.02, fighter: 1.085, specialist: .98, vince: 1.045, venus: .98, rita: 1.035, kate: 1,
 };
 
 export function crewHeight(outfit: ModelCrewSkin, base: number) {
@@ -30,16 +30,16 @@ const heads = {
 
 export function crewOutline(skin: ModelCrewSkin, bulk: number, look?: BossLook): number[] {
   const face = look?.face ?? skin, outfit = look?.outfit ?? skin;
-  const head = face === "goon-m-04" ? heads.brim : face === "goon-f-08" || face === "goon-m-06" ? heads.hawk
-    : ["goon-f-04","goon-f-06","goon-f-09"].includes(face) ? heads.curls
+  const head = face === "goon-f-08" || face === "gambler" ? heads.brim : face === "goon-m-02" ? heads.hawk
+    : ["goon-f-02","goon-f-04","goon-f-05","goon-m-08"].includes(face) ? heads.curls
     : face.startsWith("goon-f") || face === "kate" || face === "rita" ? heads.bob : heads.crop;
   const woman = outfit.startsWith("goon-f") || ["kate","rita","venus"].includes(outfit);
-  const power = look?.build === "Power" || outfit === "goon-m-08";
-  const heavy = look?.build === "Heavy" || ["goon-m-05","goon-m-07","vince"].includes(outfit);
-  const lean = look?.build === "Lean" || ["goon-m-02","goon-m-03","goon-m-06","goon-f-02"].includes(outfit);
+  const power = look?.build === "Power" || ["goon-m-05","goon-f-06","fighter"].includes(outfit);
+  const heavy = look?.build === "Heavy" || ["goon-m-01","goon-m-07"].includes(outfit);
+  const lean = look?.build === "Lean" || ["goon-m-02","goon-m-03","goon-m-06","goon-f-03"].includes(outfit);
   const wide = heavy || power || ["goon-m-01","goon-f-11","goon-f-04"].includes(outfit);
   const shoulder = (wide ? 10 : lean ? 6 : 7.5) + bulk * .55;
-  const hem = ["goon-m-02","goon-m-07","goon-f-10","goon-f-12"].includes(outfit) ? -5 : -10;
+  const hem = ["goon-m-03","goon-m-04","goon-m-07","goon-m-08","goon-f-04","goon-f-07","goon-f-11","specialist"].includes(outfit) ? -5 : -10;
   const hip = heavy ? 9 : woman ? lean ? 6 : 7.5 : lean ? 5 : 6.5;
   const waist = woman ? hip*.62 : heavy ? 9.5 : power ? 5.2 : hip-.5;
   return [...head,

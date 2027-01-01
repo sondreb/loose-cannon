@@ -87,7 +87,7 @@ function tile(kind){
   return data;
 }
 
-const cuts={biker:"hide",leather:"hide",studs:"hide",race:"hide",club:"silk",bar:"silk",pearls:"silk",
+const cuts={Shearling:"hide",Driver:"hide",Brawler:"hide",Gunslinger:"hide",Speedway:"hide",Financier:"pinstripe",Gambler:"pinstripe",Socialite:"silk",Hostess:"silk","Rusty Nail":"brocade",Specialist:"hide",biker:"hide",leather:"hide",studs:"hide",race:"hide",club:"silk",bar:"silk",pearls:"silk",
   chrome:"silk",silk:"silk",match:"denim",denim:"denim",leopard:"leopard",plaid:"plaid",pinstripe:"pinstripe",brocade:"brocade"};
 export function cloth(hex,cut){
   const kind=cuts[cut]??"cotton";

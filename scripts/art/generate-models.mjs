@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const output = path.join(root, 'packages/client/public/art');
 const bundle = await build({ entryPoints: [path.join(root, 'scripts/art/model-studio.js')], bundle: true, write: false, format: 'esm', target: 'es2022' });
 const server = createServer(async (req, res) => {
-  if (/^\/portraits\/(?:crew\/goon-(?:[mf]-0[1-8]|f-(?:09|1[0-2]))|bartender-male|bartender-female-?2?|club-female-2)\.jpg$/.test(req.url)) {
+  if (/^\/portraits\/(?:crew\/goon-(?:[mf]-0[1-8]|f-(?:09|1[0-2]))|fighter|specialist|gambler|bartender-male|bartender-female-?2?|club-female-2)\.jpg$/.test(req.url)) {
     res.setHeader('Content-Type','image/jpeg');
     res.end(await readFile(path.join(output,req.url.slice(11))));
     return;
@@ -49,6 +49,7 @@ try {
   await page.goto(`http://127.0.0.1:${server.address().port}`);
   await page.waitForFunction(() => window.studioReady, { timeout: 30000 });
   await page.evaluate(options => window.generateAssets(options), {
+    only: process.argv.find(arg=>arg.startsWith("--only="))?.slice(7),
     burns: process.argv.includes("--burns"),
     wardrobe: process.argv.includes("--wardrobe"),
     cast: process.argv.includes('--cast'), proof: process.argv.includes('--proof')

@@ -63,12 +63,12 @@ try {
   assert.equal(new Set(cast).size,3);
   for(let i=0;i<3;i++) {
     const card=page.locator(".crew-roster-card").nth(i);
-    const id=(await card.locator("img").getAttribute("src")).split("/").pop().slice(0,-4);
+    const id=(await card.locator("img").getAttribute("src")).split("?")[0].split("/").pop().slice(0,-4);
     assert.ok(cast.includes(id));
     await card.click();
     await page.waitForSelector('[data-look="'+id+'"][data-weapon] [aria-label="Play idle animation"]:enabled');
     assert.ok(models.has(id));
-    assert.ok((await page.locator("#crewEditorProfile img").getAttribute("src")).endsWith("/"+id+".jpg"));
+    assert.ok((await page.locator("#crewEditorProfile img").getAttribute("src")).split("?")[0].endsWith("/"+id+".jpg"));
   }
   await shot("crew");
   await page.locator("#crewEditorClose").click();

@@ -290,6 +290,7 @@ export class WorldView {
     await Promise.all([
       loadModelSprites().catch(() => undefined),
       loadRex().catch(() => undefined),
+      this.backdrop.load().catch(error => console.warn("[skyline] panorama unavailable",error)),
       loadArchitecture().catch(() => undefined),
       loadGameSprites().catch(() => undefined),
       loadWorldTextures().catch(() => undefined),
@@ -889,7 +890,7 @@ export class WorldView {
     if (type === "road") {
       // Expand ~2px past tile edge so neighbors blend; no stroke ever
       const pad = 2.2;
-      this.fillIsoDiamond(g, sx, sy, hw, hh, texKey ? 0 : pad, texKey ? shade(wet > .2 ? 0xc6c5d7 : 0xdaccc4, bright) : color, texKey);
+      this.fillIsoDiamond(g, sx, sy, hw, hh, texKey ? 0 : pad, texKey ? shade(wet > .2 ? 0xa2b1c6 : 0xbab7ba, bright) : color, texKey);
 
       // Continuous grit: world-noise speckles (same field across tile boundaries)
       const grit = asphaltGrit(wx, wy);
@@ -906,15 +907,18 @@ export class WorldView {
 
       // A broken rim and short reflected glints keep standing water from
       // forming a regular dotted grid when seen from a distance.
-      if (wet > .2 && grit > .72 && asphaltNoise(wx*.55,wy*.55) > .47) {
+      if (wet > .2 && grit > .78 && asphaltNoise(wx*.55,wy*.55) > .53) {
         const r=7+asphaltNoise(wy,wx)*12;
         const x0=cx+(grit-.82)*20, y0=cy+asphaltNoise(wx,wy)*5-2;
         const neon=grit>.84?0xffc476:0xfe7263;
-        g.poly([x0-r,y0,x0-r*.4,y0-r*.31,x0+r*.25,y0-r*.24,x0+r*.46,y0-r*.3,
-          x0+r,y0,x0+r*.78,y0+r*.17,x0+r*.26,y0+r*.11,x0-r*.18,y0+r*.35,x0-r*.84,y0+r*.22])
-          .fill({color:0x555463,alpha:wet*.48}).stroke({color:0x869dd6,width:.74,alpha:wet*.47});
-        g.moveTo(x0-r*.84,y0+.6).lineTo(x0-r*.27,y0+.4).moveTo(x0-2,y0-2).lineTo(x0+r*.41,y0-2)
-          .stroke({width:.96,color:neon,alpha:wet*neonBoost*.62});
+        // Ripples catch only a few interrupted highlights. Keep the painted
+        // cracks and standing water visible between them.
+        for (let j=0;j<5;j++) {
+          const dx=r*Math.sin(seed*1.63+j*7.4)*.56, y=y0+j-2;
+          const half=r*(.11+.18*Math.cos(j));
+          g.moveTo(x0+dx-half,y).lineTo(x0+dx+half,y)
+            .stroke({width:.72,color:j===2?neon:0xbdd4fa,alpha:wet*neonBoost*.55});
+        }
       }
 
       // Cracks — sparse, world-noise driven (branching hairlines)
@@ -969,7 +973,7 @@ export class WorldView {
       indoor && type === "floor"
         ? null // set by interior chrome
         : texKey;
-    this.fillIsoDiamond(g, sx, sy, hw, hh, floorTex ? 0 : pad, floorTex ? shade(type === "grass" ? 0xb1b6ad : type === "parking" ? 0xacacc6 : 0xc5c6e6, bright) : color, floorTex);
+    this.fillIsoDiamond(g, sx, sy, hw, hh, floorTex ? 0 : pad, floorTex ? shade(type === "grass" ? 0x9e9ea4 : type === "parking" ? 0xacacc6 : 0xe3e1df, bright) : color, floorTex);
 
     if (type === "parking") {
       if ((x + y) % 3 === 0) {
@@ -1008,7 +1012,7 @@ export class WorldView {
 
   /** Decorative street clutter — manholes, drains, cones, trash (no collision). */
   private drawStreetDressing(g: Graphics, x: number, y: number, type: string): void {
-    const seed = (x * 73 + y * 149) >>> 0;
+    const seed = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0;
     const { sx, sy } = worldToScreen(x + 0.5, y + 0.5);
     const war = warFactor(y);
 
@@ -1079,14 +1083,14 @@ export class WorldView {
       }
     }
 
-    // Cardboard box / crate (sidewalk clutter)
-    if (type === "sidewalk" && seed % 31 === 11) {
-      g.ellipse(sx, sy + 3, 5, 2);
-      g.fill({ color: 0x000000, alpha: 0.25 });
-      g.rect(sx - 5, sy - 4, 10, 7);
-      g.fill({ color: 0x6a5030 });
-      g.rect(sx - 5, sy - 4, 10, 2);
-      g.fill({ color: 0x8a6840, alpha: 0.7 });
+    // A folded carton with a taped seam, aligned with the pavement.
+    if ((type === "sidewalk" && seed % 31 === 11) || (type === "grass" && seed % 73 === 5)) {
+      g.ellipse(sx+2, sy+2, 8, 3).fill({color:0x060410,alpha:.43});
+      const top = isoDetailBox(g,x+.38,y+.4,.24,.2,0,6,0x745036);
+      g.moveTo(top[0].sx,top[0].sy).lineTo(top[3].sx,top[3].sy)
+        .lineTo(top[2].sx,top[2].sy).stroke({color:0x231918,width:.9});
+      g.moveTo(sx-3.2,sy-7.6).lineTo(sx+3.2,sy-4.4).lineTo(sx+3.2,sy-2)
+        .stroke({color:0xbb8e61,width:1.5});
     }
 
     // Fire hydrants: map props only (1–2 per block) — no sidewalk seed spam
@@ -1112,15 +1116,6 @@ export class WorldView {
         g.fill({ color: 0x1a1a1a });
         g.ellipse(sx + 3, sy + 1, 3.5, 3);
         g.fill({ color: 0x222018 });
-      }
-      // Cardboard / crate junk
-      if (seed % 17 === 5) {
-        g.ellipse(sx, sy + 3, 5, 2);
-        g.fill({ color: 0x000000, alpha: 0.22 });
-        g.rect(sx - 6, sy - 3, 11, 7);
-        g.fill({ color: 0x5a4030, alpha: 0.85 });
-        g.rect(sx - 5, sy - 4, 9, 2);
-        g.fill({ color: 0x7a5840, alpha: 0.6 });
       }
       // Broken pallet / wood scraps
       if (seed % 19 === 7) {
@@ -1532,12 +1527,12 @@ export class WorldView {
     const east = worldToScreen(bounds.x1 + 1, bounds.y0);
     const west = worldToScreen(bounds.x0, bounds.y1 + 1);
     const height = 92;
-    for (const [a, b, tint] of [[west, origin, 0xa49fa6], [origin, east, 0xd0c2b5]] as const) {
+    for (const [a, b, tint] of [[west, origin, 0xb6afb2], [origin, east, 0xffe7cf]] as const) {
       const pts = [a.sx, a.sy, b.sx, b.sy, b.sx, b.sy-height, a.sx, a.sy-height];
       g.poly(pts);
       if (tex) {
         const mat = wallFaceMatrix().clone();
-        const span = tex.width * Math.max(1, Math.round((b.sx-a.sx)/137));
+        const span = tex.width * Math.max(1, Math.round((b.sx-a.sx)/192));
         mat.set((b.sx-a.sx)/span, (b.sy-a.sy)/span, 0, height/tex.height, a.sx, a.sy-height);
         g.fill({ texture: tex, textureSpace: "global", matrix: mat, color: tint });
       } else g.fill({ color: wash, alpha: .95 });
@@ -2168,7 +2163,9 @@ export class WorldView {
     const a = worldToScreen(b.ex0, b.ey0), e = worldToScreen(b.ex1 + 1, b.ey0);
     const s = worldToScreen(b.ex1 + 1, b.ey1 + 1), w = worldToScreen(b.ex0, b.ey1 + 1);
     const hull = [{sx:a.sx,sy:a.sy-h},{sx:e.sx,sy:e.sy-h},e,s,w,{sx:w.sx,sy:w.sy-h}];
-    const p = worldToScreen(x, y); p.sy -= 22;
+    // Test at the boot line. Using the torso let the bottom half of a
+    // character stand on the parapet while passing behind a tall building.
+    const p = worldToScreen(x, y);
     let inside = false;
     for (let i = 0, j = hull.length - 1; i < hull.length; j = i++) {
       const u = hull[i]!, v = hull[j]!;
@@ -2793,7 +2790,7 @@ export class WorldView {
       }
       this.combat.react(spr, u.id);
       if (u.burning) this.combat.scorch(u.id, spr);
-      if(modelTex)this.wetFooting.reflect(spr, this.crossing.layer.visible ? 1 : this.look.wet,
+      if(modelTex)this.wetFooting.reflect(spr, this.crossing.layer.visible ? 1 : Math.max(this.look.wet, street ? .23+.27*this.look.neon : 0),
         !snap.you.insideBuildingId && mine ? .42-.17*this.look.neon : 0);
       if (u.incapacitated) spr.tint = 0x99767b;
       // The baked model contains transparent headroom. Anchor the gauges to the figure.

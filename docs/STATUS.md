@@ -1,7 +1,13 @@
 # Implementation Status
 
-Last updated: 2026-12-25 (movement, network traffic and street cast)
+Last updated: 2026-12-27 (cast and city art)
 Roadmap: [MASTER_PLAN.md](./MASTER_PLAN.md) · Realms: [realms.md](./realms.md) · Overseer: [OVERSEER.md](./OVERSEER.md) · Log: [OVERSEER_LOG.md](./OVERSEER_LOG.md)
+
+## Cast and city art (2026-12-27)
+
+- The two cast sheets now inform 16 customizable looks, four named hires and seven staff models. New painted portraits, clothing, hair and accessories carry through to the wardrobe, dossiers, 3D viewer and eight street directions. The gambler, fighter and male specialist appear as Phil, Brick and Frankie. The animation rig, saved appearance IDs, story and server rules remain compatible. See the [cast comparison](../packages/client/public/art/models/cast-preview.webp).
+- Skidrow has a painted skyline, new storefronts and industrial walls, wet asphalt, revised streetlight reflections and new interior surfaces. The crew editor uses new job illustrations and a city backdrop. The supplied ensemble image was already the title artwork and now has revised framing. Standalone story illustrations and special club animations retain their existing art.
+- Local checks passed for the production build, model assets and dyes, street and door tests, cast matching, desktop and emulated touch customization and recruitment, and server smoke flow. Physical phone performance and live deployment remain unverified.
 
 ## Movement, network traffic and street cast (2026-12-25)
 

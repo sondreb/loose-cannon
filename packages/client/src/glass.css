@@ -201,24 +201,6 @@
   color:var(--paper);
   border-color:var(--brass);
 }
-#game #crewEditorModel .crew-model-preview__viewport {
-  background:
-    radial-gradient(ellipse at 50% 94%,#070e18 4%,transparent 45%),
-    linear-gradient(180deg,#080e19aa,transparent 18% 66%,#07101ae6 96%),
-    repeating-linear-gradient(0deg,#ffdb9b26 0 1px,transparent 1px 12.5%),
-    repeating-linear-gradient(167deg,#07091318 0 5%,transparent 5.2% 10%),
-    radial-gradient(ellipse at 70% 29%,#987344,transparent 55%),
-    radial-gradient(ellipse at 22% 55%,#97392e,transparent 48%),#282329;
-}
-#game #crewEditorModel .crew-model-preview__viewport::before {
-  content:"";
-  position:absolute;
-  inset:12.5% auto 12.5% 7%;
-  width:11px;
-  background:repeating-linear-gradient(#f9d9aa66 0 1px,transparent 1px 4.1667%);
-  border-left:1px solid #f9d9aa40;
-  pointer-events:none;
-}
 #game #crewEditorModal[data-section=kit] .equip-section {
   border-radius:9px; border-color:#adc6bb35; background:#16121499;
 }
@@ -350,7 +332,8 @@
 #game #possePanel .gear-line { color:#eee0cd; }
 #game :is(.posse-card,.crew-roster-card):not(.dead) img.photo,
 #game :is(.goon-profile-header,.memorial-card) img.photo {
-  filter:saturate(.62) sepia(.25) contrast(1.08);
+  image-rendering:auto;
+  object-position:center;
 }
 #game :is(.equip-label,#gearEditor .sub) { color:#f7d79f; }
 #game .icon-btn:not(.active):not(.ammo-empty) img { filter:sepia(.32) saturate(.8); }

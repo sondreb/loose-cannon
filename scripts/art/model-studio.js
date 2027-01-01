@@ -360,7 +360,7 @@ function inkCast(ctx, attachment) {
       for(let k=0;k<3;k++){
         const v=src[n+k];
         const mean=(src[left+k]+src[right+k]+src[up+k]+src[down+k])*.25;
-        dst[n+k]=v+.45*(v-mean)+.065*(v-64);
+        dst[n+k]=v+.66*(v-mean)+.13*(v-78);
       }
     }
   }
@@ -387,7 +387,7 @@ async function bake(name,asset,cast=false,attachment=false) {
     const glb=await exporter.parseAsync(root,{binary:true,animations:asset.clips??[],maxTextureSize:cast?640:Infinity});
     await window.saveAsset(`models/${name}.glb`,b64(glb));
   }
-  if(name==="goon-m-04")streetHat(root);
+  if(name==="gambler"||name==="goon-f-08")streetHat(root);
   const grip=root.getObjectByName("sidearm");
   if (grip) grip.visible=attachment;
   const sheet=document.createElement('canvas');sheet.width=spec.w*spec.frames;sheet.height=spec.h*8;const ctx=sheet.getContext('2d');
@@ -440,23 +440,23 @@ function streetLighting(){
   renderer.shadowMap.enabled=false;
   renderer.toneMappingExposure=1.24;
   ground.visible=false;
-  rim.color.set(0x70dcff);rim.intensity=3.35;rim.position.set(5,3,-5);
-  fill.color.set(0xff6984);fill.intensity=1.42;fill.position.set(-5,2,-3);
+  rim.color.set(0xffb953);rim.intensity=3.35;rim.position.set(5,3,-5);
+  fill.color.set(0xff3722);fill.intensity=2.12;fill.position.set(-5,2,-3);
 }
-async function generateCast(proof) {
+async function generateCast(proof,only) {
   streetLighting();
   const board=document.createElement('canvas');board.width=1440;board.height=Math.ceil(profiles.length/4)*322;
-  const ctx=board.getContext('2d');ctx.fillStyle='#151b24';ctx.fillRect(0,0,board.width,board.height);
+  const ctx=board.getContext('2d');ctx.fillStyle='#1c181a';ctx.fillRect(0,0,board.width,board.height);
   const portraits={};
   const details=document.createElement("canvas");
-  details.width=5*252;details.height=5*248;const faces=details.getContext("2d");
+  details.width=5*252;details.height=Math.ceil(profiles.length/5)*248;const faces=details.getContext("2d");
   faces.fillStyle="#39414a";faces.fillRect(0,0,details.width,details.height);
   for(const [i,profile] of profiles.entries()) {
     const name=profile.name;
     const asset=await createActor(profile);
     portraits[name]=specs[name]={w:168,h:224,view:2.7,anchor:.86,display:94,frames:12,portrait:profile.portrait};
-    if(!proof)await bake(name,asset,true);
-    else if(name==="goon-m-04")streetHat(asset.root);
+    if(!proof && (!only || name===only))await bake(name,asset,true);
+    else if(name==="gambler"||name==="goon-f-08")streetHat(asset.root);
     const x=(i%4)*360,y=Math.floor(i/4)*322;
     const img=asset.image;
     ctx.drawImage(img,x+3,y+8,148,148);
@@ -479,9 +479,9 @@ async function generateCast(proof) {
     show(178,178,1.66,.935,-.17,.9,0,147);
     show(194,288,1.035,2.35,-.38,1.15,157,0);
     scene.remove(asset.root);
-    ctx.fillStyle='#edc782';ctx.font='15px monospace';ctx.fillText(name,x+210,y+299);
+    ctx.fillStyle='#edc782';ctx.font='15px monospace';ctx.fillText(profile.outfit.toUpperCase(),x+193,y+299);
   }
-  if (!proof) {
+  if (!proof && !only) {
     // Render a depth-only body in front of the gun. One set of overlays fits
     // the shared skeleton and occludes the weapon on rear-facing frames.
     const actor=await createActor({...profiles[0],build:1});
@@ -532,12 +532,13 @@ async function wardrobeSheet(){
   }
   await window.saveAsset("crew/wardrobe.webp",sheet.toDataURL("image/webp",.96).split(",")[1]);
 }
-window.generateAssets=async({cast,proof,wardrobe,burns}={})=>{
+window.generateAssets=async({cast,proof,wardrobe,burns,only}={})=>{
+  if(only && !profiles.some(p=>p.name===only))throw new Error("Unknown model "+only);
   if(burns) {
     streetLighting();
-    for(const p of profiles.filter(p=>!p.staff)){
+    for(const p of profiles.filter(p=>!p.staff && (!only || only===p.name))){
       const {root}=await createActor(p);
-      if(p.name==="goon-m-04")streetHat(root);
+      if(p.name==="gambler"||p.name==="goon-f-08")streetHat(root);
       const sheet=burnSheet(root,scene,camera,renderer);
       inkCast(sheet,false);
       await window.saveAsset("sprites/burns/"+p.name+".webp",sheet.canvas.toDataURL("image/webp",.94).split(",")[1]);
@@ -545,7 +546,7 @@ window.generateAssets=async({cast,proof,wardrobe,burns}={})=>{
     return;
   }
   if(wardrobe)return wardrobeSheet();
-  if(proof||cast)return generateCast(proof);
+  if(proof||cast)return generateCast(proof,only);
   const models=[];
   for(const style of ['leather','bruiser','enforcer','runner'])models.push(await bake(style,character(style)));
   for(const [name,asset]of [['taxi',car(true)],['sedan',car(false)],['dumpster',dumpster()],['motorcycle',motorcycle()],['phonebooth',phonebooth()],['mailbox',mailbox()],['hydrant',hydrant()],['cone',cone()]])models.push(await bake(name,asset));

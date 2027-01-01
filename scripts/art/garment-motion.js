@@ -69,7 +69,7 @@ export function bindTailoring(group) {
 // over several strides so the loop and the first step share the same state.
 export function movement(positions,times,walking,outfit) {
   const count=times.length-1,dt=times[1];
-  const support=["leather","chrome","brocade","studs","race"].includes(outfit);
+  const support=["Driver","Brawler","Rusty Nail","Enforcer","Hostess"].includes(outfit);
   const frequency=support?26:20;
   function response(axis,travel){
     const h=dt/6,offset=i=>positions[((i+count)%count)*3+axis];

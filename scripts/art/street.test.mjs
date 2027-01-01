@@ -43,7 +43,7 @@ test("crew panels have bounded, indexed geometry for each cast member", async ()
     const parts = jacket(id);
     if (id.startsWith("goon-")) assert.ok(parts.size, id);
     const batches = [parts, gaiter(-1, true), gaiter(1, false)];
-    if (id === "goon-m-04") batches.push(fedora());
+    if (id === "goon-f-08" || id === "gambler") batches.push(fedora());
     let triangles = 0;
     for (const batch of batches) for (const { positions, indices, uv } of batch.values()) {
       assert.ok(positions.every(n => Number.isFinite(n) && Math.abs(n) < 2), id);

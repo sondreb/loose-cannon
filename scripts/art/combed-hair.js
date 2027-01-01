@@ -269,6 +269,15 @@ export function comb(profile){
   }
   if(!indices.length)return;
   const geo=new T.BufferGeometry();
+  // Tuck crown strands under the felt band while keeping loose hair below the brim.
+  if(["Gunslinger","Gambler"].includes(profile.outfit)){
+    for(let i=0;i<xyz.length;i+=3){
+      const shrink=1-.32*T.MathUtils.smoothstep(xyz[i+1],.045,.106);
+      xyz[i]*=shrink;
+      xyz[i+2]*=shrink;
+      xyz[i+1]=Math.min(xyz[i+1],.235);
+    }
+  }
   geo.setAttribute("position",new T.Float32BufferAttribute(xyz,3));
   geo.setAttribute("color",new T.Float32BufferAttribute(colors,3));
   geo.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
